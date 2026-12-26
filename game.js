@@ -356,7 +356,8 @@ const relief = () => lerp(FAR, .14, me.d), away = (x, y) => Math.exp(relief() * 
 // Things above the sand look nearer: this is how much to push them out from the middle of the view.
 const eye = () => EYE * unit / zoom(), lift = h => { const e = eye(); return e / (e - Math.min(h, e * .6)); };
 // The camera turns slowly, so that the direction you swim becomes "up". view.a: its angle. toWorld and toScreen turn an arrow from one to the other.
-const view = { a: 0, c: 1, s: 0, spin: 0, on: true }, TURN = 0.32;         // TURN: fastest turn, in radians each second
+const view = { a: 0, c: 1, s: 0, spin: 0, on: true }, TURN = 0.26, soften = a => Math.sign(a) * Math.max(0, Math.abs(a) - .12); // soften: a small angle does not turn the view
+         // TURN: fastest turn, in radians each second
 const toWorld = (x, y) => [x * view.c - y * view.s, x * view.s + y * view.c], toScreen = (x, y) => [x * view.c + y * view.s, y * view.c - x * view.s];
 const toSea = (x, y) => { const [a, b] = toWorld((x - cw / 2) / zoom(), (y - ch / 2) / zoom()); let k = 1; for (let i = 0; i < 4; i++) k = away(me.x + a * k, me.y + b * k); return [me.x + a * k, me.y + b * k]; };
 const move = (sx, sy) => { const [x, y] = toWorld(sx, sy); me.x = wrap(me.x + x / zoom()); me.y = wrap(me.y + y / zoom()); };   // screen pixels
@@ -369,29 +370,44 @@ const NEARBY = 2700; let nextMove = 0, mover = 0;   // finds farther away than t
 const BARE = 14;                                  // seconds that a find stays uncovered after you leave it; then the sand covers it slowly
 const open = f => { if (!f.open) { f.open = true; f.bare = BARE; puff(f, 16); sfx('sand'); } };
 // Swipe: the sea floor moves with the finger (or the mouse with its button down), but slower, like in water. Let go, and you glide.
-const pull = () => SWIPE * lerp(1, DEEP, me.d);
+const pull = () => SWIPE * lerp(.91, DEEP, me.d), topSpeed = () => TOP * lerp(.89, .8, me.d);
 // Two fingers: when they move in opposite directions, you turn on the spot. The sea floor follows the fingers, a little later, and the turn fades softly after you let go.
 const fingers = new Map(), twist = { on: false, v: 0, left: 0, a: 0, two: null };
+const trail = (path, e) => { path.push([e.timeStamp, e.clientX, e.clientY]); while (path.length > 2 && e.timeStamp - path[0][0] > 90) path.shift(); };
+const went = path => { const a = path[0], b = path[path.length - 1]; return Math.hypot(b[1] - a[1], b[2] - a[2]); };
+// The finger that swims is the one that moves. So a hand that rests on the glass, or the last finger that did not lift yet, never blocks a swipe.
+const takeOver = e => {
+  const f = fingers.get(e.pointerId); if (!f || f.used || twist.on || swim && swim.id === e.pointerId || Math.hypot(e.clientX - f.dx, e.clientY - f.dy) < 9 || went(f.path) < 6) return;
+  if (swim && e.timeStamp - swim.path[swim.path.length - 1][0] < 70 && went(swim.path) > 5) return;      // the other finger still swims
+  if (twist.two && twist.two.id === e.pointerId) twist.two = null; grab(e); Object.assign(swim, { f: null, moved: true, t: f.t, x0: f.dx, y0: f.dy, path: f.path.slice() });
+};
 const lineOf = () => { const [p, q] = [...fingers.values()]; return Math.atan2(q.y - p.y, q.x - p.x); };
-canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { for (const f of fingers.values()) { f.x0 = f.x; f.y0 = f.y; } twist.a = lineOf(); twist.on = false; twist.left = 0; } }, true);
+canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, dx: e.clientX, dy: e.clientY, t: performance.now(), path: [[e.timeStamp, e.clientX, e.clientY]] }); if (fingers.size === 2) { for (const f of fingers.values()) { f.x0 = f.x; f.y0 = f.y; } twist.a = lineOf(); twist.on = false; twist.left = 0; } }, true);
 canvas.addEventListener('pointermove', e => {
-  const f = fingers.get(e.pointerId); if (f) { f.x = e.clientX; f.y = e.clientY; }
+  const f = fingers.get(e.pointerId); if (f) { f.x = e.clientX; f.y = e.clientY; trail(f.path, e); }
 }, true);
 // One time for each frame, when both fingers have their new places
 const twistNow = () => {
   if (fingers.size !== 2) return; let da = lineOf() - twist.a; da = Math.atan2(Math.sin(da), Math.cos(da));
-  const [p, q] = [...fingers.values()], ax = p.x - p.x0, ay = p.y - p.y0, bx = q.x - q.x0, by = q.y - q.y0, same = ax * bx + ay * by > .3 * Math.hypot(ax, ay) * Math.hypot(bx, by) && Math.min(Math.hypot(ax, ay), Math.hypot(bx, by)) > 5;
-  if (!twist.on && !same && Math.abs(da) > .09) { twist.on = true; twist.a += da; swim = twist.two = null; streak = 0; } else if (twist.on) { twist.a += da; twist.left -= da; }
+  const [p, q] = [...fingers.values()], ax = p.x - p.x0, ay = p.y - p.y0, bx = q.x - q.x0, by = q.y - q.y0, same = ax * bx + ay * by > .3 * Math.hypot(ax, ay) * Math.hypot(bx, by) && Math.min(Math.hypot(ax, ay), Math.hypot(bx, by)) > 5, both = Math.min(Math.hypot(ax, ay), Math.hypot(bx, by)) > 7;
+  if (!twist.on && !same && both && Math.abs(da) > .09) { twist.on = true; twist.a += da; swim = twist.two = null; streak = 0; } else if (twist.on) { twist.a += da; twist.left -= da; }
 };
 for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => {
+  const own = fingers.get(e.pointerId); if (own && t === 'pointerup' && Math.hypot(e.clientX - own.x, e.clientY - own.y) >= 1) { own.x = e.clientX; own.y = e.clientY; trail(own.path, e); follow(e); }      // a quick flick can end before its last movement was told
   const n = twist.two; if (n && n.id === e.pointerId) { twist.two = null; if (t === 'pointerup' && !twist.on && performance.now() - n.t < 450 && Math.hypot(e.clientX - n.x, e.clientY - n.y) < 12) tap(n.x, n.y, n.f || undefined); }
-  if (!fingers.delete(e.pointerId)) return; if (twist.on && fingers.size < 2) { twist.on = false; twist.left = 0; }
+  if (!fingers.delete(e.pointerId)) return; if (twist.on && fingers.size < 2) { twist.on = false; twist.left = 0; for (const f of fingers.values()) f.used = true; }      // the finger that stays after a turn does not swim
 }, true);
+// No finger is on the glass: forget all of them, also one whose end was never told
+for (const t of ['touchend', 'touchcancel']) addEventListener(t, e => { if (e.touches.length) return; fingers.clear(); swim = twist.two = null; twist.on = false; twist.left = 0; if (pad) { pad = null; dive.classList.remove('on'); } }, true);
 // A push f on a glide v. Along the push you keep the faster of the two; the rest of the glide stays and only bends your way. So a new swipe never stops the old one.
 const join = (v, x, y) => { const l = Math.hypot(x, y); if (l < .01) return [v[0], v[1]]; const more = Math.max(0, l - (v[0] * x + v[1] * y) / l) / l; return [v[0] + x * more, v[1] + y * more]; };
 const grab = e => { try { canvas.setPointerCapture(e.pointerId); } catch (_) { } swim = { f: e.pointerType === 'mouse' ? null : findAt(e.clientX, e.clientY, 22), v: [me.cx, me.cy], v0: [me.cx, me.cy], id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, t: performance.now(), moved: false, path: [[e.timeStamp, e.clientX, e.clientY]] }; };
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') { if (!mouse.on && !e.clientX && !e.clientY) return; mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = true; mouse.touch = false; start(); }
+  follow(e);
+});
+const follow = e => {
+  if (e.pointerType !== 'mouse') takeOver(e);
   if (!swim || swim.id !== e.pointerId) return; const s = swim;
   if (s.moved) { s.dx += (e.clientX - s.x) * pull(); s.dy += (e.clientY - s.y) * pull(); }
   else {                                         // a small movement is still a tap; after that, use only the part past the limit
@@ -399,7 +415,7 @@ canvas.addEventListener('pointermove', e => {
     if (l > min) { s.moved = true; s.dx = x * (1 - min / l) * pull(); s.dy = y * (1 - min / l) * pull(); }
   }
   s.x = e.clientX; s.y = e.clientY; s.path.push([e.timeStamp, s.x, s.y]); while (s.path.length > 2 && e.timeStamp - s.path[0][0] > 90) s.path.shift();
-});
+};
 canvas.addEventListener('pointerdown', e => {
   start();
   if (e.pointerType === 'mouse') {
@@ -407,7 +423,7 @@ canvas.addEventListener('pointerdown', e => {
     const f = findAt(mouse.x, mouse.y, 8);
     if (f && me.d > REACH) { if (f.open && f.up > .5) return collect(f); open(f); } else if (f) showHint();
     grab(e);
-  } else if (!swim && fingers.size < 2) grab(e); else { try { canvas.setPointerCapture(e.pointerId); } catch (_) { } twist.two = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), f: findAt(e.clientX, e.clientY, 22) }; }
+  } else if (!swim) grab(e); else { try { canvas.setPointerCapture(e.pointerId); } catch (_) { } twist.two = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), f: findAt(e.clientX, e.clientY, 22) }; }
 });
 // A tap on empty sand: a small burst, and a cloud that grows, throws a shadow and settles again
 const poke = (sx, sy) => {
@@ -428,11 +444,11 @@ function tap(x, y, f = findAt(x, y, 22)) {
 for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => {
   if (!swim || swim.id !== e.pointerId) return; const s = swim; swim = null;
   if (s.moved) {                                 // speed of the last part of the swipe; it fades if the finger stopped first
-    const a = s.path[0], b = s.path[s.path.length - 1], dt = Math.max(16, b[0] - a[0]) / 1000, k = pull() / dt * Math.exp(-Math.max(0, e.timeStamp - b[0] - 24) / 45) * lerp(.3, 1, clamp(Math.hypot(s.x - s.x0, s.y - s.y0) / 70));   // a very short swipe gives a small push
+    const a = s.path[0], b = s.path[s.path.length - 1], dt = Math.max(16, b[0] - a[0]) / 1000, k = pull() / dt * Math.exp(-Math.max(0, e.timeStamp - b[0] - 40) / 80) * lerp(.5, 1, clamp(Math.hypot(s.x - s.x0, s.y - s.y0) / 60));   // a very short swipe gives a small push
     let vx = (a[1] - b[1]) * k - s.dx * GLIDE, vy = (a[2] - b[2]) * k - s.dy * GLIDE;                   // the part of the swipe that is left goes into the glide
     const l = Math.hypot(vx, vy) || 1, along = (s.v0[0] * vx + s.v0[1] * vy) / l, more = Math.max(0, along) * .7 * Math.min(1, l / 60);     // a second swipe the same way adds to the first
     streak = along > 40 && along > .8 * Math.hypot(...s.v0) ? Math.min(STREAK, streak + 1) : 0;         // more swipes the same way raise the top speed, up to a limit
-    const top = TOP * lerp(1, .8, me.d) * (1 + .15 * streak), v = top * Math.tanh((l + more) / top); const on = (s.v[0] * vx + s.v[1] * vy) / l, side = .5; [me.cx, me.cy] = join([s.v[0] * side + vx / l * on * (1 - side), s.v[1] * side + vy / l * on * (1 - side)], vx / l * v, vy / l * v);   // half of the sideways glide stays, so you go where you swipe
+    const top = topSpeed() * (1 + .15 * streak), v = top * Math.tanh((l + more) / top); const on = (s.v[0] * vx + s.v[1] * vy) / l, side = .5; [me.cx, me.cy] = join([s.v[0] * side + vx / l * on * (1 - side), s.v[1] * side + vy / l * on * (1 - side)], vx / l * v, vy / l * v);   // half of the sideways glide stays, so you go where you swipe
   } else if (e.pointerType !== 'mouse' && t === 'pointerup' && performance.now() - s.t < 450) tap(s.x, s.y, s.f || undefined);
   else if (e.pointerType === 'mouse' && t === 'pointerup' && me.d > REACH && !findAt(s.x, s.y, 8)) poke(s.x, s.y);
 });
@@ -442,8 +458,8 @@ const roll = { t: -1e4 };
 addEventListener('wheel', e => {
   if (dialogOpen()) return; e.preventDefault(); if (e.ctrlKey) return; start();
   const m = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1; let x = e.deltaX * m, y = e.deltaY * m; if (e.shiftKey && !x) { x = y; y = 0; }
-  const l = Math.hypot(x, y); if (!l) return; const k = Math.min(l, 160) / l * (Math.abs(y) >= 90 && !x ? .75 : .55) * lerp(1, .8, me.d); x *= k; y *= k;      // a wheel makes few large steps, a trackpad many small ones
-  const p = Math.hypot(x, y), along = (me.cx * x + me.cy * y) / p, top = TOP * lerp(1, .8, me.d), more = along > 0 ? Math.max(0, 1 - (along / top) ** 2) : 1.8, side = Math.exp(-p / 90);
+  const l = Math.hypot(x, y); if (!l) return; const k = Math.min(l, 160) / l * (Math.abs(y) >= 90 && !x ? .75 : .55) * lerp(.86, .8, me.d); x *= k; y *= k;      // a wheel makes few large steps, a trackpad many small ones
+  const p = Math.hypot(x, y), along = (me.cx * x + me.cy * y) / p, top = topSpeed(), more = along > 0 ? Math.max(0, 1 - (along / top) ** 2) : 1.8, side = Math.exp(-p / 90);
   const ux = x / p, uy = y / p, sx = me.cx - ux * along, sy = me.cy - uy * along, go = along + p * more; me.cx = ux * go + sx * side; me.cy = uy * go + sy * side;
   if (l > 6) roll.t = performance.now();
 }, { passive: false });
@@ -662,7 +678,7 @@ function update(dt) {
   let ax = (keys.r || 0) - (keys.l || 0), ay = (keys.d || 0) - (keys.u || 0); const kl = Math.hypot(ax, ay); if (kl > 1) { ax /= kl; ay /= kl; }
   if (!playing) { ax = .16; ay = .05; }
   // One continuous flow: the speed never jumps. It is worked out in small steps, so it is the same at each frame rate.
-  const z = zoom(), sp = lerp(330, 175, me.d) / Math.sqrt(unit) * z, steps = Math.ceil(dt / .006), h = dt / steps; let gx = 0, gy = 0;
+  const z = zoom(), sp = lerp(295, 175, me.d) / Math.sqrt(unit) * z, steps = Math.ceil(dt / .006), h = dt / steps; let gx = 0, gy = 0;
   let fx = 0, fy = 0; const held = swim && swim.moved;
   if (held) { const a = swim.path[0], b = swim.path[swim.path.length - 1], n = Math.max(16, b[0] - a[0]) / 1000; if (performance.now() - b[0] < 60) { fx = (a[1] - b[1]) / n * pull() * .6; fy = (a[2] - b[2]) / n * pull() * .6; } }   // speed of the finger
   // While you swipe, swim.v is the glide that you already have. It fades slowly when the finger goes the same way or slows down, faster when it goes against it or rests.
@@ -684,8 +700,8 @@ function update(dt) {
   move(gx, gy); if (air.px != null) { const M = 435200; place.x += near(me.x, air.px); place.y += near(me.y, air.py); air.x = (air.x + near(me.x, air.px) - 52 * dt + M) % M; air.y = (air.y + near(me.y, air.py) - 28 * dt + M) % M; } air.px = me.x; air.py = me.y; [me.vx, me.vy] = toWorld(me.px / z, me.py / z);
   { // turn the camera; it waits while your finger is on the water. The direction in the sea does not change, only the view.
     const quick = lerp(1, 1.7, me.d);          // near the bottom you turn faster
-    const go = Math.hypot(me.px, me.py), off = Math.atan2(me.px, -me.py), want = playing && !swim && performance.now() - roll.t > 160 && !calm && view.on && !twist.on && Math.abs(twist.v) < .06 ? clamp(off * .8 * quick, -TURN * quick, TURN * quick) * step(12, lerp(150, 85, me.d), go) : 0;
-    view.spin += (want - view.spin) * ease(2.2 * quick, dt); twistNow(); { const n = Math.ceil(dt / .006), h = dt / n; twist.by = 0; for (let i = 0; i < n; i++) { if (twist.on) twist.v += (clamp(twist.left * 6.5, -3.4, 3.4) - twist.v) * ease(24, h); else twist.v *= Math.exp(-2.6 * h); twist.by += twist.v * h; twist.left -= twist.on ? twist.v * h : 0; } if (Math.abs(twist.v) < .002) twist.v = 0; }
+    const go = Math.hypot(me.px, me.py), off = Math.atan2(me.px, -me.py), want = playing && !swim && performance.now() - roll.t > 160 && !calm && view.on && !twist.on && Math.abs(twist.v) < .06 ? clamp(soften(off) * .65 * quick, -TURN * quick, TURN * quick) * step(30, lerp(170, 105, me.d), go) : 0;
+    view.spin += (want - view.spin) * ease((Math.abs(want) < Math.abs(view.spin) ? 3.6 : 2.2) * quick, dt); twistNow(); { const n = Math.ceil(dt / .006), h = dt / n; twist.by = 0; for (let i = 0; i < n; i++) { if (twist.on) twist.v += (clamp(twist.left * 6.5, -3.4, 3.4) - twist.v) * ease(24, h); else twist.v *= Math.exp(-5.2 * h); twist.by += twist.v * h; twist.left -= twist.on ? twist.v * h : 0; } if (Math.abs(twist.v) < .002) twist.v = 0; }
     const t = view.spin * dt + twist.by, c = Math.cos(t), n = Math.sin(t); view.a += t; view.c = Math.cos(view.a); view.s = Math.sin(view.a);
     for (const k of ['p', 'q', 'c']) { const x = me[k + 'x'], y = me[k + 'y']; me[k + 'x'] = x * c + y * n; me[k + 'y'] = y * c - x * n; } }
   const v = Math.hypot(me.vx, me.vy); if (v > 14) { let da = Math.atan2(me.vy, me.vx) - me.head; da = Math.atan2(Math.sin(da), Math.cos(da)); me.head += da * ease(1.8, dt); } me.kick += dt * (2 + Math.min(v, 330) * .03 + (wantDive && me.d < .9 ? 4 : 0));
