@@ -278,11 +278,12 @@ const mixc = (o, c, k) => { o[0] += (c[0] - o[0]) * k; o[1] += (c[1] - o[1]) * k
 // at(x, y, o): colour o[0..2], height o[3] in pixels, cover o[4] (0 to 1) and how thin it is o[5] (0 = solid) of the point x, y.
 // Then light falls on the heights. Light also goes through thin shell: its dark side glows in its own colour.
 // RAW.on: do not draw the light, only give the colours, the heights and how thin it is. The deck makes its own light from them (deck.js).
-const RAW = { on: false, last: null };
-function rawFind(f) { RAW.on = true; try { drawFind(f); return RAW.last; } finally { RAW.on = false; RAW.last = null; } }
+const RAW = { on: false, last: null, K: 1 };
+// K = 2: two times as fine, to look at it from near.
+function rawFind(f, K = 1) { RAW.on = true; RAW.K = K; try { drawFind(f, K); return RAW.last; } finally { RAW.on = false; RAW.last = null; RAW.K = 1; } }
 function relief3(at, gloss, rough, seed) {
-  const S = 256, H = new Float32Array(S * S), C = new Float32Array(S * S * 5), o = [0, 0, 0, 0, 0, 0], c = mk(S).getContext('2d'), im = c.createImageData(S, S), d = im.data, g = grain(), go = seed & 65535;
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = y * S + x; o[3] = o[4] = o[5] = 0; at(x - 128, y - 128, o); H[i] = o[3]; if (o[4] > 0) { const j = i * 5; C[j] = o[0]; C[j + 1] = o[1]; C[j + 2] = o[2]; C[j + 3] = o[4]; C[j + 4] = o[5]; H[i] += g[(i + go) & 65535] * rough; } }
+  const K = RAW.on ? RAW.K : 1, S = 256 * K, H = new Float32Array(S * S), C = new Float32Array(S * S * 5), o = [0, 0, 0, 0, 0, 0], c = mk(S).getContext('2d'), im = c.createImageData(S, S), d = im.data, g = grain(), go = seed & 65535;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = y * S + x; o[3] = o[4] = o[5] = 0; at(x / K - 128, y / K - 128, o); H[i] = o[3] * K; if (o[4] > 0) { const j = i * 5; C[j] = o[0]; C[j + 1] = o[1]; C[j + 2] = o[2]; C[j + 3] = o[4]; C[j + 4] = o[5]; H[i] += g[(i + go) & 65535] * rough; } }
   if (RAW.on) { RAW.last = { S, H, C, gloss }; return c; }
   for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
     const i = y * S + x, j = i * 5, a = C[j + 3]; if (!a) continue;

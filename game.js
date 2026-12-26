@@ -517,6 +517,9 @@ const thumb = r => thumbs.get(thumbKey(r)) || keepThumb(r, drawFind(describeFind
 })();
 // The button shows a small loose pile of the last finds, the newest on top.
 const PILE = [[8, 8, 0], [1, 5, -24], [15, 3, 31], [4, 15, 48], [14, 14, -40], [8, 0, 12]];   // place and turn: the newest first
+// A find that you put on the sand beside the deck (out) is gone when you come back.
+function sweep() { if (save.finds.some(r => r.out)) { save.finds = save.finds.filter(r => !r.out); store(); } }
+sweep();
 // A find is in the bag until you put it on the deck. t: the minute when it came to the deck (0: long ago).
 const inBag = () => save.finds.filter(r => r.t == null);
 if (!save.deck) { save.deck = 1; for (const r of save.finds) r.t = 0; store(); }   // finds from before there was a deck are dry already
@@ -565,10 +568,10 @@ function toDeck() {
   const t = Math.round(Date.now() / 6e4), by = new Map(), d = $('deck'); for (const r of inBag()) r.t = t; haul.length = 0; store(); letGo();
   for (const r of [...save.finds].reverse()) { const f = describeFind(r.s, r.h, r.m, r.b), kind = rowOf(f), o = { r, f, rad: f.r, shell: !!r.h, pale: !r.h && f.tone === 'white', dry: clamp((t - r.t) / DRY), pic: sharp => sharp ? drawFind(f) : thumb(r) }; by.has(kind) ? by.get(kind).push(o) : by.set(kind, [o]); }
   const groups = ROWS.filter(k => by.has(k)).map(kind => ({ kind, list: by.get(kind).sort((a, b) => b.r.t - a.r.t) })); $('rail').setAttribute('aria-label', groups.map(q => `${q.kind}: ${q.list.length}`).join(', '));
-  clearTimeout(deckT); d.classList.remove('away', 'show'); if (!d.open) d.showModal(); edgeColour(deckSand()); DECK.open($('rail'), groups, { sun: (([x, y], l) => { y = Math.max(y, l * .42); const k = l / Math.hypot(x, y); return [x * k, y * k]; })(SUN, light_.len), tint: (light_.s > 0 ? [1.045, .98, .915] : [1.03, .99, .95]).map(v => lerp(1, v, light_.low)) }); d.offsetWidth; d.classList.add('show'); sfx('land'); if ($('shelf').open) shut(); bag();
+  clearTimeout(deckT); d.classList.remove('away', 'show'); if (!d.open) d.showModal(); edgeColour(deckSand()); DECK.open($('rail'), groups, { sun: (([x, y], l) => { y = Math.max(y, l * .42); const k = l / Math.hypot(x, y); return [x * k, y * k]; })(SUN, light_.len), tint: (light_.s > 0 ? [1.045, .98, .915] : [1.03, .99, .95]).map(v => lerp(1, v, light_.low)) }, (q, out) => { if (out) q.out = 1; else delete q.out; store(); sfx('land'); }); d.offsetWidth; d.classList.add('show'); sfx('land'); if ($('shelf').open) shut(); bag();
 }
-function offDeck() { const d = $('deck'); if (!d.open || d.classList.contains('away')) return; edgeColour(edge.sea || edge.now); d.classList.add('away'); d.classList.remove('show'); deckT = setTimeout(() => { DECK.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }
-$('todeck').onclick = toDeck; $('deck').querySelector('.close').onclick = offDeck; $('deck').addEventListener('cancel', e => { e.preventDefault(); offDeck(); });
+function offDeck() { const d = $('deck'); if (!d.open || d.classList.contains('away')) return; sweep(); bag(); edgeColour(edge.sea || edge.now); d.classList.add('away'); d.classList.remove('show'); deckT = setTimeout(() => { DECK.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }
+$('todeck').onclick = toDeck; $('deck').querySelector('.close').onclick = () => DECK.back() || offDeck(); $('deck').addEventListener('cancel', e => { e.preventDefault(); DECK.back() || offDeck(); });   // first the find goes back to the wood
 function shut() { const d = $('shelf'); if (!d.open || d.classList.contains('away')) return; NET.leave(); pullBag(0, false); d.classList.add('away'); d.classList.remove('show'); shutT = setTimeout(() => { NET.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }   // the bag slides down and out of the screen
 // Your finger pulls the bag down: it follows, and the blur behind it gets weaker. by: how far
 function pullBag(by, held) { const d = $('shelf'), k = clamp(by / innerHeight * 1.25); d.classList.toggle('pull', held); $('net').style.transform = by > 0 ? `translateY(${by}px)` : ''; for (const e of [$('behind'), $('todeck'), d.querySelector('.close')]) e.style.opacity = by > 0 ? 1 - k : ''; }   // the sea moves again while the collection fades out

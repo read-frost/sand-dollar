@@ -135,12 +135,12 @@ const DECK = (() => {
     const { rail, rows } = L, cell = (rail - GAP - THICK * 2) / rows, room = L.bh - THICK; let x = Math.max(24, w * .06); cells = []; tiles.clear();
     for (const G of groups) {
       const big = Math.max(...G.list.map(o => o.rad)), list = [...G.list].sort((a, b) => (b.r.t || 0) - (a.r.t || 0)); let n = 0; list.forEach((o, i) => { if (i && (list[i - 1].r.t || 0) - (o.r.t || 0) > SESSION) n++; o.part = n; }); list.sort((a, b) => a.part - b.part || b.rad - a.rad || a.r.s - b.r.s);
-      const lie = [[], []]; let x1 = x; G.x0 = x;
+      const lie = [[], []]; let x1 = x; G.x0 = x; G.less = 0;
       for (const o of list) {
         const R = Math.max(cell * .24, o.rad / big * cell * .45), lo = R + 3, hi = room - R - 2; let best = null;
         for (let b = 0; b < 2; b++) for (let k = 0; k <= 16; k++) { const y = lo + (hi - lo) * k / 16; let px = x + R; for (let q = lie[b].length - 1, m = 0; q >= 0 && m < 30; q--, m++) { const c = lie[b][q], d = R + c.R + AIR, v = Math.abs(y - c.y); if (v < d) px = Math.max(px, c.x + Math.sqrt(d * d - v * v)); } if (!best || px < best.x - .01) best = { x: px, y, b }; }
         lie[best.b].push({ x: best.x, y: best.y, R }); x1 = Math.max(x1, best.x + R);
-        cells.push({ o, R, a: (hash(o.r.s + 5) - .5) * 1.1, x: best.x, y: L.y + best.b * (L.bh + GAP) + best.y, img: null, al: 0 });
+        cells.push({ o, G, R, a: (hash(o.r.s + 5) - .5) * 1.1, x: best.x, y: L.y + best.b * (L.bh + GAP) + best.y, img: null, al: 0 });
       }
       G.x1 = x1; x = x1 + 46;
     }
@@ -150,7 +150,7 @@ const DECK = (() => {
   function step(dt) {
     if (!press) { if (keys) v += (keys * 1500 - v) * Math.min(1, dt * 6); at += v * dt; v *= Math.exp(-dt * (keys ? 0 : 1.25)); if (Math.abs(v) < 4 && !keys) v = 0; const over = at < 0 ? at : at > end ? at - end : 0; if (over) { v *= Math.exp(-dt * 14); at -= over * Math.min(1, dt * 11); } }
     const lo = at - 150, hi = at + w + 150, t = performance.now(), slow = Math.abs(v) < 520; let next = null, best = 1e9; still = Math.abs(v) < 20 && !press ? still + 1 : 0;
-    for (const c of cells) { if (c.old && (c.mix += dt * 3.5) >= 1) c.old = null; if (c.x < lo - w * 2 || c.x > hi + w * 2) { c.img = c.old = c.raw = null; c.sharp = false; c.al = 0; continue; } if (c.x < lo || c.x > hi) { if (!c.sharp && c.x > lo - w && c.x < hi + w) { const far = 1e4 + Math.abs(c.x - at - w / 2); if (still > 14 && far < best) { best = far; next = c; } } continue; } if (!c.img && performance.now() - t < 9) stamp(c, false); if (c.img) { c.al = Math.min(1, c.al + dt * 6); if (!c.sharp && slow) { const far = Math.abs(c.x + v * .35 - at - w / 2) * (c.raw ? 0 : 1); if (far < best) { best = far; next = c; } } } }
+    glide(dt); for (const c of cells) { if (c.free) { if (!c.img) stamp(c, false); c.al = 1; if (c.old && (c.mix += dt * 3.5) >= 1) c.old = null; continue; } if (c.old && (c.mix += dt * 3.5) >= 1) c.old = null; if (c.x < lo - w * 2 || c.x > hi + w * 2) { c.img = c.old = c.raw = null; c.sharp = false; c.al = 0; continue; } if (c.x < lo || c.x > hi) { if (!c.sharp && c.x > lo - w && c.x < hi + w) { const far = 1e4 + Math.abs(c.x - at - w / 2); if (still > 14 && far < best) { best = far; next = c; } } continue; } if (!c.img && performance.now() - t < 9) stamp(c, false); if (c.img) { c.al = Math.min(1, c.al + dt * 6); if (!c.sharp && slow) { const far = Math.abs(c.x + v * .35 - at - w / 2) * (c.raw ? 0 : 1); if (far < best) { best = far; next = c; } } } }
     // One find gets its real light at a time, in two steps with frames between them, so the deck glides on
     if (next && ++rest > (still > 5 ? 1 : 2)) { rest = 0; if (next.raw) { stamp(next, true); if (best > 9e3) next.old = null; } else next.raw = rawFind(next.o.f); }
   }
@@ -193,40 +193,74 @@ const DECK = (() => {
   function draw() {
     const { rail, bh, y } = L, [sx, sy] = light.sun; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     { const S = 720, far = at * .80; for (let a = -(((far % S) + S) % S); a < w; a += S) for (let b = -60; b < h; b += S) g.drawImage(sand, a, b, S + .5, S + .5); }   // the sand is farther away, so it moves slower
+    loose(true);
     // the shadow of the railing on the sand
     { const o = 34 + 44 * (sy - .5), e = 26, a = y + o, b = y + rail + o, f = g.createLinearGradient(0, a - e, 0, b + e), n = (b - a + 2 * e), c = 'rgba(62,58,74,', q = e * 2 / n; f.addColorStop(0, c + '0)'); f.addColorStop(q * .5, c + '.24)'); f.addColorStop(q, c + '.47)'); f.addColorStop(1 - q, c + '.47)'); f.addColorStop(1 - q * .5, c + '.24)'); f.addColorStop(1, c + '0)'); g.fillStyle = f; g.fillRect(0, a - e, w, n); }
     g.fillStyle = 'rgba(28,24,23,.74)'; g.fillRect(0, y + 7, w, rail - 8.5);   // it is dark between the boards
     for (const b of [0, 1]) { const off = b * LONG * .43 + 200, first = Math.floor((at + off) / LONG), yy = y + b * (bh + GAP); for (let i = first; i * LONG - off - at < w; i++) { const p = wood.pics[((i + b * 2) % 4 + 4) % 4], x = i * LONG - off - at, flip = hash(i + b * 7) > .5; g.save(); g.translate(x, yy + (hash(i * 3 + b) - .5) * 1.6); if (flip) { g.translate(LONG, 0); g.scale(-1, 1); } g.drawImage(p, 1, 0, LONG - 2, bh); g.restore(); } }
     g.globalCompositeOperation = 'multiply'; for (let n = Math.floor(at / TILE); n * TILE < at + w; n++) { const t = damp(n); if (t) g.drawImage(t, n * TILE - at, y, TILE, rail); } g.globalCompositeOperation = 'source-over';
-    for (const c of cells) if (c.img) { const x = c.x - at; if (x < -90 || x > w + 90) continue; if (c.old) { g.globalAlpha = c.al; g.drawImage(c.old, x - c.oldSize / 2, c.y - c.oldSize / 2, c.oldSize, c.oldSize); } g.globalAlpha = c.old ? c.al * clamp(c.mix) : c.al; g.drawImage(c.img, x - c.size / 2, c.y - c.size / 2, c.size, c.size); } g.globalAlpha = 1;
+    for (const c of cells) if (c.img && !c.up && !c.free) { const x = c.x - at; if (x < -90 || x > w + 90) continue; if (c.old) { g.globalAlpha = c.al; g.drawImage(c.old, x - c.oldSize / 2, c.y - c.oldSize / 2, c.oldSize, c.oldSize); } g.globalAlpha = c.old ? c.al * clamp(c.mix) : c.al; g.drawImage(c.img, x - c.size / 2, c.y - c.size / 2, c.size, c.size); } g.globalAlpha = 1;
+    loose(false);
     // the time of day colours all of it
     const [a, b, c] = light.tint, m = Math.max(a, b, c); g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${255 * a / m | 0},${255 * b / m | 0},${255 * c / m | 0})`; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over';
     // how many: above each group. The number stays on the screen while you see its group.
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '300 27px ui-rounded,system-ui,sans-serif'; g.fillStyle = '#fffdf8'; g.shadowColor = 'rgba(58,44,30,.85)'; g.shadowBlur = 7 * dpr;
-    for (const G of groups) { const x0 = G.x0 - at, x1 = G.x1 - at; if (x1 < -30 || x0 > w + 30) continue; const half = Math.min(30, (x1 - x0) / 2), x = clamp((Math.max(x0, 0) + Math.min(x1, w)) / 2, x0 + half, x1 - half); g.fillText(G.list.length, x, y - 27); g.fillText(G.list.length, x, y - 27); } { const n = groups.reduce((q, G) => q + G.list.length, 0), ty = Math.max(inset + 34, y - 92); g.font = '200 46px ui-rounded,system-ui,sans-serif'; g.fillText(n, w / 2, ty); g.fillText(n, w / 2, ty); }   // all of them
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '300 27px ui-rounded,system-ui,sans-serif'; g.fillStyle = '#5a3d28'; g.shadowColor = 'rgba(255,250,238,.95)'; g.shadowBlur = 8 * dpr;
+    for (const G of groups) { const x0 = G.x0 - at, x1 = G.x1 - at; if (x1 < -30 || x0 > w + 30) continue; const half = Math.min(30, (x1 - x0) / 2), x = clamp((Math.max(x0, 0) + Math.min(x1, w)) / 2, x0 + half, x1 - half); { const n = G.list.length - G.less; if (n) { g.fillText(n, x, y - 27); g.fillText(n, x, y - 27); } } } { const n = groups.reduce((q, G) => q + G.list.length - G.less, 0), ty = Math.max(inset + 34, y - 92); g.font = '200 46px ui-rounded,system-ui,sans-serif'; g.fillText(n, w / 2, ty); g.fillText(n, w / 2, ty); }   // all of them
     g.shadowBlur = 0; g.shadowColor = 'transparent';
     if (long()) { const [x, y1, len, k] = track(); g.lineCap = 'round'; for (const [col, wide, a, b] of [['rgba(70,54,38,.28)', 3, x, x + len], ['rgba(255,253,248,.96)', bar ? 8 : 5, x + (len - k) * clamp(at / end), x + (len - k) * clamp(at / end) + k]]) { g.strokeStyle = col; g.lineWidth = wide; g.beginPath(); g.moveTo(a, y1); g.lineTo(b, y1); g.stroke(); } }
   }
   // a line below the railing to move very fast; only when there is much to see
   const long = () => end > w * 1.5, track = () => { const len = Math.min(w - 80, 420), x = (w - len) / 2; return [x, L.y + L.rail + (h - L.y - L.rail) * .58, len, Math.max(34, len * w / (end + w))]; };
-  function frame(now) { if (!on) return; const dt = Math.min(.034, (now - last) / 1000 || .016); last = now; step(dt); draw(); requestAnimationFrame(frame); }
+  function frame(now) { if (!on) return; const dt = Math.min(.034, (now - last) / 1000 || .016); last = now; if (!LOOK.on || fresh > 0) { fresh -= dt; step(dt); draw(); } requestAnimationFrame(frame); }
+  // ---------- take a find off the deck ----------
+  // Pull a find up or down (or hold it for a moment), and it comes with your finger. On the sand it stays until you leave the deck; then the sea has it. You can also put it back on the wood.
+  // c.free: { to: 'hand', 'sand' or 'home', x, y, s (size) }. x is on the screen; on the sand it is a place on the sand, which moves slower.
+  const FAR = .80, SMALL = .84; let away_ = () => { };
+  const where = c => c.free ? [c.free.x - (c.free.to === 'sand' ? at * FAR : 0), c.free.y, c.free.s] : [c.x - at, c.y, 1];
+  function hit(x, y) { let c = null, best = 1e9; for (const q of cells) { if (!q.img || (q.free && q.free.to !== 'sand')) continue; const [X, Y, k] = where(q), d = Math.hypot(X - x, Y - y) - q.R * k; if (d < 7 && d < best) { best = d; c = q; } } return c; }
+  function take(p) { const c = p.hit, [x, y, s] = where(c); c.free = { to: 'hand', x, y, s, dx: x - p.x0, dy: y - p.y0 }; p.held = c; v = 0; }
+  function let_(p) {
+    const c = p.held, f = c.free, a = L.y - c.R * .55, b = L.y + L.rail + c.R * .35, wood = f.y > a && f.y < b;
+    if (wood) f.to = 'home'; else { f.x += at * FAR; f.to = 'sand'; f.x = clamp(f.x, at * FAR + c.R, at * FAR + w - c.R); const top = L.y - c.R * .95, low = L.y + L.rail + c.R * .95; f.go = f.y < L.y + L.rail / 2 ? clamp(f.y, inset + c.R, Math.max(inset + c.R, top)) : clamp(f.y, low, Math.max(low, h - c.R - 8)); }
+    if (!!c.gone !== !wood) { c.gone = !wood; c.G.less = (c.G.less || 0) + (wood ? -1 : 1); away_(c.o.r, !wood); }
+  }
+  function glide(dt) {
+    if (press && press.hit && !press.held && press.far < 8 && performance.now() - press.at > 380) take(press);
+    for (const c of cells) { const f = c.free; if (!f) continue; const k = 1 - Math.exp(-dt * 13); f.s += ((f.to === 'hand' ? 1.16 : f.to === 'sand' ? SMALL : 1) - f.s) * k; if (f.to === 'sand') f.y += (f.go - f.y) * k; if (f.to === 'home') { f.x += (c.x - at - f.x) * k; f.y += (c.y - f.y) * k; if (Math.hypot(c.x - at - f.x, c.y - f.y) < .6) c.free = null; } }
+  }
+  function loose(to) {
+    for (const c of cells) if (c.free && c.img && !c.up && (c.free.to === 'sand') === to) { const [x, y, s] = where(c), z = c.size * s, up = clamp((s - (to ? SMALL : 1)) / .16); if (up > .03) { const [a, b] = light.sun, f = g.createRadialGradient(x + a * 26 * up, y + b * 26 * up, c.R * .35, x + a * 26 * up, y + b * 26 * up, c.R * 1.25); f.addColorStop(0, `rgba(44,36,36,${.34 * up})`); f.addColorStop(1, 'rgba(44,36,36,0)'); g.fillStyle = f; g.fillRect(x - 200, y - 200, 400, 400); } g.drawImage(c.img, x - z / 2, y - z / 2, z, z); }
+  }
+  // ---------- look at one find ----------
+  // A tap lifts a find from the wood (look.js). The deck behind it is not sharp, and it does not move until the find is back.
+  let fresh = 0;
+  function look(x, y) {
+    const c = hit(x, y); if (!c || LOOK.on) return false; const [X, Y, k] = where(c);
+    const o = c.o, d = cv.parentNode, f = { raw: rawFind(o.f, 2), size: c.R * k, x: X, y: Y, a: c.a, sun: light.sun, tint: light.tint, dry: o.dry, shell: o.shell, pale: o.pale, oil: [(hash(o.r.s) - .5) * .14, (hash(o.r.s + 1) - .5) * .14], leave: () => d.classList.remove('look'), done: () => { c.up = false; fresh = .3; } }; f.gloss = f.raw.gloss;
+    if (!LOOK.open(d.querySelector('#look'), f)) return false; c.up = true; fresh = .05; v = 0; d.classList.add('look'); return true;
+  }
   // ---------- touch ----------
   function seek(x) { const [a, , len, k] = track(); at = clamp((x - a - k / 2) / (len - k)) * end; v = 0; }
-  function down(e) { if (press) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) { } press = { id: e.pointerId, x: e.clientX, t: e.timeStamp, v: 0 }; if (long() && Math.abs(e.clientY - track()[1]) < 24) { press.bar = true; bar = 1; seek(e.clientX); } else press.old = v; v = 0; }
-  function move(e) { if (!press || e.pointerId !== press.id) return; if (press.bar) return seek(e.clientX); const d = press.x - e.clientX, dt = Math.max(1, e.timeStamp - press.t); press.v = .45 * press.v + .55 * d / dt * 1000; press.x = e.clientX; press.t = e.timeStamp; at += d * (at < 0 || at > end ? .35 : 1); }
-  function up(e) { if (!press || e.pointerId !== press.id) return; const p = press; press = null; bar = 0; if (p.bar) return; v = e.timeStamp - p.t < 90 ? p.v : 0; if (v * p.old > 0) v += p.old * .7; v = clamp(v, -9000, 9000); }   // swipes in the same direction add up
+  function down(e) { if (press) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) { } press = { id: e.pointerId, x: e.clientX, t: e.timeStamp, v: 0, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, far: 0, calm: Math.abs(v) < 90, at: performance.now() }; press.hit = press.calm ? hit(e.clientX, e.clientY) : null; if (long() && Math.abs(e.clientY - track()[1]) < 24) { press.bar = true; bar = 1; seek(e.clientX); } else press.old = v; v = 0; }
+  function move(e) { if (!press || e.pointerId !== press.id) return; press.far = Math.max(press.far, Math.hypot(e.clientX - press.x0, e.clientY - press.y0)); if (press.bar) return seek(e.clientX);
+    if (press.hit && !press.held && !press.way && press.far >= 8) { const a = Math.abs(e.clientX - press.x0), b = Math.abs(e.clientY - press.y0); if (b > a * 1.1 || press.hit.free) take(press); else press.way = 1; }   // up or down: you take the find; to the side: the deck glides
+    if (press.held) { const f = press.held.free; f.x = e.clientX + f.dx; f.y = e.clientY + f.dy; press.x = e.clientX; press.t = e.timeStamp; return; } const d = press.x - e.clientX, dt = Math.max(1, e.timeStamp - press.t); press.v = .45 * press.v + .55 * d / dt * 1000; press.x = e.clientX; press.t = e.timeStamp; at += d * (at < 0 || at > end ? .35 : 1); }
+  function up(e) { if (!press || e.pointerId !== press.id) return; const p = press; press = null; bar = 0; if (p.bar) return; if (p.held) { if (p.far >= 8) return let_(p); const f = p.held.free; if (p.held.gone) { f.x += at * FAR; f.to = 'sand'; f.go = f.go || f.y; } else f.to = 'home'; return; } if (e.type === 'pointerup' && p.calm && p.far < 8 && e.timeStamp - p.t0 < 400 && look(e.clientX, e.clientY)) return; v = e.timeStamp - p.t < 90 ? p.v : 0; if (v * p.old > 0) v += p.old * .7; v = clamp(v, -9000, 9000); }   // swipes in the same direction add up
   function wheel(e) { e.preventDefault(); const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 24 : 1); v = clamp(v + d * 7, -9000, 9000); }
-  function key(e) { if (!on) return; const k = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 0; if (e.type === 'keyup') { if (k === keys) keys = 0; return; } if (k) { keys = k; e.preventDefault(); } if (e.code === 'Home') { at = v = 0; } if (e.code === 'End') { at = end; v = 0; } }
+  function key(e) { if (!on || LOOK.on) return; const k = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 0; if (e.type === 'keyup') { if (k === keys) keys = 0; return; } if (k) { keys = k; e.preventDefault(); } if (e.code === 'Home') { at = v = 0; } if (e.code === 'End') { at = end; v = 0; } }
   addEventListener('keydown', key); addEventListener('keyup', key);
   function size() { inset = Math.max(0, parseFloat(getComputedStyle(cv.parentNode.querySelector('.close')).top) - 16) || 0; w = cv.clientWidth || innerWidth; h = cv.clientHeight || innerHeight; dpr = Math.min(devicePixelRatio || 1, 2); cv.width = w * dpr | 0; cv.height = h * dpr | 0; warm(1e9, h); L = layout(h); L.y = Math.round((h - L.rail) * .52); }
-  addEventListener('resize', () => { if (on) { const k = at / (end || 1); size(); arrange(); at = k * end; } });
+  addEventListener('resize', () => { if (on) { LOOK.stop(); cv.parentNode.classList.remove('look'); const k = at / (end || 1); const off = cells.filter(c => c.gone).map(c => c.o.r); size(); arrange(); at = k * end; press = null; for (const c of cells) if (off.includes(c.o.r)) { c.gone = true; c.G.less++; const y = L.y + L.rail + c.R; c.free = { to: 'sand', x: at * FAR + c.R + hash(c.o.r.s) * (w - 2 * c.R), y, go: y, s: SMALL }; } } });
   return {
     warm, get state() { return { at, v, end, cells, groups, L, on }; },
     // It opens at the group with the newest find.
-    open(canvas, list, sun) {
+    // away(r, true): the find is on the sand; false: it is on the wood again
+    open(canvas, list, sun, away) {
+      away_ = away; fresh = 0;
       cv = canvas; g = cv.getContext('2d'); groups = list; light = sun; press = null; keys = v = still = 0; size(); arrange(); let best = null, t = 0; for (const G of groups) for (const o of G.list) if ((o.r.t || 0) > t) { t = o.r.t; best = G; } at = best ? clamp(best.x0 - w * .12, 0, end) : 0;
       cv.onpointerdown = down; cv.onpointermove = move; cv.onpointerup = cv.onpointercancel = up; cv.onwheel = wheel; on = true; last = performance.now(); step(.016); draw(); requestAnimationFrame(frame);
     },
-    shut() { on = false; press = null; cells = []; groups = []; tiles.clear(); }
+    back: () => LOOK.back(),
+    shut() { LOOK.stop(); cv.parentNode.classList.remove('look'); on = false; press = null; cells = []; groups = []; tiles.clear(); }
   };
 })();
