@@ -3,7 +3,8 @@
 // pair: they visit one coral after the other. rest: it sits near the bottom. hide: below a coral. hover: it hangs in one place. roam: alone along the edge of the reef. cruise: open water, away from the reefs.
 // shy: how near you can come. paddle: fish that swim with their side fins. deep: height above the ground.
 function makeFish(sea) {
-const { R, W, wrap, near, over, clamp, lerp, ease, step, floorAt, reefs, props, me, bits, ROCK } = sea, CM = 1.27;      // CM: length of one centimetre in the sea. It is the same for all fish, and it agrees with the size of the corals.
+const { R, W, wrap, near, over, clamp, lerp, ease, step, floorAt, reefs, props, me, bits, ROCK, bitten } = sea, CM = 1.27;      // CM: length of one centimetre in the sea. It is the same for all fish, and it agrees with the size of the corals.
+const PARROT = /parrot|stoplight|princess|redband|midnight/;      // you can hear these eat
 const PADDLE = new Set('stoplight stoplight2 queenparrot princess princess2 redband rainbowparrot blueparrot midnight bluehead bluehead2 hogfish spanishhog queenangel frenchangel grayangel rockbeauty foureye banded tang tang2 surgeon trigger sergeant'.split(' '));
 const groups = [], rnd = (a, b) => a + R() * (b - a), int = (a, b) => Math.floor(rnd(a, b + 1)), any = a => a[Math.floor(R() * a.length)], turn = d => Math.atan2(Math.sin(d), Math.cos(d));
 const ground = (x, y) => ROCK * .9 * step(.25, .65, floorAt(x, y)[2]);
@@ -125,7 +126,7 @@ function update(dt, time) {
       } else {                                        // swarm, graze, sand: each fish has its own next place
         const l = Math.hypot(near(f.gx, f.x), near(f.gy, f.y)); if (f.bite > 0) {
           f.bite -= dt; biting = 1; f.v *= 1 - ease(4, dt); f.w0 *= 1 - ease(6, dt); f.turn = f.w *= 1 - ease(6, dt); const b = Math.sin((f.bite % .9) / .9 * TAU); f.x = wrap(f.x + Math.cos(f.a) * b * 13 * dt); f.y = wrap(f.y + Math.sin(f.a) * b * 13 * dt); roll = (f.s < .5 ? -1 : 1) * .26;
-          if ((f.last = (f.last || 0) - dt) < 0 && b > .8) { f.last = .7; if (g.mode === 'sand') puff(f, 5); else if (Math.random() < .35) puff(f, 1); }
+          if ((f.last = (f.last || 0) - dt) < 0 && b > .8) { f.last = .7; if (g.mode === 'sand') puff(f, 5); else if (Math.random() < .35) puff(f, 1); if (PARROT.test(f.n)) bitten(f); }
           if (f.bite <= 0) f.t = 0;
         } else if (f.t <= 0 || l < Math.max(9, f.L * .4) + (g.mode === 'swarm' ? 16 + f.L * .6 : 0)) {
           if (l < Math.max(14, f.L * .45) && g.mode !== 'swarm' && !f.done) { f.bite = rnd(1.8, 4.6); f.done = 1; } else { let best = 9; for (let k = 0; k < 4; k++) { const a = R() * TAU, d = Math.sqrt(R()) * g.wide, x = wrap(g.x + Math.cos(a) * d), y = wrap(g.y + Math.sin(a) * d), dx = near(x, f.x), dy = near(y, f.y), cost = Math.abs(turn(Math.atan2(dy, dx) - f.a)) + (Math.hypot(dx, dy) < f.L ? 2 : 0); if (cost < best) { best = cost; f.gx = x; f.gy = y; } } f.t = rnd(5, 10); f.done = 0; if (g.mode === 'sand' && floorAt(f.gx, f.gy)[2] > .1) f.t = 0; }

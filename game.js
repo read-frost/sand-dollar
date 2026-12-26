@@ -287,7 +287,7 @@ const HG = 512, tops = [new Float32Array(HG * HG), new Float32Array(HG * HG)];
 for (const p of corals3) { const c = W / HG, open_ = SPREAD.has(p.n), r = p.r * (open_ ? .95 : .8), n = Math.ceil(r / c) + 1, gx = Math.round(p.x / c), gy = Math.round(p.y / c); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const d = Math.hypot(i, j) * c / r; if (d > 1) continue; const h = p.b + p.h * (open_ ? 1 : Math.sqrt(1 - d * d * .8)), o = (gy + j + HG) % HG * HG + (gx + i + HG) % HG; tops[1][o] = Math.max(tops[1][o], h); if (!open_) tops[0][o] = Math.max(tops[0][o], h); } }
 const over = (x, y, kind) => tops[kind][Math.floor(wrap(y) / W * HG) % HG * HG + Math.floor(wrap(x) / W * HG) % HG];
 const rise = (s, base, r, dt) => { let to = Math.max(base, ROCK * .9 * step(.25, .65, floorAt(s.x, s.y)[2]) + 14); for (const [a, d] of [[0, 0], [0, 1], [.7, 1], [-.7, 1], [1.57, .8], [-1.57, .8], [0, 1.8], [.4, 1.8], [-.4, 1.8], [3.1, .5]]) { const h = over(s.x + Math.cos(s.a + a) * r * d, s.y + Math.sin(s.a + a) * r * d, 1); if (h) to = Math.max(to, h + 12); } s.z += (to - s.z) * ease(to > s.z ? 2.6 : .7, dt); };   // large swimmers look in front of them and go up in time
-const swimmers = [], bits = [], fishes = makeFish({ R, W, wrap, near, over, clamp, lerp, ease, step, floorAt, reefs, props, me, bits, ROCK }), schools = fishes.groups;
+const swimmers = [], bits = [], fishes = makeFish({ R, W, wrap, near, over, clamp, lerp, ease, step, floorAt, reefs, props, me, bits, ROCK, bitten: f => { const x = near(f.x, me.x), y = near(f.y, me.y); crunch(x * view.c + y * view.s, Math.hypot(x, y)); } }), schools = fishes.groups;
 for (let i = 0; i < 5; i++) { const s = { n: 'ray', x: R() * W, y: R() * W, a: R() * TAU, v: 42, ph: R() * 9, z: 14, r: 74 }; if (!i) swimmers.push(s); }   // only one: it is rare
 // Waves on the water, for the light on the sea floor: [turns across the tile in x and y, speed, start, strength].
 const TILE = W / 8, LS = 384, GRID = 110, NW = 12, WAVES = Array.from({ length: NW }, (_, i) => {
@@ -552,18 +552,29 @@ addEventListener('keydown', e => {
 });
 
 // ---------- sound ----------
-let ac, master, lowpass, breathGain, noise;
+let ac, master, lapGain, crackGain, humGain, noise, loops = 0, bites = [], nextBite = 0, farBite = 2;
+const toBuffer = d => { const b = ac.createBuffer(1, d.length, ac.sampleRate); b.getChannelData(0).set(d); return b; };
+// You hear a parrotfish bite: louder when it is near and you are deep, from its side of the screen, duller when it is far away
+function crunch(dx, dist) {
+  if (!ac || !save.sound || !bites.length || ac.state !== 'running') return; const t = ac.currentTime, loud = .5 * me.d ** 1.5 * Math.exp(-dist / 330); if (loud < .012 || t < nextBite) return; nextBite = t + .7 + Math.random() * 1.8;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = bites[Math.random() * bites.length | 0]; s.playbackRate.value = .85 + Math.random() * .35; f.type = 'lowpass'; f.frequency.value = lerp(1500, 7500, Math.exp(-dist / 380)); g.gain.value = loud * (.7 + Math.random() * .5);
+  s.connect(f).connect(g); if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = clamp(dx / 420, -.8, .8); g.connect(p).connect(master); } else g.connect(master); s.start();
+}
 function audio() {
   try {
     if (!ac) {
       if (!save.sound) return; ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination);
       noise = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate); const n = noise.getChannelData(0); let b = 0; for (let i = 0; i < n.length; i++) { b = b * .97 + (Math.random() * 2 - 1) * .1; n[i] = b * 1.6; } for (let i = 0; i < 4000; i++) n[i] = lerp(n[n.length - 4000 + i], n[i], i / 4000);
-      const loop = (type, fr, g) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = noise; s.loop = true; f.type = type; f.frequency.value = fr; v.gain.value = g; s.connect(f).connect(v).connect(master); s.start(); return [f, v]; };
-      lowpass = loop('lowpass', 900, .3)[0]; breathGain = loop('bandpass', 1100, 0)[1];
+      // The surface and the bottom each have their own quiet sound; the depth moves you from one to the other. They are made one after the other, so the game does not stop for it.
+      const loop = make => { const v = ac.createGain(); v.gain.value = 0; v.connect(master); setTimeout(() => { const s = ac.createBufferSource(); s.buffer = toBuffer(make(ac.sampleRate)); s.loop = true; s.connect(v); s.start(); }, 60 * ++loops); return v; };
+      lapGain = loop(SOUND.lap); crackGain = loop(SOUND.crackle);
+      { const s = ac.createBufferSource(), f = ac.createBiquadFilter(); humGain = ac.createGain(); humGain.gain.value = 0; s.buffer = noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 170; s.connect(f).connect(humGain).connect(master); s.start(); }
+      for (let i = 0; i < 7; i++) setTimeout(() => bites.push(toBuffer(SOUND.crunch(ac.sampleRate))), 200 + i * 40);
     }
     ac.resume(); master.gain.setTargetAtTime(save.sound ? .5 : 0, ac.currentTime, .3);
   } catch (e) { }
 }
+const reefNear = () => { let d = 1e9; for (const q of reefs) d = Math.min(d, Math.hypot(near(q.x, me.x), near(q.y, me.y)) - (q.r || 0)); return d; };
 let note = 0; function sfx(k) {
   if (!ac || !save.sound) return; const t = ac.currentTime;
   if (k === 'sand') { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; f.type = 'highpass'; f.frequency.value = 1400; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.7, t + .05); g.gain.exponentialRampToValueAtTime(.001, t + .45); s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 3, .5); }
@@ -670,7 +681,10 @@ function update(dt) {
   for (let i = 0, n = Math.ceil(dt / .008), h = dt / n; i < n; i++) { D.sv += ((to - D.s) * 420 - D.sv * 11) * h; D.s += D.sv * h; }          // soft like jelly: it stretches, and wobbles when it stops
   { const st = clamp(D.s, -.35, .6), an = D.a; $('ball').style.transform = `rotate(${an}rad) scale(${1 + st},${1 - st * .7}) rotate(${-an}rad)`; }
   const showAir = playing && (under || me.air < .999); $('air').classList.toggle('on', showAir); document.body.classList.toggle('low', me.air < .36); $('airbar').style.setProperty('--air', me.air.toFixed(3));
-  if (ac && lowpass) { lowpass.frequency.setTargetAtTime(lerp(1100, 260, me.d), ac.currentTime, .1); breathGain.gain.setTargetAtTime(under ? 0 : Math.max(0, Math.sin(time * 1.5)) ** 2 * .35, ac.currentTime, .1); }
+  if (ac && humGain) {
+    const t = ac.currentTime, reef = step(700, 150, reefNear()); lapGain.gain.setTargetAtTime(.55 * (1 - step(.05, .8, me.d)) ** 1.5, t, .15); crackGain.gain.setTargetAtTime(me.d * lerp(.14, .42, reef), t, .25); humGain.gain.setTargetAtTime(me.d * .10, t, .3);
+    farBite -= dt * me.d; if (farBite < 0) { farBite = lerp(5, 1.8, reef) * (.5 + Math.random()); crunch((Math.random() - .5) * 700, lerp(900, 420, reef) * (.8 + Math.random() * .5)); }      // others eat farther away, where you do not see them
+  }
 }
 
 function render() {
