@@ -110,101 +110,111 @@ function grain() {
   }
   return g;
 }
-// A sand dollar is three layers: H (height of the details), A (colour) and M (outline, holes, breaks).
-// Light on the slopes of H and M gives the relief.
-const layer = () => { const c = mk(256), x = c.getContext('2d', { willReadFrequently: true }); x.translate(128, 128); x.lineCap = x.lineJoin = 'round'; return x; };
-function drawDollar(f) {
-  const r = rngFrom(f.seed ^ 0x51ab), R = 98, H = layer(), A = layer(), M = layer(), S = layer(), turn = r() * TAU, w1 = r() * 9, w2 = r() * 9, six = f.kind === 'six';
-  for (const x of [H, A, M, S]) x.rotate(turn);
-  const base = { white: [253, 251, 247], brown: [229, 211, 182], dots: [236, 229, 214], crust: [226, 221, 209] }[f.tone];
-
-  // Proportions are measured from photos of real ones.
-  // Outline: almost round, thin edge, with small notches outside the holes
-  const notch = a => { let n = 0; for (let k = 0; k < 5; k++) { const q = Math.atan2(Math.sin(a - k * TAU / 5 + Math.PI / 2), Math.cos(a - k * TAU / 5 + Math.PI / 2)); n += Math.exp(-((q / .07) ** 2)); } return n; }, na = .006 + r() * .014;
-  const edge = a => R * (six ? 0.975 : 0.945 + 0.03 * Math.cos(a) ** 2) * (1 + .008 * Math.sin(a) + 0.006 * Math.sin(a * 2 + w1) + 0.004 * Math.sin(a * 7 + w2) + 0.0025 * Math.sin(a * 23 + w1) - na * notch(a) - (six ? .015 : .035) * Math.max(0, Math.sin(a)) ** 8);
-  M.beginPath(); for (let i = 0; i <= 240; i++) { const a = i / 240 * TAU, e = edge(a); M.lineTo(Math.cos(a) * e, Math.sin(a) * e); } M.closePath(); M.fill();
-
-  // Height: a very soft honeycomb of plates
-  H.fillStyle = '#808080'; H.fillRect(-200, -200, 400, 400);
-  const plates = .5 + r() * .7;
-  for (let k = 0; k < 20; k++) for (let i = 0; i < 7; i++) {
-    const a = (k + .5) * TAU / 20 - Math.PI / 2, d = .36 + (i + (k % 2) * .5) * .105, q = R * (.05 + d * .045);
-    H.save(); H.rotate(a + (r() - .5) * .03); H.translate(d * R, 0); H.scale(.78, 1 + d * .35);
-    const g = H.createRadialGradient(0, 0, q * .2, 0, 0, q * 1.15); g.addColorStop(0, `rgba(255,255,255,${.12 * plates})`); g.addColorStop(.7, `rgba(255,255,255,${.08 * plates})`); g.addColorStop(1, 'rgba(255,255,255,0)'); H.fillStyle = g; H.fillRect(-q * 1.2, -q * 1.2, q * 2.4, q * 2.4); H.restore();
-  }
-  // Flower: small, five pale petals. Each has two bands of fine lines and a smooth middle strip.
-  const L = six ? 0.32 : 0.35, wide = six ? 0.070 : 0.074, C0 = 0.095, clear = .55 + r() * .6;
-  for (let k = 0; k < 5; k++) {
-    const len = L * R * (k === 2 || k === 3 ? 1.06 : 1), wid = t => Math.sin(Math.PI * (.11 + .73 * t)) ** .8 * wide * R, at = t => R * C0 + t * len;
-    for (const x of [H, A]) { x.save(); x.rotate(k * TAU / 5 - Math.PI / 2); }
-    H.fillStyle = 'rgba(0,0,0,.10)'; H.beginPath(); for (let t = 0; t <= 1.001; t += .05) H.lineTo(at(t), -wid(t)); for (let t = 1; t >= -.001; t -= .05) H.lineTo(at(t), wid(t)); H.fill();
-    for (const s of [-1, 1]) {
-      A.beginPath(); for (let t = 0; t <= 1.001; t += .05) A.lineTo(at(t), s * wid(t)); for (let t = 1; t >= -.001; t -= .05) A.lineTo(at(t), s * wid(t) * .34); A.closePath(); A.fillStyle = `rgba(158,142,116,${.24 * clear})`; A.fill();
-      for (let t = .01; t < 1; t += .034) {
-        const w = wid(t); A.strokeStyle = `rgba(112,94,70,${.30 * clear})`; A.lineWidth = .6; A.beginPath(); A.moveTo(at(t), s * w * .36); A.lineTo(at(t) + 1, s * w * .98); A.stroke();
-        dot(A, at(t), s * w * .34, .5, `rgba(96,78,56,${.5 * clear})`); dot(A, at(t) + 1, s * w, .5, `rgba(96,78,56,${.38 * clear})`);
-      }
-      H.strokeStyle = 'rgba(0,0,0,.16)'; H.lineWidth = 1; H.beginPath(); for (let t = 0; t <= 1.001; t += .05) H.lineTo(at(t), s * wid(t)); H.stroke();
+// A sand dollar, point by point. The shape is measured from photos of real ones (R = 1 is the radius).
+// These parts are the same for each one, so they are made once: the plates, the seams between them, and the flower with its rows of pores.
+let MOLD, CLOUD; const MN = 560, MR = 1.08;
+function cloud() { if (CLOUD) return CLOUD; CLOUD = new Float32Array(65536); for (let i = 0; i < 65536; i++) { const x = i & 255, y = i >> 8; CLOUD[i] = vnoise(x / 16, y / 16, 16, 71) * .6 + vnoise(x / 6.4, y / 6.4, 40, 72) * .4; } return CLOUD; }
+function mold() {
+  if (MOLD) return MOLD; const r = rngFrom(4242), P = new Float32Array(MN * MN * 4), seeds = [];
+  for (let k = 0; k < 20; k++) for (let i = 0; i < 9; i++) { const n = i + (k % 2) * .5, d = .125 + n * (.068 + n * .0135), a = (k + .5) * TAU / 20 + (r() - .5) * .06; seeds.push([Math.sin(a) * d, -Math.cos(a) * d, d]); }
+  const G = 24, cell = Array.from({ length: G * G }, () => []), at = v => Math.max(0, Math.min(G - 1, ((v + 1.2) / 2.4 * G) | 0));
+  for (const s of seeds) for (let b = -2; b < 3; b++) for (let a = -2; a < 3; a++) { const u = at(s[0]) + a, v = at(s[1]) + b; if (u >= 0 && v >= 0 && u < G && v < G) cell[v * G + u].push(s); }
+  for (let j = 0; j < MN; j++) for (let i = 0; i < MN; i++) {
+    const x = (i / (MN - 1) * 2 - 1) * MR, y = (j / (MN - 1) * 2 - 1) * MR, q = Math.hypot(x, y), o = (j * MN + i) * 4; if (q > 1.06) continue;
+    let d1 = 9, d2 = 9; for (const s of cell[at(y) * G + at(x)]) { const d = Math.hypot(s[0] - x, s[1] - y); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+    const seam = 1 - soft(0, .013, d2 - d1), dome = Math.sqrt(soft(0, .07 + .22 * q, d2 - d1)), out = soft(.10, .34, q);
+    // Flower: five petals. In each: a smooth, round middle strip, a row of pores, a band of fine lines, and a second row of pores.
+    let a = Math.atan2(x, -y), k = Math.round(a / (TAU / 5)); a -= k * TAU / 5; k = (k + 5) % 5; const len = .335 * (k === 2 || k === 3 ? 1.06 : 1), t = (q * Math.cos(a) - .095) / len, s = q * Math.sin(a);
+    let zp = 0, band = 0, pore = 0, inside = 0;
+    if (t > -.06 && t < 1.05) {
+      const w = .076 * Math.sin(Math.PI * (.10 + .76 * Math.min(1, Math.max(0, t)))) ** .75 * soft(-.06, .05, t) * (1 - soft(.97, 1.05, t)), v = Math.abs(s) / Math.max(.004, w); inside = 1 - soft(.94, 1.12, v);
+      const strip = 1 - soft(.28, .40, v), inb = soft(.36, .46, v) * (1 - soft(.93, 1.04, v)), lines = .5 + .5 * Math.cos((q - Math.abs(s) * .55) * TAU / .0165);
+      zp = strip * (1 - (v / .4) ** 2) * .62 - inb * (.34 + .13 * lines) + inside * .30; band = inb * (.62 + .38 * lines);
+      const dots = soft(.25, .9, .5 + .5 * Math.cos(q * TAU / .0165)); pore = (Math.exp(-(((v - .37) / .055) ** 2)) + .8 * Math.exp(-(((v - .97) / .06) ** 2))) * dots * soft(0, .06, t) * (1 - soft(.95, 1.02, t));
     }
-    for (const x of [H, A]) x.restore();
+    // Middle: a small smooth star with four pores beside it
+    if (q < .10) { zp += .5 * (1 - soft(.02, .09, q)); for (let i = 0; i < 4; i++) { const b = (i + 1.5) * TAU / 5 + Math.PI; const d = Math.hypot(x - Math.sin(b) * .078, y + Math.cos(b) * .078); pore = Math.max(pore, 1.6 * (1 - soft(.006, .016, d))); } }
+    P[o] = dome * out * (1 - inside); P[o + 1] = seam * out * (1 - inside); P[o + 2] = zp; P[o + 3] = pore + band * .30;
   }
-  // Centre: smooth, with four tiny pores between the petals
-  for (let i = 0; i < 4; i++) { const a = i * TAU / 5 + Math.PI / 2 + TAU / 5, px = Math.cos(a) * R * .082, py = Math.sin(a) * R * .082; dot(A, px, py, .9, 'rgba(70,54,40,.7)'); }
+  return MOLD = P;
+}
+// K: 1 for the sea floor, 2 for a large picture.
+function drawDollar(f, K = 1) {
+  const r = rngFrom(f.seed ^ 0x51ab), S = 256 * K, R = 98 * K, turn = r() * TAU, w1 = r() * 9, w2 = r() * 9, six = f.kind === 'six', P = mold(), g = grain(), fog = cloud(), go = f.seed & 65535, ns = f.seed % 9999, T = 720;
+  const base = { white: [252, 249, 243], brown: [226, 207, 177], dots: [237, 231, 218], crust: [229, 224, 212] }[f.tone];
+  // Stains, dots and crust are painted: A is colour, H is height
+  const sheet = () => { const c = mk(S), x = c.getContext('2d', { willReadFrequently: true }); x.translate(S / 2, S / 2); x.scale(K, K); x.lineCap = x.lineJoin = 'round'; x.rotate(turn); return x; }, A = sheet(), crusty = f.tone === 'crust', H = crusty ? sheet() : null, Q = 98;
+  const blots = (n, col, al, spread) => { for (let i = 0; i < n; i++) { const a = w1 + (r() - .5) * spread, d = Q * (.25 + .75 * r()), q = Q * (.12 + .42 * r()), cx = Math.cos(a) * d, cy = Math.sin(a) * d, g = A.createRadialGradient(cx, cy, 0, cx, cy, q); g.addColorStop(0, `rgba(${col},${al})`); g.addColorStop(.55, `rgba(${col},${al * .6})`); g.addColorStop(1, `rgba(${col},0)`); A.fillStyle = g; A.fillRect(-140, -140, 280, 280); } };
+  if (f.tone === 'white') blots(2, '196,178,142', .09, 6);
+  if (f.tone === 'brown') { blots(9, '139,94,50', .24, 3); blots(5, '104,66,34', .2, 2); }
+  if (f.tone === 'dots') { blots(4, '120,112,98', .13, 6);
+    for (let c = 0; c < 6; c++) { const a = r() * TAU, d = Q * Math.sqrt(r()) * .9, sp = Q * (.1 + .3 * r()); for (let i = 0, n = 8 + r() * 22; i < n; i++) { const px = Math.cos(a) * d + (r() + r() - 1) * sp, py = Math.sin(a) * d + (r() + r() - 1) * sp, q = .4 + r() ** 3 * 2.4; dot(A, px, py, q + .8, 'rgba(66,58,50,.20)'); dot(A, px, py, q, `rgba(34,30,32,${.55 + r() * .35})`); if (r() < .5) dot(A, px + q, py + q * .5, q * .6, 'rgba(40,34,34,.6)'); } } }
+  if (crusty) { blots(5, '150,140,120', .16, 6);
+    for (let c = 0; c < 11; c++) { const a = r() * TAU, d = Q * Math.sqrt(r()) * .95, cx = Math.cos(a) * d, cy = Math.sin(a) * d, sp = Q * (.07 + .2 * r()); for (let i = 0; i < 80; i++) { const px = cx + (r() + r() - 1) * sp * 1.5, py = cy + (r() + r() - 1) * sp, q = .7 + r() * r() * 3.4; dot(H, px, py, q, 'rgba(255,255,255,.30)'); dot(A, px, py, q + .4, r() < .75 ? 'rgba(255,253,246,.42)' : 'rgba(186,172,148,.36)'); } }
+    for (let i = 0; i < 4; i++) { let a = r() * TAU, px = (r() - .5) * Q * 1.3, py = (r() - .5) * Q * 1.3; const p = [[px, py]]; for (let k = 0; k < 18; k++) { a += (r() - .5) * 1.3; px += Math.cos(a) * 3; py += Math.sin(a) * 3; p.push([px, py]); } for (const [x, c, w] of [[H, 'rgba(255,255,255,.45)', 3.8], [H, 'rgba(255,255,255,.5)', 1.8], [A, 'rgba(255,253,246,.75)', 3.2]]) { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); p.forEach(q => x.lineTo(q[0], q[1])); x.stroke(); } } }
+  const al = A.getImageData(0, 0, S, S).data, hi = H && H.getImageData(0, 0, S, S).data;
 
-  // Colour of the find
-  const blots = (n, col, al, spread) => { for (let i = 0; i < n; i++) { const a = w1 + (r() - 0.5) * spread, d = R * (0.25 + 0.75 * r()), q = R * (0.12 + 0.42 * r()), cx = Math.cos(a) * d, cy = Math.sin(a) * d, g = A.createRadialGradient(cx, cy, 0, cx, cy, q); g.addColorStop(0, `rgba(${col},${al})`); g.addColorStop(.55, `rgba(${col},${al * .6})`); g.addColorStop(1, `rgba(${col},0)`); A.fillStyle = g; A.fillRect(-140, -140, 280, 280); } };
-  if (f.tone === 'brown') { blots(9, '139,94,50', 0.24, 3); blots(5, '104,66,34', 0.2, 2); }
-  if (f.tone === 'dots') {
-    blots(4, '120,112,98', 0.13, 6);
-    for (let c = 0; c < 6; c++) { const a = r() * TAU, d = R * Math.sqrt(r()) * 0.9, sp = R * (.1 + .3 * r()); for (let i = 0, n = 5 + r() * 15; i < n; i++) { const px = Math.cos(a) * d + (r() + r() - 1) * sp, py = Math.sin(a) * d + (r() + r() - 1) * sp, q = 0.6 + r() ** 3 * 2.7; dot(A, px, py, q + 0.8, 'rgba(66,58,50,.22)'); dot(A, px, py, q, `rgba(34,30,32,${.6 + r() * .35})`); if (r() < .4) dot(A, px + q, py + q * .5, q * .6, 'rgba(40,34,34,.6)'); } }
-  }
-  if (f.tone === 'crust') {
-    blots(5, '150,140,120', 0.16, 6);
-    for (let c = 0; c < 11; c++) {
-      const a = r() * TAU, d = R * Math.sqrt(r()) * 0.95, cx = Math.cos(a) * d, cy = Math.sin(a) * d, sp = R * (0.07 + 0.2 * r());
-      for (let i = 0; i < 70; i++) { const px = cx + (r() + r() - 1) * sp * 1.5, py = cy + (r() + r() - 1) * sp, q = 0.9 + r() * r() * 4; dot(H, px, py, q, 'rgba(255,255,255,.34)'); dot(A, px, py, q + .4, r() < 0.75 ? 'rgba(255,253,246,.5)' : 'rgba(186,172,148,.4)'); }
+  // Outline: almost round, with small dents beside the holes. a = 0 is the front petal.
+  const edge = new Float32Array(T + 1), na = .006 + r() * .016, line = new Float32Array(T + 1).fill(9), slope = new Float32Array(T + 1), room = [], oval = .985 + r() * .03, pent = .010 + r() * .014, lean = (r() - .5) * .3;
+  for (let i = 0; i <= T; i++) { const a = i / T * TAU; let n = 0; for (let k = 0; k < 5; k++) { const q = Math.atan2(Math.sin(a - k * TAU / 5), Math.cos(a - k * TAU / 5)); n += Math.exp(-((q / .07) ** 2)); } const five = Math.cos(5 * (a - Math.PI / 5)); edge[i] = (six ? .962 : .94 + .028 * Math.sin(a) ** 2) * (1 + pent * (five + .22 * (five * five - .5)) - .022 * Math.cos(a - lean) * Math.abs(Math.cos(a))) * (oval + (1 - oval) * 2 * Math.sin(a) ** 2) * (1 + .007 * Math.sin(a * 2 + w1) + .005 * Math.sin(a * 7 + w2) + .003 * Math.sin(a * 23 + w1) - na * n - (six ? .022 : .035) * Math.max(0, -Math.cos(a)) ** 6); }
+  // Holes: five outer ones, one at each petal (the wide form has a small dent at the front), and one inner one
+  const slots = six ? [] : [[0, .618, .19, .031]]; for (let k = six ? 0 : 1; k < 5; k++) slots.push([k * TAU / 5, (six ? .583 : .61) + r() * .02, (six ? .20 : .17) + r() * .035, (six ? .026 : .029) + r() * .006]); slots.push([Math.PI, six ? .36 : .33, (six ? .17 : .24) + r() * .03, .030 + r() * .006]);
+  for (const s of slots) { const b = s[0] + (r() - .5) * .05; s.x = Math.sin(s[0]) * s[1]; s.y = -Math.cos(s[0]) * s[1]; s.ux = Math.sin(b); s.uy = -Math.cos(b); s.bend = (r() - .5) * .008; s.far = (s[2] * .5 + .21) ** 2; s.fat = .20 + r() * .12; }
+
+  // Breaks. The top wall breaks first; the lower wall sticks out a little farther, so you see the rooms and the pillars between them.
+  let half = null; const rough = (n, amp) => { const o = new Float32Array(n + 1); let v = 0; for (let i = 0; i <= n; i++) o[i] = v = v * .72 + (r() - .5) * amp; return o; }, read = (t, v) => { v = Math.max(0, Math.min(.9999, v)) * (t.length - 1); const i = v | 0; return t[i] + (t[i + 1] - t[i]) * (v - i); };
+  const bite = (a0, depth, wide) => { const w = rough(Math.max(6, wide * 26 | 0), .03 + depth * .13); for (let i = 0; i <= T; i++) { const a = i / T * TAU, q = Math.atan2(Math.sin(a - a0), Math.cos(a - a0)) / wide; if (Math.abs(q) < 1.15) line[i] = Math.min(line[i], edge[i] + .012 - (depth + .012) * (1 - Math.min(1, Math.abs(q)) ** 2.4) + read(w, q / 2.3 + .5) + (Math.abs(q) > 1 ? (Math.abs(q) - 1) * 3 : 0)); } };
+  let ledge = 1; if (f.damage === 'chips') { ledge = .55; for (let i = 0, n = 1 + r() * 3; i < n; i++) bite(r() * TAU, .05 + r() * .12, .07 + r() * .12); }
+  if (f.damage === 'chunk') { bite(r() * TAU, .42 + r() * .28, .42 + r() * .3); if (r() < .5) bite(r() * TAU, .08, .1); }
+  if (f.damage === 'half') { const a = r() * TAU; half = { x: Math.cos(a), y: Math.sin(a), off: (r() - .35) * .2, w: rough(38, .052) }; }
+  for (let i = 0; i <= T; i++) { const p = line[(i + T - 2) % T], q = line[(i + 2) % T]; slope[i] = p < 5 && q < 5 ? Math.min(2.5, Math.abs(q - p) / (4 / T * TAU)) : 0; }
+  const arc = new Float32Array(T + 1); for (let i = 0; i < T; i++) arc[i + 1] = arc[i] + (line[i] < 5 && line[i + 1] < 5 ? Math.hypot(line[i] * TAU / T, line[i + 1] - line[i]) : 0);
+  const wide = rough(40, .9), rooms = Array.from({ length: 64 }, () => r()), crack = r() < .16 ? { a: r() * TAU, w: rough(12, .05), d: .3 + r() * .35 } : null;
+
+  const Z = new Float32Array(S * S), C = new Uint8ClampedArray(S * S * 4), c0 = Math.cos(turn), s0 = Math.sin(turn), dirt = six ? .5 : .8, grey = f.tone === 'white' && f.seed % 4 === 0 ? .16 : f.tone === 'dots' ? .14 : .03, puff = .55 + r() * .6, gz = { white: .10, brown: .17, dots: .15, crust: .38 }[f.tone] * K, bend1 = .012 * Math.sin(w1), bend2 = .012 * Math.cos(w2);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const X = (i + .5 - S / 2) / R, Y = (j + .5 - S / 2) / R, x = X * c0 + Y * s0, y = Y * c0 - X * s0, q2 = X * X + Y * Y, o = j * S + i, p = o * 4; if (q2 > 1.06) continue; const q = Math.sqrt(q2); let a = Math.atan2(x, -y); if (a < 0) a += TAU; const at = a / TAU * T, ai = Math.min(T - 1, at | 0), af = at - ai, er = edge[ai] + (edge[ai + 1] - edge[ai]) * af - q; if (er < -.012) continue;
+    // Where is the break? D > 0: the top wall is gone here
+    let D = -9, c = 0; if (line[ai] < 5) { const L = line[ai + 1] < 5 ? line[ai] + (line[ai + 1] - line[ai]) * af : line[ai]; D = (q - L) / Math.sqrt(1 + (slope[ai] / Math.max(.2, q)) ** 2); c = arc[ai] + (arc[ai + 1] - arc[ai]) * af; }
+    if (half) { const u = x * half.x + y * half.y, v = y * half.x - x * half.y, e = u - half.off - read(half.w, v / 2.2 + .5); if (e > D) { D = e; c = v + 3; } }
+    const full = soft(-.05, .72, er), W = ledge * (.040 + .028 * Math.min(1, Math.abs(read(wide, c / 5 % 1)))) * (.07 + .93 * full), aa = v => Math.max(0, Math.min(1, v * R * 1.3 + .5));
+    let cover = aa(er); if (D > 0) cover *= aa(W - D); if (cover <= 0) continue;
+    const nz = fog[((i / K | 0) + ns & 255) + ((j / K | 0) + (ns >> 4) & 255) * 256]; let R_ = base[0], G_ = base[1], B_ = base[2], z = 0, shade = 1;
+    const t = al[p + 3] / 255; R_ += (al[p] - R_) * t; G_ += (al[p + 1] - G_) * t; B_ += (al[p + 2] - B_) * t; const tan = 1 - nz; R_ -= tan * 3; G_ -= tan * 6; B_ -= tan * 12;
+    // Nearest hole
+    let sd = 9, sx = 0, sy = 0; if (q > .28) for (const s of slots) { const u = x - s.x, v = y - s.y, m0 = u - s.ux * s[2] * .5, n0 = v - s.uy * s[2] * .5; if (m0 * m0 + n0 * n0 > s.far) continue; const h = Math.max(0, Math.min(s[2], u * s.ux + v * s.uy)), t = h / s[2], b = s.bend * Math.sin(Math.PI * t), m = u - s.ux * h + s.uy * b, n = v - s.uy * h - s.ux * b, d = Math.sqrt(m * m + n * n) - s[3] * (.74 + s.fat * Math.sin(Math.PI * t) + .10 * t); if (d < sd) { sd = d; sx = m; sy = n; } }
+    if (D > 0) {                               // inside: the rooms between the two walls: pale, because light goes through
+      const s = D / W, wob = (fog[((i / K * 2.6 | 0) + ns & 255) + ((j / K * 2.6 | 0) & 255) * 256] - .5), u0 = c / .115 + wob * .22, id = Math.floor(u0), h1 = rooms[id & 63], h2 = rooms[(id + 9) & 63], h3 = rooms[(id + 21) & 63], u = (u0 - id - .5 + (h1 - .5) * .34) * 2 / (.42 + .58 * h2), v = (s - .36 - .14 * h3 + wob * .3) / (.26 + .32 * h3), pit = soft(0, .75, 1 - u * u - v * v) * soft(.22, .60, full), crumb = g[(o * (K > 1 ? 1 : 3) + go) & 65535], lip = 1 - soft(.03, .16, s);
+      // the cut wall is bright and grainy; in it are round, dark rooms, with their shadow at the upper side; the lower wall ends in a thin bright edge
+      let k = .93 - .07 * soft(0, .3, s) * (1 - soft(.7, .95, s)) - pit * (.27 - .10 * soft(.25, .75, s) - .08 * h1) - lip * .07; k *= .94 + .08 * crumb + .04 * nz + .08 * wob; if (sd < 0) k *= .72;
+      const warm = 1 - Math.min(1, k); R_ = Math.min(255, base[0] * k * (1 - .02 * warm)); G_ = Math.min(255, base[1] * k * (1 - .10 * warm)); B_ = Math.min(255, base[2] * k * (1 - .24 * warm)); z = -7 * K; shade = -1; cover *= .92;
+    } else if (sd < 0) {                       // a hole: you see its thin inner wall, and then the sand below. Only its upper side throws a small shadow.
+      const l = Math.hypot(sx, sy) || 1, wx = -(sx * c0 - sy * s0) / l, wy = -(sx * s0 + sy * c0) / l, face = -(wx * .55 + wy * .62) / .83, deep = soft(.003, .009 + .009 * Math.max(0, face), -sd), lit = .86 + .13 * Math.max(0, face) - .14 * Math.max(0, -face), far = .34;
+      const k = lit + (far - lit) * deep, warm = deep; R_ *= k; G_ *= k * (1 - .13 * warm); B_ *= k * (1 - .25 * warm); shade = -1; z = -4 * K; cover *= 1 - deep * (1 - .20 * Math.max(0, -face) * soft(.030, .012, -sd));
+    } else {
+      const mx = ((x + bend1 * Math.sin(y * 4 + w2)) / MR + 1) * .5 * (MN - 1), my = ((y + bend2 * Math.sin(x * 4 + w1)) / MR + 1) * .5 * (MN - 1), iu = mx | 0, iv = my | 0, fu = mx - iu, fv = my - iv, m = (iv * MN + iu) * 4, tap = e => { const a = P[m + e], b = P[m + e + 4], c = P[m + e + MN * 4], d = P[m + e + MN * 4 + 4]; return (a + (b - a) * fu) * (1 - fv) + (c + (d - c) * fu) * fv; };
+      const fade = 1 - soft(.46, .94, q), dome = tap(0) * fade, seam = tap(1) * fade,      // the plates are clear near the middle and fade to a smooth edge
+         petal = q < .5 ? tap(2) : 0, pore = q < .5 ? tap(3) : 0, G = g[((j / K * 256 | 0) * 0 + (o * (K > 1 ? 1 : 1)) + go) & 65535];
+      const rim = er < .1 ? Math.exp(-er / .017) : 0, lip = sd < .16 ? .80 * Math.exp(-sd / .007) + .30 * Math.exp(-sd / .035) : 0; z = K * (-6.5 * q2 - 2.6 * q2 * q2 + 2.6 * Math.exp(-(x * x + (y + .06) * (y + .06)) / .13) + dome * (.34 + .5 * q) * puff + petal * .9 - seam * .05 - pore * .42 - .30 * rim - .62 * lip) + (G - .3) * gz; if (hi) z += (hi[p] * hi[p + 3] / 65025) * 3.4 * K;
+      if (D > -.05) z += K * (.6 * soft(-.05, -.008, D) - 1.1 * soft(-.010, 0, D));      // the edge of the break is sharp
+      // small shadows and old dirt collect in the seams, in the flower and beside the holes
+      const low = seam * (.006 + .022 * nz) * puff + pore * .17 + .015 * lip; { const thin = soft(.30, 0, er) * .5 + rim * .4; R_ += (255 - R_) * thin * .5; G_ += (251 - G_) * thin * .45; B_ += (243 - B_) * thin * .35; cover *= 1 - .05 - .13 * thin; } shade = 1 - low; const d = (pore * .55 + seam * .08) * dirt * (.4 + nz); R_ -= d * 34; G_ -= d * 46; B_ -= d * 62;
+      const cloud = grey * dome * (.4 + 1.1 * nz) * (1 - .6 * q2); R_ -= cloud * 74; G_ -= cloud * 68; B_ -= cloud * 56;
+      if (D > -.013) { const e = soft(-.013, -.003, D); R_ += (255 - R_) * .6 * e; G_ += (252 - G_) * .6 * e; B_ += (246 - B_) * .6 * e; }      // fresh white shell
+      if (crack) { const b = Math.atan2(Math.sin(a - crack.a), Math.cos(a - crack.a)) * q - read(crack.w, q); if (Math.abs(b) < .009 && q > crack.d) { shade *= .55 + .45 * Math.abs(b) / .009; z -= K; } }
     }
-    for (let i = 0; i < 4; i++) { let a = r() * TAU, px = (r() - 0.5) * R * 1.3, py = (r() - 0.5) * R * 1.3; const p = [[px, py]]; for (let k = 0; k < 18; k++) { a += (r() - 0.5) * 1.3; px += Math.cos(a) * 3; py += Math.sin(a) * 3; p.push([px, py]); } for (const [x, c, w] of [[H, 'rgba(255,255,255,.45)', 4.2], [H, 'rgba(255,255,255,.5)', 2.2], [A, 'rgba(255,253,246,.75)', 3.6]]) { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); p.forEach(q => x.lineTo(q[0], q[1])); x.stroke(); } }
+    Z[o] = z; C[p] = R_; C[p + 1] = G_; C[p + 2] = B_; C[p + 3] = cover * 255; if (shade < 0) Z[o] += 1e4; else Z[o] = z; if (shade > 0 && shade < 1) { C[p] *= shade; C[p + 1] *= shade * (1 - (1 - shade) * .10); C[p + 2] *= shade * (1 - (1 - shade) * .22); }
   }
-  // Hairline crack on some
-  if (r() < 0.2) { let a = r() * TAU, d = R; H.strokeStyle = 'rgba(0,0,0,.4)'; H.lineWidth = 0.8; H.beginPath(); for (; d > R * (.35 + .3 * r()); d -= 5) { a += (r() - .5) * .09; H.lineTo(Math.cos(a) * d, Math.sin(a) * d); } H.stroke(); }
-
-  // Holes: narrow slots with a soft raised lip
-  // Every sand dollar has five outer holes, one at each petal, and one inner hole.
-  const slots = six ? [] : [[-Math.PI / 2, .65, .20, 6.9]]; for (let k = six ? 0 : 1; k < 5; k++) slots.push([k * TAU / 5 - Math.PI / 2, (six ? .61 : .64) + r() * .02, (six ? .23 : .18) + r() * .04, (six ? 5.6 : 6.4) + r()]); slots.push([Math.PI / 2, six ? .36 : .33, (six ? .17 : .25) + r() * .03, 6.4 + r()]);
-  M.globalCompositeOperation = 'destination-out';
-  for (const [a, d, len, w] of slots) for (const [x, c, q] of [[H, 'rgba(0,0,0,.10)', w + 5], [M, '#000', w], [S, 'rgb(74,62,54)', w + 1.5]]) { x.strokeStyle = c; x.lineWidth = q; x.beginPath(); x.moveTo(Math.cos(a) * d * R, Math.sin(a) * d * R); x.lineTo(Math.cos(a + .02) * (d + len) * R, Math.sin(a + .02) * (d + len) * R); x.stroke(); }
-  // Damage: jagged cuts
-  S.globalCompositeOperation = 'destination-out'; const slice = (p, turned = 0) => { for (const x of [M, S]) { x.save(); x.rotate(turned); x.fill(p); x.restore(); } };
-  const bite = (a, depth, half) => {
-    const p = new Path2D(); p.moveTo(Math.cos(a - half * 1.25) * R * 1.2, Math.sin(a - half * 1.25) * R * 1.2);
-    for (let i = 0; i <= 18; i++) { const t = i / 18 * 2 - 1, d = R * (1 - depth * (1 - Math.abs(t) ** 2.2) + (r() - 0.5) * (depth * 0.16 + .012)), z = a + t * half; p.lineTo(Math.cos(z) * d, Math.sin(z) * d); }
-    p.lineTo(Math.cos(a + half * 1.25) * R * 1.2, Math.sin(a + half * 1.25) * R * 1.2); p.lineTo(Math.cos(a) * R * 1.8, Math.sin(a) * R * 1.8); slice(p);
-  };
-  if (f.damage === 'chips') for (let i = 0, n = 1 + r() * 3; i < n; i++) bite(r() * TAU, 0.06 + r() * 0.12, 0.07 + r() * 0.12);
-  if (f.damage === 'chunk') { bite(r() * TAU, 0.42 + r() * 0.3, 0.42 + r() * 0.3); if (r() < 0.5) bite(r() * TAU, 0.08, 0.1); }
-  if (f.damage === 'half') {
-    const a = r() * TAU, off = (r() - 0.35) * 0.2 * R; p = new Path2D(); p.moveTo(off, -R * 1.3);
-    let b = 0; for (let y = -1.1; y <= 1.1; y += 0.045) { b = b * 0.82 + (r() - 0.5) * 7; p.lineTo(off + b, y * R); }
-    p.lineTo(off, R * 1.3); p.lineTo(R * 1.6, R * 1.3); p.lineTo(R * 1.6, -R * 1.3); slice(p, a);
-  }
-
-  // Light every pixel
-  const B = layer(); B.filter = 'blur(1.3px)'; B.drawImage(M.canvas, -128, -128);
-  const px = x => x.getImageData(0, 0, 256, 256).data, h = px(H), al = px(A), m = px(M), b = px(B), out = mk(256).getContext('2d'), im = out.createImageData(256, 256), g = grain(), go = (r() * 65536) | 0, gs = { white: .10, brown: .16, dots: .15, crust: .3 }[f.tone], ns = (f.seed % 9999) | 0;
-  for (let y = 1; y < 255; y++) for (let x = 1; x < 255; x++) {
-    const o = y * 256 + x, p = o * 4; if (!m[p + 3]) continue;
-    const G = (o + go) & 65535, dx = (h[p + 4] - h[p - 4]) / 95 + (b[p + 7] - b[p - 1]) / 420 + (g[(G + 1) & 65535] - g[(G - 1) & 65535]) * .34 * gs - (x - 128) / 1500;
-    const dy = (h[p + 1024] - h[p - 1024]) / 95 + (b[p + 1027] - b[p - 1021]) / 420 + (g[(G + 256) & 65535] - g[(G - 256) & 65535]) * .34 * gs - (y - 128) / 1500;
-    const lit = Math.max(0, (dx * .55 + dy * .62 + .62) / Math.sqrt(1 + dx * dx + dy * dy)) / .62;         // slope toward the upper left is bright
-    const hollow = .84 + .16 * Math.min(1, h[p] / 128), n = vnoise(x / 19, y / 19, 999, ns) * .6 + vnoise(x / 6, y / 6, 999, ns + 1) * .4, k = (.36 + .60 * Math.min(1.5, lit)) * hollow * (.93 + .1 * n), t = al[p + 3] / 255, cool = Math.max(0, 1 - lit) * 9;
-    for (let c = 0; c < 3; c++) im.data[p + c] = (base[c] * (1 - t) + al[p + c] * t - (1 - n) * [2, 4, 8][c]) * k + (c === 2 ? cool : 0);
-    im.data[p + 3] = m[p + 3];
+  // Light from the upper left. Chalk is soft: light goes a little way into it, so its shaded side stays warm and bright.
+  const c = mk(S), out = c.getContext('2d'), im = out.createImageData(S, S), d = im.data;
+  for (let j = 1; j < S - 1; j++) for (let i = 1; i < S - 1; i++) {
+    const o = j * S + i, p = o * 4, a = C[p + 3]; if (!a) continue; const z = Z[o]; d[p + 3] = a; if (z > 5e3) { d[p] = C[p]; d[p + 1] = C[p + 1]; d[p + 2] = C[p + 2]; continue; }
+    const v = e => { const h = Z[e]; return h > 5e3 ? z - (h - 1e4 > -5 * K ? .15 : 1.2) * K : C[e * 4 + 3] ? h : z; }, dx = v(o + 1) - v(o - 1), dy = v(o + S) - v(o - S), wx = i > 2 && i < S - 3 ? v(o + 2) - v(o - 2) : dx, wy = j > 2 && j < S - 3 ? v(o + 2 * S) - v(o - 2 * S) : dy;
+    const nx = dx * .40 + wx * .06, ny = dy * .40 + wy * .06, n = 1 / Math.sqrt(1 + nx * nx + ny * ny), lit = Math.max(0, (nx * .50 + ny * .57 + .65) * n) / .65, k = lit < 1 ? .64 + .33 * lit : .97 + (lit - 1) * .20, warm = Math.max(0, 1 - lit);
+    d[p] = C[p] * k * (1 + warm * .035); d[p + 1] = C[p + 1] * k * (1 + warm * .01); d[p + 2] = C[p + 2] * k;
   }
   out.putImageData(im, 0, 0);
-  thicken(out, 0.4, 0.8, f.tone === 'brown' ? '#94774f' : '#a89c88');
-  out.globalCompositeOperation = 'destination-over'; out.drawImage(S.canvas, 0, 0);   // dark inside of the holes
-  return out.canvas;
+  return c;
 }
 
 // Plain white shells and pieces of dead white coral.
@@ -341,7 +351,7 @@ function drawShell(f) {
   if (f.shell > 1 && f.shell < 4 && f.group === 'coral') return drawWhite(f);
   const r = rngFrom(f.seed ^ 0x77c1), c = ({ cowrie: 1, olive: 1, moon: 1 }[f.kind] ? drawSnail : drawValves)(f, r); thicken(c.getContext('2d'), .8, 1.6, f.shell === 4 ? 'rgba(176,96,70,.55)' : '#8d7a68'); return c;
 }
-const drawFind = f => f.shell ? drawShell(f) : drawDollar(f);
+const drawFind = (f, K) => f.shell ? drawShell(f) : drawDollar(f, K);
 
 // ---------- reef life ----------
 function blob(x, R, r, wob = 0.08, n = 5) {

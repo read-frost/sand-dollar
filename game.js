@@ -531,7 +531,7 @@ $('bag').onclick = () => {
   if (!save.finds.length) return; const kindOf = r => { const f = describeFind(r.s, r.h, r.m, r.b); return { r, rad: f.r, kind: rowOf(f), sub: r.h ? f.kind : f.tone + f.damage }; }, all = save.finds.map(kindOf).reverse(), count = new Map(), by = new Map();
   for (const o of all) { count.set(o.kind, (count.get(o.kind) || 0) + 1); by.has(o.kind) ? by.get(o.kind).push(o) : by.set(o.kind, [o]); }
   const groups = [...by].map(([kind, list]) => ({ kind, list })).sort((a, b) => ROWS.indexOf(a.kind) - ROWS.indexOf(b.kind)), id = ++filling, net = $('net'), need = groups.flatMap(r => r.list.slice(0, 22)).map(o => o.r).filter(r => !thumbs.has(thumbKey(r)));
-  for (const o of all) o.pic = px => px > 170 ? drawFind(describeFind(o.r.s, o.r.h, o.r.m, o.r.b)) : thumb(o.r);
+  for (const o of all) o.pic = px => px > 170 ? drawFind(describeFind(o.r.s, o.r.h, o.r.m, o.r.b), 2) : thumb(o.r);
   net.setAttribute('aria-label', [...count].map(([k, n]) => `${k}: ${n}`).join(', ')); net.classList.remove('ready'); letGo(); behind(); clearTimeout(shutT); $('shelf').classList.remove('away', 'show'); if (!$('shelf').open) $('shelf').showModal();
   NET.open(net, save.finds.length, { drop: letFall, close: shut, pull: pullBag }); $('shelf').offsetWidth; $('shelf').classList.add('show');
   // All the finds appear together, when every picture is ready.
