@@ -561,6 +561,7 @@ $('bag').onclick = () => {
   // All the finds appear together, when every picture is ready.
   (function fill() { if (id !== filling || !dialogOpen()) return; const t = performance.now(); while (need.length && performance.now() - t < 24) thumb(need.shift()); if (need.length) return setTimeout(fill); NET.fill(groups, count); net.classList.add('ready'); })();
 };
+if (document.fonts) for (const f of ['300 46px Digits', '400 27px Digits']) document.fonts.load(f, '0').catch(() => { });      // the numbers on the deck are ready before it opens
 let shutT = 0, deckT = 0;
 // The deck (deck.js): here you keep all your finds. What was in the bag is put out now, and it is safe. It is dry and bleached after two hours, also when the game is closed.
 const DRY = 120;

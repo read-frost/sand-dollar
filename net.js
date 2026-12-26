@@ -208,7 +208,7 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
     for (const r of rows) { r.sx += (r.nx - r.sx) * Math.min(1, dt * 8); r.sy += (r.ny - r.sy) * Math.min(1, dt * 8); } return most;
   }
   function place(p, x, y, s = 1, al = 1, a = p.a) { const c = Math.cos(a) * s * dpr, n = Math.sin(a) * s * dpr; g.globalAlpha = al; g.setTransform(c, n, -n, c, x * dpr, y * dpr); g.drawImage(p.img, -p.size / 2, -p.size / 2, p.size, p.size); g.globalAlpha = 1; }
-  function number(v, x, y, px, al = 1) { if (!(al > .01)) return; g.globalAlpha = Math.min(1, al); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = `300 ${px}px ui-rounded,system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#053c4e'; g.shadowBlur = 5 * dpr; g.fillStyle = '#f6fffb'; g.fillText(v, x, y); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }
+  function number(v, x, y, px, al = 1) { if (!(al > .01)) return; g.globalAlpha = Math.min(1, al); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = `300 ${px}px ui-rounded,Digits,system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#053c4e'; g.shadowBlur = 5 * dpr; g.fillStyle = '#f6fffb'; g.fillText(v, x, y); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }
   // The cloth gives way when the bag moves: it goes first where your finger pulls it, and the rest comes after. Then it swings back.
   let off = null, bend = 0, bendV = 0, grip = 0, by = 0, speed = 0, leaving = false, nr = 1;
   function draw() {
