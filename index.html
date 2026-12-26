@@ -3,9 +3,11 @@
 <title>Sand dollar drift</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <script>
-// An app on the Home Screen of an iPhone fills the screen, but the page can be too short by the height of the clock. Then use the height of the screen.
-(() => { const root = document.documentElement, fit = () => { const a = screen.width, b = screen.height, tall = innerHeight >= innerWidth ? Math.max(a, b) : Math.min(a, b), gap = navigator.standalone ? tall - innerHeight : 0, on = gap > 0 && gap < 110;
-  root.style.setProperty('--H', on ? tall + 'px' : '100%'); root.style.setProperty('--low', on ? -gap + 'px' : '0px'); }; fit(); addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 300)); addEventListener('pageshow', fit); setTimeout(fit, 600); })();
+// An app on the Home Screen of an iPhone fills the screen, but iOS can make the page too short by the height of the clock, and it does not always report this.
+// So the page always gets the height of the screen there. All parts measure from the body, so its bottom is the bottom of the screen.
+(() => { const root = document.documentElement, app = navigator.standalone === true, fit = () => { if (!app) return; const a = screen.width, b = screen.height, wide = matchMedia('(orientation:landscape)').matches, tall = wide ? Math.min(a, b) : Math.max(a, b), page = Math.min(innerHeight, root.clientHeight || innerHeight);
+  root.style.setProperty('--H', tall - page < 130 ? tall + 'px' : '100%'); if (scrollY) scrollTo(0, 0); };
+  fit(); for (const t of ['resize', 'pageshow', 'scroll']) addEventListener(t, fit); addEventListener('orientationchange', () => setTimeout(fit, 300)); for (const t of [100, 600, 2000]) setTimeout(fit, t); })();
 </script>
 <meta name="description" content="A calm snorkeling game: swim, dive, and look for sand dollars and shells.">
 <meta name="theme-color" content="#4bbcc6">
@@ -15,8 +17,8 @@
 <style>
 :root{color-scheme:light;--ink:#0b3a47;--foam:#f6fffb;--sand:#f7e8c8;--dot:#ff6b52;--st:env(safe-area-inset-top,0px);--sl:env(safe-area-inset-left,0px);--sb:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
-/* --H: the true height of the screen. --low: how far the screen goes below the page (an iPhone app can have a page that is too short). */
-html{height:100vh;min-height:calc(100% + var(--st))}body{height:100%}html,body{margin:0;overflow:hidden;overscroll-behavior:none}
+/* --H: the true height of the screen (an iPhone app can have a page that is too short) */
+html,body{height:var(--H,100%)}body{position:relative}html,body{margin:0;overflow:hidden;overscroll-behavior:none}
 body{background:#4bbcc6;color:var(--ink);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 /* The full-screen parts are 'absolute', not 'fixed': iOS colours the top and the bottom of the screen when it finds a fixed part there. */
 #sea{position:absolute;left:0;top:0;width:100%;height:var(--H,100%);touch-action:none;cursor:none;display:block}
@@ -38,8 +40,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 #dotair{position:absolute;left:-30px;top:-30px;width:60px;height:60px;transition:opacity .4s,transform .25s}
 #dotair circle{fill:none;stroke-width:4;stroke-linecap:round}#ring{stroke:var(--foam)}.low #ring{stroke:#ffcf4a}
 .grab #ball>i{transform:scale(.3)}.grab #ball>i{opacity:.0}.grab #dotair{transform:scale(1.35)}
-#dive{display:none;position:absolute;left:0;right:0;bottom:var(--low,0px);height:calc(max(20vh,120px) + var(--sb));touch-action:none;background:linear-gradient(transparent,rgba(5,70,92,.35))}.touch #dive{display:block}
-#hint{position:absolute;left:50%;bottom:calc(30px + var(--sb)*.6 + var(--low,0px));transform:translateX(-50%);pointer-events:none;transition:opacity 1s;filter:drop-shadow(0 2px 3px #053c4e99)}.dived #hint{opacity:0}.touch #hint{opacity:.9!important}
+#dive{display:none;position:absolute;left:0;right:0;bottom:0;height:calc(max(20vh,120px) + var(--sb));touch-action:none;background:linear-gradient(transparent,rgba(5,70,92,.35))}.touch #dive{display:block}
+#hint{position:absolute;left:50%;bottom:calc(30px + var(--sb)*.6);transform:translateX(-50%);pointer-events:none;transition:opacity 1s;filter:drop-shadow(0 2px 3px #053c4e99)}.dived #hint{opacity:0}.touch #hint{opacity:.9!important}
 #hint svg{display:block;fill:none;stroke:var(--foam);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}.touch .key,.finger{display:none!important}.touch .finger{display:block!important}
 
 #hint::before{content:'';position:absolute;left:50%;top:50%;width:min(130vw,560px);aspect-ratio:1;transform:translate(-50%,-50%) scale(.55);border-radius:50%;opacity:0;transition:opacity .7s ease-out,transform .9s ease-out;background:radial-gradient(closest-side,rgba(255,255,255,.85),rgba(244,255,254,.52) 22%,rgba(222,252,251,.24) 46%,rgba(210,250,250,.08) 72%,rgba(210,250,250,0))}#dive.on~#hint::before{opacity:1;transform:translate(-50%,-50%) scale(1);transition-duration:.35s,.6s}#hint svg{position:relative;overflow:visible;transition:filter .3s ease-out}#dive.on~#hint svg{filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 7px #fff) drop-shadow(0 0 20px #fff)}
