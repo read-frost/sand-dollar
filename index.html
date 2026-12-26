@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Sand dollars">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-180.png">
 <style>
-:root{color-scheme:light;--ink:#0b3a47;--foam:#f6fffb;--sand:#f7e8c8;--dot:#ff6b52;--st:env(safe-area-inset-top,0px);--sl:env(safe-area-inset-left,0px);--sb:env(safe-area-inset-bottom,0px)}
+:root{color-scheme:light;--ink:#0b3a47;--foam:#f6fffb;--sand:#f7e8c8;--st:env(safe-area-inset-top,0px);--sl:env(safe-area-inset-left,0px);--sb:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
 /* --H: the true height of the screen (an iPhone app can have a page that is too short) */
 html,body{height:var(--H,100%)}body{position:relative}html,body{margin:0;overflow:hidden;overscroll-behavior:none}
@@ -26,7 +26,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px}
 button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 #bag{position:fixed;left:calc(12px + var(--sl));top:calc(12px + var(--st));display:flex;align-items:center;gap:6px;background:none;padding:0 8px 0 0;color:var(--foam);text-shadow:0 1px 3px #053c4e}
 #bag,#bag:focus,#bag:focus-visible{outline:0;-webkit-appearance:none;appearance:none}#bag::before{content:'';position:absolute;left:28px;top:28px;width:150px;height:150px;margin:-75px;border-radius:50%;pointer-events:none;opacity:0;transform:scale(.6);transition:opacity .5s ease-out,transform .6s ease-out;background:radial-gradient(closest-side,#fff,rgba(255,255,255,.78) 26%,rgba(240,255,254,.34) 55%,rgba(222,252,251,.10) 80%,rgba(210,250,250,0))}#last,#total{transition:filter .5s ease-out}#bag.lit #last,#bag.lit #total{filter:drop-shadow(0 0 3px #fff) drop-shadow(0 0 9px #fff);transition-duration:.12s}#bag.lit::before,#bag:focus-visible::before{opacity:1;transform:none;transition-duration:.12s,.25s}#total{position:relative;font:300 19px/1 ui-rounded,system-ui,sans-serif;font-variant-numeric:tabular-nums}#last{position:relative;width:56px;height:56px}#last canvas{position:absolute;width:40px;filter:drop-shadow(0 2px 2px #053c4e88)}
-#air{display:none;position:fixed;left:50%;top:calc(24px + var(--st));width:min(32vw,190px);height:20px;transform:translateX(-50%);opacity:0;transition:opacity .4s;pointer-events:none}.touch #air{display:block}
+#air{position:fixed;left:50%;top:calc(24px + var(--st));width:min(32vw,190px);height:20px;transform:translateX(-50%);opacity:0;transition:opacity .4s;pointer-events:none}
 /* the air is one long bubble; it becomes shorter until it is small and round */
 #air.on{opacity:1}#airbar{position:absolute;inset:0;margin:auto;width:calc(20px + (100% - 20px)*var(--air,1));transform:scale(calc(.62 + .38*min(1,var(--air,1)*4)));}
 #airbar::before{content:'';position:absolute;inset:0;border-radius:10px;animation:wob 1.9s ease-in-out infinite;background:radial-gradient(9px 3.4px at 13px 5.4px,#fff 35%,#fff0 100%),radial-gradient(4px 2px at calc(100% - 11px) 14.6px,#fffc 20%,#fff0 100%),linear-gradient(#ffffff70,#ffffff1c 34%,#ffffff05 58%,#dffcff52);box-shadow:inset 0 0 0 1px #ffffffb8,inset 0 2px 3px #ffffffa0,inset 0 -2px 4px #d8fbff8c,inset 0 0 7px #0a5a7a50,0 0 1px 1px #07485f38,0 3px 7px #053c4e40}
@@ -35,11 +35,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 @keyframes wob{0%,100%{border-radius:10px 11px 9px 10px/11px 9px 11px 9px;transform:scale(1,1)}30%{border-radius:12px 9px 11px 9px/9px 12px 9px 11px;transform:scale(1.012,.95)}65%{border-radius:9px 12px 10px 12px/12px 10px 12px 9px;transform:scale(.99,1.06)}}
 @keyframes shim{0%,100%{opacity:.95;transform:translateX(0)}50%{opacity:.5;transform:translateX(5px)}}
 #dot{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:5;opacity:0}
-#ball{position:absolute;width:40px;height:40px;left:-20px;top:-20px}
-#ball>i{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff9 0 9%,transparent 10%),var(--dot);box-shadow:inset -4px -5px 0 #0000001f,0 3px 8px #053c4e55;transition:transform .2s,opacity .2s}
-#dotair{position:absolute;left:-30px;top:-30px;width:60px;height:60px;transition:opacity .4s,transform .25s}
-#dotair circle{fill:none;stroke-width:4;stroke-linecap:round}#ring{stroke:var(--foam)}.low #ring{stroke:#ffcf4a}
-.grab #ball>i{transform:scale(.3)}.grab #ball>i{opacity:.0}.grab #dotair{transform:scale(1.35)}
+#ball{position:absolute;width:30px;height:30px;left:-15px;top:-15px}
+/* flat and white; it opens into a ring when a find is ready to take */
+#ball>i{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 16px #fff,0 0 7px #053c4e66;transition:transform .35s cubic-bezier(.3,1.9,.5,1),box-shadow .2s}
+.grab #ball>i{transform:scale(1.7);box-shadow:inset 0 0 0 2.4px #fff,0 0 7px #053c4e55}
 #dive{display:none;position:absolute;left:0;right:0;bottom:0;height:calc(max(20vh,120px) + var(--sb));touch-action:none;background:linear-gradient(transparent,rgba(5,70,92,.35))}.touch #dive{display:block}
 #hint{position:absolute;left:50%;bottom:calc(30px + var(--sb)*.6);transform:translateX(-50%);pointer-events:none;transition:opacity 1s;filter:drop-shadow(0 2px 3px #053c4e99)}.dived #hint{opacity:0}.touch #hint{opacity:.9!important}
 #hint svg{display:block;fill:none;stroke:var(--foam);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}.touch .key,.finger{display:none!important}.touch .finger{display:block!important}
@@ -73,12 +72,12 @@ dialog::backdrop{background:none}#behind{position:absolute;inset:0;width:100%;he
 <svg class="finger" width="84" height="84" viewBox="0 0 84 84"><circle cx="42" cy="42" r="38"/><path class="go" d="M42 21v37m-16-16 16 16 16-16"/></svg></div>
 <div id="air"><i id="airbar"></i></div>
 <button id="bag" aria-label="Open your finds"><span id="last"></span><b id="total"></b></button>
-<div id="dot"><svg id="dotair" viewBox="0 0 60 60"><circle cx="30" cy="30" r="26" stroke="#053c4e66"/><circle id="ring" cx="30" cy="30" r="26" pathLength="100" transform="rotate(-90 30 30)"/></svg><div id="ball"><i></i></div></div>
+<div id="dot"><div id="ball"><i></i></div></div>
 <dialog id="shelf" tabindex="-1" autofocus aria-label="Your finds"><canvas id="behind" aria-hidden="true"></canvas><canvas id="net" role="img"></canvas><button class="close" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" stroke="#f6fffb" stroke-width="2" stroke-linecap="round"><path d="M3 3l14 14M17 3 3 17"/></svg></button></dialog>
 <div id="nogl" role="img" aria-label="This game needs WebGL 2. Please use a current browser." hidden><svg width="90" height="90" viewBox="0 0 90 90"><circle cx="45" cy="45" r="42" fill="#ff6b52"/><path d="m24 34 12 12m0-12L24 46m30-12 12 12m0-12L54 46" stroke="#2a1016" stroke-width="6" stroke-linecap="round"/></svg></div>
 <script src="art.js?v=0607056d"></script><script src="shaders.js?v=65280658"></script><script src="life.js?v=b803cc97"></script><script src="fish.js?v=b1c9c2d7"></script>
-<script src="net.js?v=b8fa43a0"></script>
-<script src="game.js?v=7dd5cb7e"></script>
+<script src="net.js?v=d6524510"></script>
+<script src="game.js?v=18290c30"></script>
 <script>
 // Keeps the game for use without internet. When there is a new version and you did not start to play, the page loads again with it.
 if ('serviceWorker' in navigator) { const sw = navigator.serviceWorker, old = sw.controller; let busy = false; addEventListener('pointerdown', () => busy = true, true); addEventListener('keydown', () => busy = true, true);

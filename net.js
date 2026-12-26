@@ -208,7 +208,7 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
     for (const r of rows) { r.sx += (r.nx - r.sx) * Math.min(1, dt * 8); r.sy += (r.ny - r.sy) * Math.min(1, dt * 8); } return most;
   }
   function place(p, x, y, s = 1, al = 1, a = p.a) { const c = Math.cos(a) * s * dpr, n = Math.sin(a) * s * dpr; g.globalAlpha = al; g.setTransform(c, n, -n, c, x * dpr, y * dpr); g.drawImage(p.img, -p.size / 2, -p.size / 2, p.size, p.size); g.globalAlpha = 1; }
-  function number(v, x, y, px, al = 1) { g.globalAlpha = al; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = `300 ${px}px ui-rounded,system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#053c4e'; g.shadowBlur = 5 * dpr; g.fillStyle = '#f6fffb'; g.fillText(v, x, y); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }
+  function number(v, x, y, px, al = 1) { if (!(al > .01)) return; g.globalAlpha = Math.min(1, al); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = `300 ${px}px ui-rounded,system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#053c4e'; g.shadowBlur = 5 * dpr; g.fillStyle = '#f6fffb'; g.fillText(v, x, y); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }
   // The cloth gives way when the bag moves: it goes first where your finger pulls it, and the rest comes after. Then it swings back.
   let off = null, bend = 0, bendV = 0, grip = 0, by = 0, speed = 0, leaving = false, nr = 1;
   function draw() {
@@ -223,8 +223,8 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
     const fall = (p, al = 1) => { const over = Math.min(1, p.t / HOP), t = Math.max(0, (p.t - HOP) / (1 - HOP)), y0 = p.y - p.hop * (1 - (1 - over) ** 2), s = Math.sin(t * 15 + p.sw), in_ = Math.min(1, t * 5); place(p, p.x + (s - Math.sin(p.sw)) * 24 * in_ + p.away * t, y0 + (h - y0 + 60) * (t * .8 + t * t * .2) - Math.abs(s) * 9 * in_, 1.12 - .5 * t, al * Math.min(1, (1 - t) * 3.2), p.a + s * .45 * in_ + p.turn * t); };
     for (const p of gone) if (p.t >= HOP) fall(p);
     cloth(blown()); if (gone.length) { g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.beginPath(); g.rect(0, B.y + 6, w, h); g.clip(); for (const p of gone) if (p.t >= HOP) fall(p, .30); g.restore(); }   // through the mesh, not through the webbing
-    const shut = grid ? 1 - soft(grid.k) : 1; for (const p of items) if (p !== held && !(grid && p.kind === grid.row.kind) && shut > 0) { const [a, b] = pushed(p.x, p.y); place(p, p.x + skew(p.y) + a, p.y + b, 1, (p.in == null ? 1 : p.in) * shut, p.a + a * .004); } if (grid) drawGrid(); cloth(layers.front); hang();
-    for (const r of rows) if (kinds.get(r.kind) > 0 && shown > 0) { const [a, b] = pushed(r.sx, r.sy); number(kinds.get(r.kind), r.sx + skew(r.sy) + a, r.sy + b, 17, shown * shut); }
+    const shut = grid ? clamp(1 - soft(grid.k), 0, 1) : 1, counts = grid ? clamp(1 - grid.k * 3, 0, 1) : 1; for (const p of items) if (p !== held && !(grid && p.kind === grid.row.kind) && shut > 0) { const [a, b] = pushed(p.x, p.y); place(p, p.x + skew(p.y) + a, p.y + b, 1, (p.in == null ? 1 : p.in) * shut, p.a + a * .004); } if (grid) drawGrid(); cloth(layers.front); hang();
+    if (shown * counts > .01) for (const r of rows) if (kinds.get(r.kind) > 0) { const [a, b] = pushed(r.sx, r.sy); number(kinds.get(r.kind), r.sx + skew(r.sy) + a, r.sy + b, 17, shown * counts); }
     for (const p of gone) if (p.t < HOP) fall(p);
     for (const [v, al] of [[total, nr * shut], [grid && kinds.get(grid.row.kind), nr * (1 - shut)]]) if (al > .01) number(v, B.x, inset + Math.max(34, (B.y - BAND - inset) * .42), 26, al);
     if (held) { place(held, held.x + skew(held.y), held.y, 1.14); }

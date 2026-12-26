@@ -435,6 +435,17 @@ for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => 
   } else if (e.pointerType !== 'mouse' && t === 'pointerup' && performance.now() - s.t < 450) tap(s.x, s.y, s.f || undefined);
   else if (e.pointerType === 'mouse' && t === 'pointerup' && me.d > REACH && !findAt(s.x, s.y, 8)) poke(s.x, s.y);
 });
+for (const t of ['pointerdown', 'pointerup', 'pointercancel']) addEventListener(t, e => { if (e.pointerType === 'mouse') mouse.down = t === 'pointerdown'; }, true);
+// Scroll (two fingers on a trackpad, or the wheel) is a swipe on a computer: it pushes you, and then you glide. Near the top speed it adds less; against the glide it slows you first.
+const roll = { t: -1e4 };
+addEventListener('wheel', e => {
+  if (dialogOpen()) return; e.preventDefault(); if (e.ctrlKey) return; start();
+  const m = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1; let x = e.deltaX * m, y = e.deltaY * m; if (e.shiftKey && !x) { x = y; y = 0; }
+  const l = Math.hypot(x, y); if (!l) return; const k = Math.min(l, 160) / l * (Math.abs(y) >= 90 && !x ? .75 : .55) * lerp(1, .8, me.d); x *= k; y *= k;      // a wheel makes few large steps, a trackpad many small ones
+  const p = Math.hypot(x, y), along = (me.cx * x + me.cy * y) / p, top = TOP * lerp(1, .8, me.d), more = along > 0 ? Math.max(0, 1 - (along / top) ** 2) : 1.8, side = Math.exp(-p / 90);
+  const ux = x / p, uy = y / p, sx = me.cx - ux * along, sy = me.cy - uy * along, go = along + p * more; me.cx = ux * go + sx * side; me.cy = uy * go + sy * side;
+  if (l > 6) roll.t = performance.now();
+}, { passive: false });
 // Dive area: hold it to dive. It does not move you: swipe with another finger.
 const dive = $('dive');
 dive.addEventListener('pointerdown', e => { start(); try { dive.setPointerCapture(e.pointerId); } catch (_) { } pad = { id: e.pointerId }; dive.classList.add('on'); e.preventDefault(); });
@@ -561,8 +572,7 @@ let note = 0; function sfx(k) {
 }
 
 // ---------- the dot ----------
-const D = { x: cw / 2, y: ch / 2, vx: 0, vy: 0 };   // mouse only: touch devices have no dot
-$('ring').style.strokeDasharray = 100;
+const D = { x: cw / 2, y: ch / 2, vx: 0, vy: 0, s: 0, sv: 0, a: 0 };   // mouse only: touch devices have no dot
 
 // ---------- each frame ----------
 let last = performance.now(), time = 0, slow = 0, frames = 0, before = 0, settled = false, wish = 0;
@@ -604,7 +614,7 @@ function update(dt) {
   move(gx, gy); if (air.px != null) { const M = 435200; place.x += near(me.x, air.px); place.y += near(me.y, air.py); air.x = (air.x + near(me.x, air.px) - 52 * dt + M) % M; air.y = (air.y + near(me.y, air.py) - 28 * dt + M) % M; } air.px = me.x; air.py = me.y; [me.vx, me.vy] = toWorld(me.px / z, me.py / z);
   { // turn the camera; it waits while your finger is on the water. The direction in the sea does not change, only the view.
     const quick = lerp(1, 1.7, me.d);          // near the bottom you turn faster
-    const go = Math.hypot(me.px, me.py), off = Math.atan2(me.px, -me.py), want = playing && !swim && !calm && view.on && !twist.on && Math.abs(twist.v) < .06 ? clamp(off * .8 * quick, -TURN * quick, TURN * quick) * step(12, lerp(150, 85, me.d), go) : 0;
+    const go = Math.hypot(me.px, me.py), off = Math.atan2(me.px, -me.py), want = playing && !swim && performance.now() - roll.t > 160 && !calm && view.on && !twist.on && Math.abs(twist.v) < .06 ? clamp(off * .8 * quick, -TURN * quick, TURN * quick) * step(12, lerp(150, 85, me.d), go) : 0;
     view.spin += (want - view.spin) * ease(2.2 * quick, dt); twistNow(); { const n = Math.ceil(dt / .006), h = dt / n; twist.by = 0; for (let i = 0; i < n; i++) { if (twist.on) twist.v += (clamp(twist.left * 6.5, -3.4, 3.4) - twist.v) * ease(24, h); else twist.v *= Math.exp(-2.6 * h); twist.by += twist.v * h; twist.left -= twist.on ? twist.v * h : 0; } if (Math.abs(twist.v) < .002) twist.v = 0; }
     const t = view.spin * dt + twist.by, c = Math.cos(t), n = Math.sin(t); view.a += t; view.c = Math.cos(view.a); view.s = Math.sin(view.a);
     for (const k of ['p', 'q', 'c']) { const x = me[k + 'x'], y = me[k + 'y']; me[k + 'x'] = x * c + y * n; me[k + 'y'] = y * c - x * n; } }
@@ -654,10 +664,12 @@ function update(dt) {
     b.x += (b.vx + Math.cos(b.t * 21 + b.p) * b.zig * 1.7) * dt; b.y += b.vy * dt; } for (let i = bubbles.length; i--;) if (bubbles[i].t > 1) bubbles.splice(i, 1);
   // Dot
   const ox = D.x, oy = D.y, e = calm ? 1 : ease(22, dt); D.x += (mouse.x - D.x) * e; D.y += (mouse.y - D.y) * e; D.vx = lerp(D.vx, (D.x - ox) / dt, .3); D.vy = lerp(D.vy, (D.y - oy) / dt, .3);
-  const visible = mouse.on && !mouse.touch && !dialogOpen(), st = calm ? 0 : clamp(Math.hypot(D.vx, D.vy) / 3200, 0, .35), an = Math.atan2(D.vy, D.vx), ring = hover && hover.open;
+  const visible = mouse.on && !mouse.touch && !dialogOpen(), fast = Math.hypot(D.vx, D.vy), to = calm ? 0 : clamp(fast / 2300, 0, .5) - (mouse.down ? .22 : 0), ring = hover && hover.open;
   dotEl.style.opacity = visible ? 1 : 0; dotEl.style.transform = `translate(${D.x}px,${D.y}px)`; dotEl.classList.toggle('grab', !!ring);
-  $('ball').style.transform = `rotate(${an}rad) scale(${1 + st},${1 - st * .7}) rotate(${-an}rad)`;
-  const showAir = playing && (under || me.air < .999); $('ring').style.strokeDashoffset = 100 - me.air * 100; $('air').classList.toggle('on', showAir); $('dotair').style.opacity = showAir ? 1 : 0; document.body.classList.toggle('low', me.air < .36); $('airbar').style.setProperty('--air', me.air.toFixed(3));
+  if (fast > 40) D.a = Math.atan2(D.vy, D.vx);
+  for (let i = 0, n = Math.ceil(dt / .008), h = dt / n; i < n; i++) { D.sv += ((to - D.s) * 420 - D.sv * 11) * h; D.s += D.sv * h; }          // soft like jelly: it stretches, and wobbles when it stops
+  { const st = clamp(D.s, -.35, .6), an = D.a; $('ball').style.transform = `rotate(${an}rad) scale(${1 + st},${1 - st * .7}) rotate(${-an}rad)`; }
+  const showAir = playing && (under || me.air < .999); $('air').classList.toggle('on', showAir); document.body.classList.toggle('low', me.air < .36); $('airbar').style.setProperty('--air', me.air.toFixed(3));
   if (ac && lowpass) { lowpass.frequency.setTargetAtTime(lerp(1100, 260, me.d), ac.currentTime, .1); breathGain.gain.setTargetAtTime(under ? 0 : Math.max(0, Math.sin(time * 1.5)) ** 2 * .35, ac.currentTime, .1); }
 }
 
