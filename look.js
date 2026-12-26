@@ -7,6 +7,8 @@ const LOOK = (() => {
   const FS = `#version 300 es
   precision highp float; precision highp sampler2D;
   uniform sampler2D col,rel,thn; uniform mat3 M; uniform vec3 sun,tint; uniform vec2 drop,oil; uniform float thick,zb,zt,wide,size,lift,wet,bleach,gloss,shell,pale,seen; in vec2 p; out vec4 o;
+  float hash(vec2 q){ q=fract(q*vec2(.1031,.1130)); q+=dot(q,q.yx+33.33); return fract((q.x+q.y)*q.x*43.7); }
+  float noise(vec2 q){ q+=60.; vec2 i=floor(q), f=q-i; f*=f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y); }
   vec2 uv(vec2 q){ return q/wide*.5+.5; }
   bool body(vec3 q){ vec2 t=uv(q.xy); vec4 r=textureLod(rel,t,0.); return q.z<r.r && q.z>r.r-thick/sqrt(max(.02,1.-dot(r.gb,r.gb))) && textureLod(col,t,0.).a>.5; }
   vec4 one(vec2 p){
@@ -22,12 +24,15 @@ const LOOK = (() => {
     if(raw>-.1&&L.z>.02){ float far=min(.9,(zt-q.z)/L.z); for(int i=1;i<=18;i++){ float s=.012+far*pow(float(i)/18.,1.5); vec3 k=q+N*.006+L*s; vec2 w=uv(k.xy); if(k.z<zt) sh=max(sh,clamp((textureLod(rel,w,0.).r-k.z)/(.014+s*.16),0.,1.)*smoothstep(.3,.7,textureLod(col,w,0.).a)); } } sh=1.-sh;
     float W=smoothstep(0.,.3,wet)*(1.-smoothstep(.66*wet-.15,.66*wet+.06,length(u-.5-oil))), chalk=mix(mix(.22,.05,lift),.04,shell), full=mix(mix(.70,.60,lift),mix(.74,.62,lift),shell), open=mix(mix(.36,.23,lift),.27,shell), ao=r.a;
     vec3 A=mix(min(c.rgb,1.),vec3(.98,.965,.933),bleach*mix(mix(.40,.12,pale),.13,shell)); A=pow(A,vec3(2.2))*(1.-W*(1.-mix(vec3(.62,.58,.515),vec3(.72,.70,.68),shell)));
-    // Light goes into the find and comes out again. Red goes farther than blue. Where it is thin, and where it turns away from the sun, it glows from inside; shadows on it are soft and warm.
-    // A sand dollar glows most in the middle, as if the sun is behind it; the glow moves a little when you tilt it, and its inner walls stay darker.
-    vec2 at=q.xy+L.xy*.10; float mid=exp(-dot(at,at)/.26)*(1.-.75*min(1.,length(r.gb)*1.5)); vec3 tr=mix(mix(vec3(.16,.13,.10),vec3(1.25,.93,.58),mid),vec3(thin),shell)*lift; float away=1.-smoothstep(.30,1.05,raw/lz);
-    vec3 wrap=chalk+thin*.22*(1.-lift)+tr*mix(vec3(.16,.12,.09),vec3(.20,.12,.08),shell), sunny=max(vec3(0),(raw+wrap)/(lz+wrap))*mix(vec3(sh),vec3(1),tr*mix(vec3(.40,.34,.28),vec3(.42,.28,.22),shell)); float G=gloss*(1.-.6*bleach)*(1.-W)+W*mix(.55,1.25,shell), h=max(0.,dot(N,normalize(L+V)));
+    // The sun goes through the find. 'away': how far the find turns its face from the sun. Then the face is in shade, and the sun is on its back.
+    float away=(1.-smoothstep(.40,1.02,L.z/lz))*lift, rad=length(q.xy); vec2 toSun=normalize(L.xy+vec2(1e-4)); vec3 tr;
+    // A sand dollar has two thin walls. In the middle they are thinnest; near the edge there are more and more pillars between them, and you see them as dark grains. The pores of the petals are small holes.
+    { float grain_=noise(q.xy*34.)*.5+noise(q.xy*71.)*.5, more=smoothstep(.30,.92,rad), net=1.-(.04+.09*more)*(1.-grain_)*2., T=(mix(1.,.74,smoothstep(.10,.88,rad))+.34*(1.-smoothstep(.0,.065,r.r)))*net*(1.-.50*min(1.,length(r.gb)*2.2))*(.90+.10*noise(q.xy*4.+9.))+(1.-r.a)*.5*(1.-more);
+      T*=.80+.20*smoothstep(-.95,.75,dot(q.xy,toSun)); tr=mix(vec3(1.,.90,.78),vec3(1.,.97,.92),smoothstep(.15,.85,T))*T; }
+    tr=mix(tr,vec3(thin)*(1.-.50*smoothstep(.16,.42,r.r))*(.60+.40*smoothstep(-.8,.7,dot(q.xy,toSun))),shell)*lift; raw-=mix(.24,.20,shell)*away;
+    vec3 wrap=chalk+thin*.22*(1.-lift)+tr*mix(vec3(.10,.08,.06),vec3(.14,.09,.06),shell), sunny=max(vec3(0),(raw+wrap)/(lz+wrap))*mix(vec3(sh),vec3(1),tr*mix(vec3(.40,.34,.28),vec3(.42,.28,.22),shell)); float G=gloss*(1.-.6*bleach)*(1.-W)+W*mix(.55,1.25,shell), h=max(0.,dot(N,normalize(L+V)));
     vec3 SUNC=vec3(1.06,1.,.92), SKY=vec3(.90,.98,1.10); float sp=G*sh*step(0.,raw)*(pow(h,22.)*.075+pow(h,90.+260.*W)*(.42+.55*W)), fr=pow(1.-max(0.,dot(N,V)),2.5)*.16*G;
-    full*=1.-.42*away*lift*(1.-shell); vec3 l=A*(SUNC*full*min(vec3(1.4),sunny)+SKY*open*(.62+.38*nz)*ao+.10*(1.-nz)*(1.-.5*W))+A*A*thin*.34*(1.-lift)*(.35+.65*sh)*max(0.,1.1-max(0.,raw/lz))+pow(A,mix(vec3(1.),vec3(1.35),shell))*tr*(mix(.05,.05,shell)+mix(.95,.62,shell)*away)*(1.-.35*W)+SUNC*sp+SKY*fr;
+    vec3 l=A*(SUNC*full*min(vec3(1.4),sunny)+SKY*open*(.62+.38*nz)*ao+.10*(1.-nz)*(1.-.5*W))+A*A*thin*.34*(1.-lift)*(.35+.65*sh)*max(0.,1.1-max(0.,raw/lz))+pow(A,mix(vec3(1.),vec3(1.35),shell))*tr*(mix(.04,.05,shell)+mix(1.18,.74,shell)*away)*(1.-.35*W)+SUNC*sp+SKY*fr;
     l=mix(l,.74+.26*(1.-exp((.74-l)/.26)),step(.74,l)); return vec4(pow(l,vec3(1./2.2))*tint,1.-max(0.,thin)*.10*(1.-side));
   }
   void main(){
@@ -40,7 +45,7 @@ const LOOK = (() => {
     float s=0.; vec2 b=p-drop; mat2 I=inverse(mat2(M)); for(int i=0;i<12;i++){ float a=float(i)*2.4, r=sqrt((float(i)+.5)/12.)*(.05+.26*lift); s+=textureLod(col,uv(I*(b+r*vec2(cos(a),sin(a)))),2.+2.6*lift).a; } s*=mix(.45,.42,lift)/12.;
     // a coloured shell also colours its shadow, because light goes through it; and its thin edge shines a little into the air
     vec4 k=textureLod(col,uv(I*b),6.); vec3 dark=mix(vec3(.13,.115,.14),pow(k.rgb/max(.05,k.a),vec3(1.4))*.62,shell*.55*lift*step(.05,k.a)); float air=0.; for(int i=0;i<6;i++){ float a=float(i)*1.0472; air+=textureLod(col,uv(I*(p+.035*vec2(cos(a),sin(a)))),4.).a; }
-    o=c+vec4(dark*s,s)*(1.-c.a)+vec4(vec3(1.,.93,.82)*pow(air/6.,2.)*(1.-c.a)*lift*(1.-wet)*mix(.03,.09,shell),0.); o*=seen;
+    o=c+vec4(dark*s,s)*(1.-c.a)+vec4(vec3(1.,.93,.82)*pow(air/6.,2.)*(1.-c.a)*lift*(1.-wet)*mix(.0,.04,shell),0.); o*=seen;
   }`;
   const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ease = t => t * t * (3 - 2 * t), LIFT = .55;
   let cv, gl, U, tex = [], on = false, now = null, w, h, dpr, last = 0, press = new Map(), spin = 0, tx = 0, ty = 0, vs = 0, vx = 0, vy = 0, t = 0, way = 1, rest = 0, clock = 0, seen = 1;
