@@ -199,7 +199,7 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
     const on_ = rows.filter(r => r.items.length || kinds.get(r.kind) > 0); const y0 = B.y + BAND / 2 + 20, room = B.low - y0, rh = Math.min(82, room / Math.max(1, on_.length)), low = B.low - rh * on_.length;
     on_.forEach((r, i) => {
       const y = low + rh * (i + .5), wide = B.wide, big = Math.max(...r.items.map(p => p.R), 8), x0 = B.x - wide + big, x1 = B.x + wide - 40 - big, n = r.items.length, gap = n > 1 ? Math.min(big * 1.12, (x1 - x0) / (n - 1)) : 0;
-      r.nx = x0 + gap * Math.max(0, n - 1) + big + 16; r.ny = y; r.items.forEach((p, k) => { const v = hash(p.r.s), m = n > 1 ? k / (n - 1) - .5 : 0; p.tx = x0 + gap * k + (v - .5) * Math.min(5, gap * .5); p.ty = y + (hash(p.r.s + 3) - .5) * rh * .16 + m * m * rh * .20; p.ta = m * .7 + (v - .5) * .8; if (now) { p.x = p.tx; p.y = p.ty; p.a = p.ta; } });
+      r.nx = B.x + wide - 5; r.ny = y; r.items.forEach((p, k) => { const v = hash(p.r.s), m = n > 1 ? k / (n - 1) - .5 : 0; p.tx = x0 + gap * k + (v - .5) * Math.min(5, gap * .5); p.ty = y + (hash(p.r.s + 3) - .5) * rh * .16 + m * m * rh * .20; p.ta = m * .7 + (v - .5) * .8; if (now) { p.x = p.tx; p.y = p.ty; p.a = p.ta; } });
       if (now || r.sx == null) { r.sx = r.nx; r.sy = r.ny; }
     }); items = on_.flatMap(r => r.items); still = 0;
   }
@@ -208,7 +208,7 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
     for (const r of rows) { r.sx += (r.nx - r.sx) * Math.min(1, dt * 8); r.sy += (r.ny - r.sy) * Math.min(1, dt * 8); } return most;
   }
   function place(p, x, y, s = 1, al = 1, a = p.a) { const c = Math.cos(a) * s * dpr, n = Math.sin(a) * s * dpr; g.globalAlpha = al; g.setTransform(c, n, -n, c, x * dpr, y * dpr); g.drawImage(p.img, -p.size / 2, -p.size / 2, p.size, p.size); g.globalAlpha = 1; }
-  function number(v, x, y, px, al = 1) { if (!(al > .01)) return; g.globalAlpha = Math.min(1, al); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = `300 ${px}px ui-rounded,Digits,system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#053c4e'; g.shadowBlur = 5 * dpr; g.fillStyle = '#f6fffb'; g.fillText(v, x, y); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }
+  function number(v, x, y, px, al = 1, side = 'center') { if (!(al > .01)) return; g.globalAlpha = Math.min(1, al); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = `400 ${px}px ui-rounded,Digits,system-ui,sans-serif`; g.textAlign = side; g.textBaseline = 'middle'; g.shadowColor = 'rgba(8,38,92,.60)'; g.shadowBlur = 6 * dpr; g.fillStyle = px > 20 ? '#e8f6ff' : '#c4e6ff'; g.fillText(v, x, y); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }
   // The cloth gives way when the bag moves: it goes first where your finger pulls it, and the rest comes after. Then it swings back.
   let off = null, bend = 0, bendV = 0, grip = 0, by = 0, speed = 0, leaving = false, nr = 1;
   function draw() {
@@ -224,7 +224,7 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
     for (const p of gone) if (p.t >= HOP) fall(p);
     cloth(blown()); if (gone.length) { g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.beginPath(); g.rect(0, B.y + 6, w, h); g.clip(); for (const p of gone) if (p.t >= HOP) fall(p, .30); g.restore(); }   // through the mesh, not through the webbing
     const shut = grid ? clamp(1 - soft(grid.k), 0, 1) : 1, counts = grid ? clamp(1 - grid.k * 3, 0, 1) : 1; for (const p of items) if (p !== held && !(grid && p.kind === grid.row.kind) && shut > 0) { const [a, b] = pushed(p.x, p.y); place(p, p.x + skew(p.y) + a, p.y + b, 1, (p.in == null ? 1 : p.in) * shut, p.a + a * .004); } if (grid) drawGrid(); cloth(layers.front); hang();
-    if (shown * counts > .01) for (const r of rows) if (kinds.get(r.kind) > 0) { const [a, b] = pushed(r.sx, r.sy); number(kinds.get(r.kind), r.sx + skew(r.sy) + a, r.sy + b, 17, shown * counts); }
+    if (shown * counts > .01) for (const r of rows) if (kinds.get(r.kind) > 0) { const [a, b] = pushed(r.sx, r.sy); number(kinds.get(r.kind), r.sx + skew(r.sy) + a, r.sy + b, 19, shown * counts, 'right'); }
     for (const p of gone) if (p.t < HOP) fall(p);
     for (const [v, al] of [[total, nr * shut], [grid && kinds.get(grid.row.kind), nr * (1 - shut)]]) if (al > .01) number(v, B.x, inset + Math.max(34, (B.y - BAND - inset) * .42), 26, al);
     if (held) { place(held, held.x + skew(held.y), held.y, 1.14); }

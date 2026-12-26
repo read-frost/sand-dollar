@@ -77,7 +77,7 @@ const DAMAGE = { whole: 'whole', chips: 'small chips', chunk: 'missing chunk', h
 function describeFind(seed, shell, mm, broken) {
   const r = rngFrom(seed), f = { seed, shell };
   if (shell === 4) {                            // thin shells that light goes through: one half, or both halves like wings
-    const form = f.form = pick(r, [['tellin', 60], ['coquina', 40]]); f.pair = r() < .5; f.hue = pick(r, [[0, 26], [1, 28], [2, 26], [3, 14], [4, 8]]);
+    const form = f.form = pick(r, [['tellin', 60], ['coquina', 40]]); f.pair = r() < .5; f.hue = pick(r, [[0, 26], [1, 28], [2, 26], [3, 14], [4, 8]]); if (rngFrom(seed ^ 0x5e11)() < .20) f.hue = 5;
     f.kind = (form === 'tellin' ? 'sunset' : form) + (f.pair ? 's' : ''); f.name = SHELLS[f.kind]; f.group = 'shell'; f.mm = Math.round((form === 'coquina' ? 28 : 40) + 34 * r()); f.note = f.mm + '\u00a0mm';
   } else if (shell > 1) {                              // 2: plain white shell, 3: broken piece of bleached coral, 4: thin coloured shell
     f.kind = shell === 2 ? pick(r, [['lucine', 50], ['ark', 50]]) : pick(r, [['branch', 60], ['finger', 40]]);
@@ -288,7 +288,7 @@ function relief3(at, gloss, rough, seed) {
   for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
     const i = y * S + x, j = i * 5, a = C[j + 3]; if (!a) continue;
     const dx = (H[i - 1] - H[i + 1]) * .5, dy = (H[i - S] - H[i + S]) * .5, n = 1 / Math.sqrt(1 + dx * dx + dy * dy), thin = C[j + 4];
-    const lit = Math.max(0, (-.44 * dx - .55 * dy + .71) * n) / .71, h = Math.max(0, (-.238 * dx - .297 * dy + .925) * n), sp = h ** 120 * gloss * .95 + h ** 16 * gloss * .20;
+    const lit = Math.max(0, (-.44 * dx - .55 * dy + .71) * n) / .71, h = Math.max(0, (-.238 * dx - .297 * dy + .925) * n), s0 = h ** 120 * gloss * .95 + h ** 16 * gloss * .20, sp = gloss > 1.5 ? .34 * (1 - Math.exp(-(s0 - h ** 16 * gloss * .12) / .34)) : s0;      // a smooth shell shines softly: the bright place never becomes a white spot
     const k = (.42 + .58 * Math.min(1.35, lit)) * (1 - thin * .30) + thin * .32, glow = thin * Math.max(0, 1 - lit) * .30, p = i * 4;
     for (let q = 0; q < 3; q++) { const v = C[j + q] / 255; d[p + q] = 255 * Math.min(1, v * k + v * v * glow + sp * .8); }
     d[p + 3] = 255 * a * (1 - thin * .44 * (1 - Math.min(1, sp)));
@@ -300,7 +300,8 @@ const SUNSETS = [   // colours from the beak to the edge, then the colour of the
   { c: [[255, 190, 74], [255, 138, 84], [240, 104, 132], [188, 110, 176]], ray: [255, 214, 130], k: .55 },   // sunset: yellow, orange, pink, violet
   { c: [[255, 126, 88], [255, 158, 128], [255, 206, 188]], ray: [238, 88, 96], k: .55 },               // orange pink
   { c: [[255, 214, 120], [255, 236, 196], [255, 246, 228]], ray: [232, 92, 96], k: .95 },              // cream with red rays, like a sunrise
-  { c: [[255, 170, 170], [255, 206, 200], [255, 240, 234]], ray: [255, 160, 150], k: .35 }             // pale pink
+  { c: [[255, 170, 170], [255, 206, 200], [255, 240, 234]], ray: [255, 160, 150], k: .35 },            // pale pink
+  { c: [[255, 178, 18], [255, 226, 128], [255, 248, 220], [255, 252, 238], [255, 253, 243]], ray: [255, 240, 190], k: .30 }      // almost white, pale yellow, with strong yellow at the root
 ];
 function drawValves(f, r) {
   const kind = f.form || f.kind, ark = kind === 'ark', scal = ark || kind === 'scallop', v = valve(scal ? 'scallop' : kind), two = !!f.pair, turn = f.turn ?? r() * TAU, ct = Math.cos(turn), st = Math.sin(turn), flip = r() < .5 ? -1 : 1, plain = kind === 'lucine', thin = f.shell === 4 || kind === 'tellin' ? 1 : 0,
@@ -334,7 +335,7 @@ function drawValves(f, r) {
     else if (scal) { o[0] = zig[0][0]; o[1] = zig[0][1]; o[2] = zig[0][2]; const cell = vnoise(fan / 1.84 * N + 40.5, g * 9 + 3, 999, ns + 2), q = streak ? soft(.46, .56, along(rays, fan / 1.9 + .5)) * .9 + (L - .5) * .3 : L * .62 + cell * .52; mixc(o, zig[1], streak ? Math.min(1, Math.max(0, q)) : soft(.50, .68, q) * .88); mixc(o, zig[1], (1 - soft(.03, .34, g)) * .65); mixc(o, [255, 250, 240], soft(.62, .9, F) * .16); }
     else {                                                                        // yellow, sunset, orange pink
       const cs = pal.c, w = Math.min(cs.length - 1.001, Math.max(0, (g * .92 + (L - .5) * (glass ? .12 : .34) + (n1 - .5) * .16) * (cs.length - 1))), q = w | 0; for (let k = 0; k < 3; k++) o[k] = cs[q][k] + (cs[q + 1][k] - cs[q][k]) * (w - q);
-      mixc(o, pal.ray, soft(.46, .66, ray) * pal.k * (.45 + .55 * soft(.1, .6, g)) * (.72 + .5 * L)); mixc(o, [255, 250, 240], soft(.60, .84, L) * (glass ? .10 : .42)); mixc(o, [255, 252, 246], soft(.93, 1, g) * .45); if (kind === 'coquina') mixc(o, [196, 120, 170], soft(.60, .80, ray) * .25);
+      mixc(o, pal.ray, soft(.46, .66, ray) * pal.k * (.45 + .55 * soft(.1, .6, g)) * (.72 + .5 * L)); mixc(o, [255, 250, 240], soft(.60, .84, L) * (glass ? .10 : .42)); mixc(o, [255, 252, 246], soft(.93, 1, g) * .45); if (kind === 'coquina' && f.hue !== 5) mixc(o, [196, 120, 170], soft(.60, .80, ray) * .25);
     }
     if (scal) {                                                                   // round ribs, narrow grooves, and many fine edges that cross them
       const rib = Math.sqrt(.5 + .5 * wave), s = soft(.02, .30, g), gl = g * 46 + wave * .35 + (n1 - .5), lip = gl - Math.floor(gl), small = .5 + .5 * Math.cos(fan / 1.84 * N * TAU * 3);
@@ -370,7 +371,7 @@ function drawSnail(f, r) {
 }
 function drawShell(f) {
   if (f.shell > 1 && f.shell < 4 && f.group === 'coral') return drawWhite(f);
-  const r = rngFrom(f.seed ^ 0x77c1), c = ({ cowrie: 1, olive: 1, moon: 1 }[f.kind] ? drawSnail : drawValves)(f, r); if (RAW.on) return c; thicken(c.getContext('2d'), .8, 1.6, f.shell === 4 ? 'rgba(176,96,70,.55)' : '#8d7a68'); return c;
+  const r = rngFrom(f.seed ^ 0x77c1), c = ({ cowrie: 1, olive: 1, moon: 1 }[f.kind] ? drawSnail : drawValves)(f, r); if (RAW.on) return c; thicken(c.getContext('2d'), .8, 1.6, f.hue === 5 ? 'rgba(190,164,110,.42)' : f.shell === 4 ? 'rgba(176,96,70,.55)' : '#8d7a68'); return c;
 }
 // How far to turn the picture of a wing shell so that it stands upright: the two wings of a pair open to the top, and one wing is like half of a pair. It reads the same two random numbers as drawValves.
 const upright = f => { const r = rngFrom(f.seed ^ 0x77c1), turn = f.turn ?? r() * TAU, flip = r() < .5 ? -1 : 1; return (f.pair ? TAU / 2 : flip * TAU / 4) - turn; };

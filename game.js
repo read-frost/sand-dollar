@@ -546,7 +546,8 @@ function behind() {
 }
 // The collection is a net bag (net.js). You can drag a find out of it. Then it sinks to the sand when the sea moves again.
 // The rows in the bag, from the top. A perfect sand dollar is white and whole.
-const ROWS = ['Perfect sand dollars', 'White sand dollars', 'Coloured sand dollars', 'Wing shells', 'Coloured shells', 'White shells', 'Coral'], rowOf = f => ROWS[f.shell ? [0, 4, 5, 6, 3][f.shell] : f.perfect ? 0 : f.tone === 'white' ? 1 : 2];
+// Tellins have the same form as one wing, so they lie with the wing shells.
+const ROWS = ['Perfect sand dollars', 'White sand dollars', 'Coloured sand dollars', 'Wing shells', 'Coloured shells', 'White shells', 'Coral'], rowOf = f => ROWS[f.shell ? f.kind === 'tellin' ? 3 : [0, 4, 5, 6, 3][f.shell] : f.perfect ? 0 : f.tone === 'white' ? 1 : 2];
 let filling = 0; const gentle = new WeakSet();   // gentle: finds that you let go yourself do not break
 function letFall(r) { const drop = l => { const i = l.indexOf(r); if (i >= 0) l.splice(i, 1); }; drop(save.finds); drop(haul); gentle.add(r); dropping.push(r); store(); bag(); sfx('land'); }
 // a soft light behind the pile while you press it
