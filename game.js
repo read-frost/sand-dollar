@@ -585,6 +585,32 @@ let note = 0; function sfx(k) {
 // ---------- the dot ----------
 const D = { x: cw / 2, y: ch / 2, vx: 0, vy: 0, s: 0, sv: 0, a: 0 };   // mouse only: touch devices have no dot
 
+// The air round the dot: one long bubble, bent into a ring. Each point is lit like real, round glass: clear in the middle, bright at the edges,
+// a sharp light at the upper left, and the light that goes through it at the other side. Its edges move, and small bubbles come off its end.
+const tube = (() => {
+  const S = 120, k = Math.min(2, Math.max(1, devicePixelRatio || 1)), n = S * k | 0, cv = $('dotair'), g = cv.getContext('2d'), R0 = 39, W0 = 7.6, px = [], im = g.createImageData(n, n), d = im.data, small = []; cv.width = cv.height = n; let clock = 0, len = null, tint = 0, next = 0;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = (x + .5) / k - S / 2, Y = (y + .5) / k - S / 2, q = Math.hypot(X, Y); if (Math.abs(q - R0) < W0 + 4) px.push((y * n + x) * 4, X, Y, q, (Math.atan2(X, -Y) + TAU) % TAU); }
+  const wave = a => Math.sin(a * 3 + clock * 2.3) * .5 + Math.sin(a * 5 - clock * 3.1) * .32 + Math.sin(a * 8 + clock * 4.3) * .18, lx = -.52, ly = -.60, lz = .61;
+  return dt => {
+    clock += dt; const to = me.air * (TAU - .62); len = len == null ? to : len + (to - len) * ease(9, dt); tint += ((me.air < .36 ? 1 : 0) - tint) * ease(3, dt); d.fill(0);
+    const a0 = .13 + .02 * Math.sin(clock * 2), a1 = a0 + Math.max(.02, len) + .02 * Math.sin(clock * 2.7), thin = Math.min(1, .55 + len);
+    for (let i = 0; i < px.length; i += 5) {
+      const X = px[i + 1], Y = px[i + 2], q = px[i + 3]; let a = px[i + 4]; const w = W0 * thin * (1 + .11 * wave(a)), mid = R0 + .9 * Math.sin(a * 2 + clock * 1.7); let nx, ny;
+      if (a >= a0 && a <= a1) { const v = (q - mid) / w; nx = X / q * v; ny = Y / q * v; }
+      else { const e0 = Math.min(Math.abs(a - a0), TAU - Math.abs(a - a0)), e1 = Math.min(Math.abs(a - a1), TAU - Math.abs(a - a1)), e = e0 < e1 ? a0 : a1; nx = (X - Math.sin(e) * mid) / w; ny = (Y + Math.cos(e) * mid) / w; }      // the round ends
+      const o = nx * nx + ny * ny, l = Math.sqrt(o), soft = clamp((1.06 - l) * w * k * .8 + .2); if (soft <= 0) continue; const z = Math.sqrt(Math.max(0, 1 - o)), side = (nx * lx + ny * ly) / (l || 1);
+      const rim = l ** 5 * (.72 + .38 * side * side), hot = Math.max(0, nx * lx + ny * ly + z * lz), shine = hot ** 40 * 1.5 + step(.90, .955, hot) * .55 + hot ** 5 * .22, back = Math.max(0, -side) * step(.25, .75, l) * (1 - step(.84, 1, l)) * .85, flick = .8 + .2 * Math.sin(a * 11 - clock * 5.2 + l * 4);
+      const dark = step(.42, .80, l) * (1 - step(.84, .97, l)) * .34 * (1 - .6 * back), light = clamp(rim * 1.05 + shine + back * flick + .10), al = clamp(light + dark) * soft, c = light / (light + dark), film = Math.sin(l * 9 + a * 2 + clock * 1.3) * 16 * l, j = px[i];
+      d[j] = lerp(20, 246 + film, c); d[j + 1] = lerp(82, 254 - film * .3 - tint * 12, c); d[j + 2] = lerp(108, 255 - film * .5 - tint * 62, c); d[j + 3] = al * 255;
+    }
+    g.putImageData(im, 0, 0); g.setTransform(k, 0, 0, k, n / 2, n / 2);
+    if (me.d > .5 && (next -= dt) < 0) { next = .25 + Math.random() * .7; small.push({ x: Math.sin(a1) * R0, y: -Math.cos(a1) * R0, vx: Math.cos(a1) * 9, vy: Math.sin(a1) * 9, r: .9 + Math.random() * 1.7, t: 0, p: Math.random() * 9 }); }
+    for (let i = small.length; i--;) { const b = small[i]; b.t += dt / 1.3; if (b.t > 1) { small.splice(i, 1); continue; } b.x += (b.vx + b.x * .25 + Math.sin(b.t * 16 + b.p) * 9) * dt; b.y += (b.vy + b.y * .25 + Math.cos(b.t * 13 + b.p) * 6) * dt; const m = Math.min(1, b.t * 8) * (1 - b.t) ** .6, q = b.r * (.6 + .6 * b.t);
+      g.globalAlpha = m; g.lineWidth = .6; g.strokeStyle = '#f4ffff'; g.fillStyle = 'rgba(240,255,255,.2)'; g.beginPath(); g.arc(b.x, b.y, q, 0, TAU); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(b.x - q * .35, b.y - q * .4, q * .34, 0, TAU); g.fill(); }
+    g.globalAlpha = 1; g.setTransform(1, 0, 0, 1, 0, 0);
+  };
+})();
+
 // ---------- each frame ----------
 let last = performance.now(), time = 0, slow = 0, frames = 0, before = 0, settled = false, wish = 0;
 function update(dt) {
@@ -675,12 +701,12 @@ function update(dt) {
     b.x += (b.vx + Math.cos(b.t * 21 + b.p) * b.zig * 1.7) * dt; b.y += b.vy * dt; } for (let i = bubbles.length; i--;) if (bubbles[i].t > 1) bubbles.splice(i, 1);
   // Dot
   const ox = D.x, oy = D.y, e = calm ? 1 : ease(22, dt); D.x += (mouse.x - D.x) * e; D.y += (mouse.y - D.y) * e; D.vx = lerp(D.vx, (D.x - ox) / dt, .3); D.vy = lerp(D.vy, (D.y - oy) / dt, .3);
-  const visible = mouse.on && !mouse.touch && !dialogOpen(), fast = Math.hypot(D.vx, D.vy), to = calm ? 0 : clamp(fast / 2300, 0, .5) - (mouse.down ? .22 : 0), ring = hover && hover.open;
+  const visible = mouse.on && !mouse.touch && !dialogOpen(), fast = Math.hypot(D.vx, D.vy), to = calm ? 0 : clamp(fast / 5200, 0, .2) - (mouse.down ? .12 : 0), ring = hover && hover.open;
   dotEl.style.opacity = visible ? 1 : 0; dotEl.style.transform = `translate(${D.x}px,${D.y}px)`; dotEl.classList.toggle('grab', !!ring);
   if (fast > 40) D.a = Math.atan2(D.vy, D.vx);
-  for (let i = 0, n = Math.ceil(dt / .008), h = dt / n; i < n; i++) { D.sv += ((to - D.s) * 420 - D.sv * 11) * h; D.s += D.sv * h; }          // soft like jelly: it stretches, and wobbles when it stops
+  for (let i = 0, n = Math.ceil(dt / .008), h = dt / n; i < n; i++) { D.sv += ((to - D.s) * 420 - D.sv * 30) * h; D.s += D.sv * h; }          // soft like jelly: it stretches, and wobbles when it stops
   { const st = clamp(D.s, -.35, .6), an = D.a; $('ball').style.transform = `rotate(${an}rad) scale(${1 + st},${1 - st * .7}) rotate(${-an}rad)`; }
-  const showAir = playing && (under || me.air < .999); $('air').classList.toggle('on', showAir); document.body.classList.toggle('low', me.air < .36); $('airbar').style.setProperty('--air', me.air.toFixed(3));
+  const showAir = playing && (under || me.air < .999); $('air').classList.toggle('on', showAir); if (!mouse.touch) { $('dotair').style.opacity = showAir ? 1 : 0; if (showAir && visible) tube(dt); } document.body.classList.toggle('low', me.air < .36); $('airbar').style.setProperty('--air', me.air.toFixed(3));
   if (ac && humGain) {
     const t = ac.currentTime, reef = step(700, 150, reefNear()); lapGain.gain.setTargetAtTime(.55 * (1 - step(.05, .8, me.d)) ** 1.5, t, .15); crackGain.gain.setTargetAtTime(me.d * lerp(.14, .42, reef), t, .25); humGain.gain.setTargetAtTime(me.d * .10, t, .3);
     farBite -= dt * me.d; if (farBite < 0) { farBite = lerp(5, 1.8, reef) * (.5 + Math.random()); crunch((Math.random() - .5) * 700, lerp(900, 420, reef) * (.8 + Math.random() * .5)); }      // others eat farther away, where you do not see them
