@@ -8,7 +8,8 @@ const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a = 0, b = 1) => Math.min
 
 // ---------- settings you can tune ----------
 const W = 6400;                 // the sea repeats after this distance
-const SUN = [0.62, 0.78], SUNDIR = [-.44, -.55, .71];       // shadows go this way; the sun is there
+const SUN = [0.62, 0.78], SUNDIR = [-.44, -.55, .71];       // shadows go this way; the sun is there. The time of day changes both, see sunMoves()
+const DAYLONG = 480, light_ = { low: 0, len: 1, tint: [1, 1, 1], shade: [1, 1, 1], beam: [.75, .97, 1], scatter: [0, 0, 0], deep: [0, 0, 0] };   // DAYLONG: seconds from morning to evening
 const BREATH = 19;              // seconds of air
 const EYE = 560, RISE = 13, ROCK = 24;      // your height above the sand at the top, and the height of a ridge: more difference, more depth
 // Swipe. All speeds are in screen pixels a second. SWIPE: how far you move for the finger's distance. DEEP: the same at the bottom, as a part of that.
@@ -26,7 +27,7 @@ const FLOOR = {
   fine: { k: [22, 108], warp: 1.2, look: [.36, .20, .50], brown: [0.74, 0.63, 0.49] }
 };
 // Colours: at the surface, in the distance, pale sand, dot.
-const WATER = [[0.36, 0.80, 0.90], [0.06, 0.50, 0.70]], PALE = [0.985, 0.94, 0.865], CORAL = 0.95;   // CORAL: below 1 is darker
+const PALE = [0.985, 0.94, 0.865], CORAL = 0.95;   // CORAL: below 1 is darker
 
 // ---------- saved in this browser ----------
 const KEY = 'sand-dollar-drift-1';
@@ -299,7 +300,7 @@ const gridVao = gl.createVertexArray();
 { const d = new Uint16Array(GRID * GRID * 6); let o = 0; for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) { const a = y * (GRID + 1) + x, b = a + GRID + 1; d.set([a, a + 1, b, b, a + 1, b + 1], o); o += 6; }
   gl.bindVertexArray(gridVao); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.bindVertexArray(null);
   gl.activeTexture(gl.TEXTURE5); gl.texStorage2D(gl.TEXTURE_2D, 9, gl.R8, LS, LS); gl.bindFramebuffer(gl.FRAMEBUFFER, lightFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, lightTex, 0); }
-const cuda = { x: 0, y: 0, a: 0, v: 0, ph: 0, wave: .16, z: 62, L: 90 * 1.27 * 1.15, slim: .7, r: 92, roll: 0, turn: 0, rest: 0, dart: 0, way: 0, up: 110, goal: 150, stay: 12, dull: 1 }, STARE = 270, CLOSE = 165;   // STARE: how far away it waits; CLOSE: how near you can come
+const cuda = { x: 0, y: 0, a: 0, v: 0, ph: 0, wave: .16, z: 62, L: 90 * 1.27 * 1.15 * 1.28, slim: .7, r: 92, roll: 0, turn: 0, rest: 0, dart: 0, way: 0, up: 110, goal: 150, stay: 12, dull: 1 }, STARE = 270, CLOSE = 165;   // STARE: how far away it waits; CLOSE: how near you can come
 for (let i = 0; i < 2; i++) swimmers.push({ n: 'turtle', x: R() * W, y: R() * W, a: R() * TAU, v: 38, ph: R() * 9, z: 80, r: 54 + R() });
 
 function changeFloor() {
@@ -333,7 +334,7 @@ const puff = (f, n) => { for (let i = 0; i < n; i++) { const a = Math.random() *
 // ---------- controls ----------
 const keys = {}, mouse = { x: cw / 2, y: ch / 2, on: false, touch: false }; let playing = false, spaceDown = false, pad = null, swim = null, forcedUp = false, hover = null;
 const ARROWS = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd' };
-const dialogOpen = () => $('shelf').open && !$('shelf').classList.contains('away');
+const dialogOpen = () => ['shelf', 'deck'].some(d => $(d).open && !$(d).classList.contains('away'));
 addEventListener('keydown', e => {
   if (dialogOpen()) return;
   if (e.code === 'Space' || ARROWS[e.code]) {
@@ -495,17 +496,21 @@ function keepThumb(r, pic) {
 const thumb = r => thumbs.get(thumbKey(r)) || keepThumb(r, drawFind(describeFind(r.s, r.h, r.m, r.b)));
 // Prepare the pictures of saved finds one at a time, only while you do not move, so the collection opens at once.
 (function warm() {
-  if (!document.hidden && !dialogOpen() && !swim && (!playing || Math.hypot(me.px, me.py) < 8)) { const r = save.finds.slice(-500).findLast(r => !thumbs.has(thumbKey(r))); if (r) thumb(r); }
+  if (!document.hidden && !dialogOpen() && !swim && (!playing || Math.hypot(me.px, me.py) < 8)) { const r = save.finds.slice(-500).findLast(r => !thumbs.has(thumbKey(r))); if (r) thumb(r); else DECK.warm(5, document.body.clientHeight); }
   setTimeout(warm, playing ? 300 : 90);
 })();
 // The button shows a small loose pile of the last finds, the newest on top.
 const PILE = [[8, 8, 0], [1, 5, -24], [15, 3, 31], [4, 15, 48], [14, 14, -40], [8, 0, 12]];   // place and turn: the newest first
+// A find is in the bag until you put it on the deck. t: the minute when it came to the deck (0: long ago).
+const inBag = () => save.finds.filter(r => r.t == null);
+if (!save.deck) { save.deck = 1; for (const r of save.finds) r.t = 0; store(); }   // finds from before there was a deck are dry already
 function bag(bump) {
-  $('bag').hidden = !save.finds.length; const few = save.finds.slice(-PILE.length);
+  $('bag').hidden = !save.finds.length; const now = inBag(), few = now.slice(-PILE.length);
   $('last').replaceChildren(...few.map((r, i) => { const c = mk(128), [x, y, turn] = PILE[few.length - 1 - i]; c.getContext('2d').drawImage(thumb(r), 0, 0); c.style.left = x + 'px'; c.style.top = y + 'px'; c.style.transform = `rotate(${turn}deg)`; return c; }));
-  $('total').textContent = save.finds.length;
-  $('bag').setAttribute('aria-label', `Open your finds: ${save.finds.length}`);
-  if (bump && !calm) $('last').lastChild.animate([{ scale: 1 }, { scale: 1.25 }, { scale: 1 }], 320);
+  if (!few.length) $('last').replaceChildren($('todeck').firstElementChild.cloneNode(true));   // the bag is empty: the button goes to the deck
+  $('total').textContent = few.length ? now.length : '';
+  $('bag').setAttribute('aria-label', few.length ? `Open your bag: ${now.length}` : 'Go to the deck');
+  if (bump && !calm && few.length) $('last').lastChild.animate([{ scale: 1 }, { scale: 1.25 }, { scale: 1 }], 320);
 }
 bag();
 // A blurred picture of the sea behind the collection. The blur is part of the picture, so nothing can change it while the collection is open.
@@ -528,19 +533,29 @@ function letFall(r) { const drop = l => { const i = l.indexOf(r); if (i >= 0) l.
 // a soft light behind the pile while you press it
 $('bag').onpointerdown = () => $('bag').classList.add('lit'); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('bag').addEventListener(e, () => setTimeout(() => $('bag').classList.remove('lit'), 220));
 $('bag').onclick = () => {
-  if (!save.finds.length) return; const kindOf = r => { const f = describeFind(r.s, r.h, r.m, r.b); return { r, rad: f.r, kind: rowOf(f), sub: r.h ? f.kind : f.tone + f.damage }; }, all = save.finds.map(kindOf).reverse(), count = new Map(), by = new Map();
+  if (!save.finds.length) return; if (!inBag().length) return toDeck(); const kindOf = r => { const f = describeFind(r.s, r.h, r.m, r.b); return { r, rad: f.r, kind: rowOf(f), sub: r.h ? f.kind : f.tone + f.damage }; }, all = inBag().map(kindOf).reverse(), count = new Map(), by = new Map();
   for (const o of all) { count.set(o.kind, (count.get(o.kind) || 0) + 1); by.has(o.kind) ? by.get(o.kind).push(o) : by.set(o.kind, [o]); }
   const groups = [...by].map(([kind, list]) => ({ kind, list })).sort((a, b) => ROWS.indexOf(a.kind) - ROWS.indexOf(b.kind)), id = ++filling, net = $('net'), need = groups.flatMap(r => r.list.slice(0, 22)).map(o => o.r).filter(r => !thumbs.has(thumbKey(r)));
   for (const o of all) o.pic = px => px > 170 ? drawFind(describeFind(o.r.s, o.r.h, o.r.m, o.r.b), 2) : thumb(o.r);
   net.setAttribute('aria-label', [...count].map(([k, n]) => `${k}: ${n}`).join(', ')); net.classList.remove('ready'); letGo(); behind(); clearTimeout(shutT); $('shelf').classList.remove('away', 'show'); if (!$('shelf').open) $('shelf').showModal();
-  NET.open(net, save.finds.length, { drop: letFall, close: shut, pull: pullBag }); $('shelf').offsetWidth; $('shelf').classList.add('show');
+  NET.open(net, all.length, { drop: letFall, close: shut, pull: pullBag }); $('shelf').offsetWidth; $('shelf').classList.add('show');
   // All the finds appear together, when every picture is ready.
   (function fill() { if (id !== filling || !dialogOpen()) return; const t = performance.now(); while (need.length && performance.now() - t < 24) thumb(need.shift()); if (need.length) return setTimeout(fill); NET.fill(groups, count); net.classList.add('ready'); })();
 };
-let shutT = 0;
-function shut() { const d = $('shelf'); if (!dialogOpen()) return; NET.leave(); pullBag(0, false); d.classList.add('away'); d.classList.remove('show'); shutT = setTimeout(() => { NET.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }   // the bag slides down and out of the screen
+let shutT = 0, deckT = 0;
+// The deck (deck.js): here you keep all your finds. What was in the bag is put out now, and it is safe. It is dry and bleached after two hours, also when the game is closed.
+const DRY = 120;
+function toDeck() {
+  const t = Math.round(Date.now() / 6e4), by = new Map(), d = $('deck'); for (const r of inBag()) r.t = t; haul.length = 0; store(); letGo();
+  for (const r of [...save.finds].reverse()) { const f = describeFind(r.s, r.h, r.m, r.b), kind = rowOf(f), o = { r, rad: f.r, shell: !!r.h, pale: !r.h && f.tone === 'white', dry: clamp((t - r.t) / DRY), pic: sharp => sharp ? drawFind(f) : thumb(r) }; by.has(kind) ? by.get(kind).push(o) : by.set(kind, [o]); }
+  const groups = ROWS.filter(k => by.has(k)).map(kind => ({ kind, list: by.get(kind).sort((a, b) => b.r.t - a.r.t) })); $('rail').setAttribute('aria-label', groups.map(q => `${q.kind}: ${q.list.length}`).join(', '));
+  clearTimeout(deckT); d.classList.remove('away', 'show'); if (!d.open) d.showModal(); DECK.open($('rail'), groups, { sun: [...SUN], tint: (light_.s > 0 ? [1.045, .98, .915] : [1.03, .99, .95]).map(v => lerp(1, v, light_.low)) }); d.offsetWidth; d.classList.add('show'); sfx('land'); if ($('shelf').open) shut(); bag();
+}
+function offDeck() { const d = $('deck'); if (!d.open || d.classList.contains('away')) return; d.classList.add('away'); d.classList.remove('show'); deckT = setTimeout(() => { DECK.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }
+$('todeck').onclick = toDeck; $('deck').querySelector('.close').onclick = offDeck; $('deck').addEventListener('cancel', e => { e.preventDefault(); offDeck(); });
+function shut() { const d = $('shelf'); if (!d.open || d.classList.contains('away')) return; NET.leave(); pullBag(0, false); d.classList.add('away'); d.classList.remove('show'); shutT = setTimeout(() => { NET.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }   // the bag slides down and out of the screen
 // Your finger pulls the bag down: it follows, and the blur behind it gets weaker. by: how far
-function pullBag(by, held) { const d = $('shelf'), k = clamp(by / innerHeight * 1.25); d.classList.toggle('pull', held); $('net').style.transform = by > 0 ? `translateY(${by}px)` : ''; for (const e of [$('behind'), d.querySelector('.close')]) e.style.opacity = by > 0 ? 1 - k : ''; }   // the sea moves again while the collection fades out
+function pullBag(by, held) { const d = $('shelf'), k = clamp(by / innerHeight * 1.25); d.classList.toggle('pull', held); $('net').style.transform = by > 0 ? `translateY(${by}px)` : ''; for (const e of [$('behind'), $('todeck'), d.querySelector('.close')]) e.style.opacity = by > 0 ? 1 - k : ''; }   // the sea moves again while the collection fades out
 $('shelf').querySelector('.close').onclick = () => NET.back() || shut();   // first back to all groups, then out of the bag; a tap beside the finds also closes it (net.js)
 $('shelf').addEventListener('cancel', e => { e.preventDefault(); NET.back() || shut(); });
 
@@ -588,9 +603,17 @@ let note = 0; function sfx(k) {
 const D = { x: cw / 2, y: ch / 2, vx: 0, vy: 0, s: 0, sv: 0, a: 0 };   // mouse only: touch devices have no dot
 
 // ---------- each frame ----------
+// The time of day. It goes from after sunrise to before sunset and back again, slower at both ends, so there is no night and no jump. save.day: 0 morning, 1 evening, 2 morning again
+const HAZE = [[[.60, .84, .91], [.36, .80, .90], [.42, .76, .80]], [[.16, .54, .72], [.06, .50, .70], [.07, .36, .50]]];   // far water in the morning, at midday and in the evening: near the middle, and at the edge
+function sunMoves(dt) {
+  save.day = ((save.day ?? .3) + dt / DAYLONG) % 2; const s = -Math.cos(Math.PI * save.day), low = Math.abs(s) ** 1.6, late = s > 0 ? 1 : 0, a = Math.atan2(.78, .62) + s * .56, len = lerp(.88, 1.7, low), z = lerp(.73, .56, low), side = Math.sqrt(1 - z * z);
+  SUN[0] = Math.cos(a) * len; SUN[1] = Math.sin(a) * len; SUNDIR[0] = -Math.cos(a) * side; SUNDIR[1] = -Math.sin(a) * side; SUNDIR[2] = z; const L = light_, to = late ? [lerp(1.27, 1.20, me.d), lerp(.985, .985, me.d), lerp(.90, .87, me.d)] : [lerp(1.30, 1.16, me.d), .99, .94], cool = late ? [.80, .92, 1.05] : [.90, .98, 1.10], beam = late ? [1.10, .92, .66] : [1.0, .93, .80];
+  L.low = low; L.len = len; L.s = s; for (let i = 0; i < 3; i++) { L.tint[i] = lerp(1, to[i], low); L.shade[i] = lerp(1, cool[i], low); L.beam[i] = lerp([.75, .97, 1][i], beam[i], low); L.scatter[i] = lerp(HAZE[0][1][i], HAZE[0][late * 2][i], low); L.deep[i] = lerp(HAZE[1][1][i], HAZE[1][late * 2][i], low); }
+}
+sunMoves(0); addEventListener('pagehide', () => store()); document.addEventListener('visibilitychange', () => document.hidden && store());
 let last = performance.now(), time = 0, slow = 0, frames = 0, before = 0, settled = false, wish = 0;
 function update(dt) {
-  time += dt;
+  time += dt; sunMoves(dt);
   const wantDive = playing && !dialogOpen() && !forcedUp && (spaceDown || pad);
   { const to = depthAt(me.x, me.y); me.deep = me.deep == null ? to : me.deep + (to - me.deep) * ease(.7, dt); } const far_ = lerp(.72, 1.75, me.deep);   // far_: how far it is to the bottom, 1 = usual
   me.d += ((wantDive ? 1 : 0) - me.d) * ease((wantDive ? 1.1 : 1.25) / far_, dt); if (me.d < .002) me.d = 0;
@@ -707,7 +730,7 @@ function render() {
   // 2. The corals, then the sea floor only where no coral covers it
   gl.bindFramebuffer(gl.FRAMEBUFFER, msFbo); gl.viewport(0, 0, RW, RH); gl.clearColor(0, 0, 0, 0); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT); shown.sort((a, b) => b.b + b.h - a.b - a.h);
   drawSome(0, false); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); drawSome(0, true); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.depthMask(false); gl.bindVertexArray(empty);
-  gl.useProgram(pFloor.p); let u = pFloor.u; gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.uniform1f(u.px, vw / RW); gl.uniform1f(u.eye, eye()); gl.uniform1f(u.rise, RISE); gl.uniform1f(u.rockh, ROCK); gl.uniform1f(u.deep, step(.2, .85, me.d)); gl.uniform2f(u.K, K[0], K[1]); gl.uniform3fv(u.look, fl.look); gl.uniform1i(u.map, 0); gl.uniform1i(u.rnd, 4); gl.uniform1i(u.grit, 6); gl.uniform1f(u.mean, gritMean * .97); gl.uniform3fv(u.pale, PALE); gl.uniform3fv(u.coarse, fl.brown); light(u); gl.uniform1i(u.SKIN, 14); gl.uniform1i(u.BUMP, 15); gl.uniform1i(u.ROCKS, 12); gl.uniform1i(u.SLOW, 10); gl.uniform1i(u.BARS, 16); { const w = swellAt(me.x, me.y); gl.uniform3f(u.surge, swell.x * w, swell.y * w, w); } gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.useProgram(pFloor.p); let u = pFloor.u; gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.uniform1f(u.px, vw / RW); gl.uniform1f(u.eye, eye()); gl.uniform1f(u.rise, RISE); gl.uniform1f(u.rockh, ROCK); gl.uniform2f(u.sunv, SUN[0] / light_.len, SUN[1] / light_.len); gl.uniform1f(u.sunl, light_.len); gl.uniform3f(u.toSun, ...SUNDIR); gl.uniform1f(u.deep, step(.2, .85, me.d)); gl.uniform2f(u.K, K[0], K[1]); gl.uniform3fv(u.look, fl.look); gl.uniform1i(u.map, 0); gl.uniform1i(u.rnd, 4); gl.uniform1i(u.grit, 6); gl.uniform1f(u.mean, gritMean * .97); gl.uniform3fv(u.pale, PALE); gl.uniform3fv(u.coarse, fl.brown); light(u); gl.uniform1i(u.SKIN, 14); gl.uniform1i(u.BUMP, 15); gl.uniform1i(u.ROCKS, 12); gl.uniform1i(u.SLOW, 10); gl.uniform1i(u.BARS, 16); { const w = swellAt(me.x, me.y); gl.uniform3f(u.surge, swell.x * w, swell.y * w, w); } gl.drawArrays(gl.TRIANGLES, 0, 3);
   count = 0; const see = (o, r) => { o.sx = near(o.x, me.x); o.sy = near(o.y, me.y); return Math.abs(o.sx * view.c + o.sy * view.s) < vw / 2 + r && Math.abs(o.sy * view.c - o.sx * view.s) < vh / 2 + r; };
   const shadow = (x, y, w, h, cell, a, rot, k, p, t, lift, soft, dust = 0) => quad(x + SUN[0] * lift, y + SUN[1] * lift, w, h, cell, -soft, 0, dust, a, rot, k, p, t);
   // One fish: it leans when it turns, and you see more of its side when it is not straight below you.
@@ -772,9 +795,9 @@ function render() {
   gl.uniform1f(u.grid, GRID); gl.uniform4fv(waveAt, waves(calm ? time * .25 : time)); gl.drawElements(gl.TRIANGLES, GRID * GRID * 6, gl.UNSIGNED_SHORT, 0);
   gl.disable(gl.BLEND); gl.bindVertexArray(empty); gl.activeTexture(gl.TEXTURE5); gl.generateMipmap(gl.TEXTURE_2D);
   vw /= more; vh /= more;   // from here on: only the screen
-  gl.bindFramebuffer(gl.FRAMEBUFFER, beamFbo); gl.viewport(0, 0, BW, BH); gl.useProgram(pBeam.p); u = pBeam.u; gl.uniform1i(u.R, 4); gl.uniform2f(u.air, air.x, air.y); gl.uniform4fv(u.wave, slopes); gl.uniform4f(u.fall, more, relief(), me.deep, 0); gl.uniform1i(u.L, 5); gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, beamFbo); gl.viewport(0, 0, BW, BH); gl.useProgram(pBeam.p); u = pBeam.u; { const q = Math.hypot(vw, vh) * lerp(.9, 1.5, light_.low) / light_.len; gl.uniform3f(u.lean, SUN[0] * q, SUN[1] * q, light_.low); } gl.uniform1i(u.R, 4); gl.uniform2f(u.air, air.x, air.y); gl.uniform4fv(u.wave, slopes); gl.uniform4f(u.fall, more, relief(), me.deep, 0); gl.uniform1i(u.L, 5); gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, RW, RH); gl.useProgram(pWater.p); u = pWater.u;
-  gl.uniform1i(u.R, 4); { const sw = swell.me * 1.2; gl.uniform2f(u.place, place.x - swell.x * sw, place.y - swell.y * sw); } gl.uniform4f(u.fall, more, relief(), me.deep, 0); gl.uniform4fv(u.slopes, slopes); gl.uniform1i(u.S, 3); gl.uniform1i(u.L, 5); gl.uniform1i(u.H, 7); gl.uniform1i(u.B, 8); gl.uniform1f(u.loft, loft); gl.uniform1f(u.smooth_, step(.05, .30, loft / eye())); gl.uniform1i(u.D, 17); gl.uniform1f(u.silty, dusty ? 1 : 0); gl.uniform1f(u.blur, .7); gl.uniform1f(u.sharp, PHONE ? .55 : 0); gl.uniform1f(u.eye, eye()); gl.uniform2f(u.sun, SUN[0], SUN[1]); gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw * more, vh * more); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.uniform1f(u.d, d); gl.uniform1f(u.time, calm ? time * .25 : time); gl.uniform1f(u.low, clamp(me.low + (calm ? 0 : Math.sin(time * 5.5) * .02 * me.low))); gl.uniform1f(u.still, calm ? 0 : 1); gl.uniform3fv(u.scatter, WATER[0]); gl.uniform3fv(u.deep, WATER[1]); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.uniform1i(u.R, 4); { const sw = swell.me * 1.2; gl.uniform2f(u.place, place.x - swell.x * sw, place.y - swell.y * sw); } gl.uniform4f(u.fall, more, relief(), me.deep, 0); gl.uniform4fv(u.slopes, slopes); gl.uniform1i(u.S, 3); gl.uniform1i(u.L, 5); gl.uniform1i(u.H, 7); gl.uniform1i(u.B, 8); gl.uniform1f(u.loft, loft); gl.uniform1f(u.smooth_, step(.05, .30, loft / eye())); gl.uniform1i(u.D, 17); gl.uniform1f(u.silty, dusty ? 1 : 0); gl.uniform1f(u.blur, .7); gl.uniform1f(u.sharp, PHONE ? .55 : 0); gl.uniform1f(u.eye, eye()); gl.uniform2f(u.sun, SUN[0], SUN[1]); gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw * more, vh * more); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.uniform1f(u.d, d); gl.uniform1f(u.time, calm ? time * .25 : time); gl.uniform1f(u.low, clamp(me.low + (calm ? 0 : Math.sin(time * 5.5) * .02 * me.low))); gl.uniform1f(u.still, calm ? 0 : 1); gl.uniform3fv(u.scatter, light_.scatter); gl.uniform3fv(u.deep, light_.deep); gl.uniform4f(u.day, ...light_.tint, light_.low); gl.uniform3fv(u.beamc, light_.beam); gl.uniform3fv(u.shade, light_.shade); gl.drawArrays(gl.TRIANGLES, 0, 3);
   // Bubbles are close to you, so the haze of the water does not cover them.
   for (const b of bubbles) { const g = b.r * (1 + b.t * 1.6) / z * 2; const big = b.wob >= 1 ? 1.4 : 1; if (b.t > 0) quad(b.x / z * (1 + b.t * 3), b.y / z * (1 + b.t * 3), g * big, g * b.flat * big, NOCELL, Math.min(1, b.t), 1, 1, Math.min(1, b.t * 14) * (1 - step(.78, 1, b.t)) * (1 - me.low * .5), b.a + Math.sin(b.t * 12 + b.p) * .38, 6, b.p, b.wob); }
   if (count) flush(); gl.disable(gl.BLEND);
@@ -795,5 +818,5 @@ function frame(now) {
 const put = s => { if (s && s.x != null) { Object.assign(me, s); start(); } requestAnimationFrame(t => { last = t; frame(t); }); };
 window.claude?.hot?.snapshot(() => playing ? { x: me.x, y: me.y } : {});
 if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.claude?.hot?.data);
-window.sea = { bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, props, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
+window.sea = { toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, props, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
 })();

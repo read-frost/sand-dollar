@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Sand dollars">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-180.png">
 <style>
-:root{color-scheme:light;--ink:#0b3a47;--foam:#f6fffb;--sand:#f7e8c8;--st:env(safe-area-inset-top,0px);--sl:env(safe-area-inset-left,0px);--sb:env(safe-area-inset-bottom,0px)}
+:root{color-scheme:light;--ink:#0b3a47;--foam:#f6fffb;--sand:#f7e8c8;--st:env(safe-area-inset-top,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
 /* --H: the true height of the screen (an iPhone app can have a page that is too short) */
 html,body{height:var(--H,100%)}body{position:relative}html,body{margin:0;overflow:hidden;overscroll-behavior:none}
@@ -49,7 +49,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 #hint::before{content:'';position:absolute;left:50%;top:50%;width:270px;aspect-ratio:1;transform:translate(-50%,-50%) scale(.55);border-radius:50%;opacity:0;transition:opacity .7s ease-out,transform .9s ease-out;background:radial-gradient(closest-side,rgba(255,255,255,.85),rgba(244,255,254,.52) 22%,rgba(222,252,251,.24) 46%,rgba(210,250,250,.08) 72%,rgba(210,250,250,0))}#dive.on~#hint::before{opacity:1;transform:translate(-50%,-50%) scale(1);transition-duration:.35s,.6s}#hint svg{position:relative;overflow:visible;transition:filter .3s ease-out}#dive.on~#hint svg{filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 7px #fff) drop-shadow(0 0 20px #fff)}
 .fly{position:fixed;z-index:6;pointer-events:none}
 dialog{border:0;padding:0;margin:0;background:none;color:var(--foam);position:absolute;left:0;top:0;right:auto;bottom:auto;width:100%;height:var(--H,100%);max-width:none;max-height:none;overflow:hidden;overflow:clip;outline:0}
-dialog::backdrop{background:none}#behind{position:absolute;inset:0;width:100%;height:100%}#behind,.close{opacity:0;transition:opacity .4s ease}.show #behind,.show .close{opacity:1}.away{pointer-events:none}
+dialog::backdrop{background:none}
+/* the button to the deck: two boards */
+#todeck,#todeck:focus{position:absolute;right:calc(12px + var(--sr));top:calc(12px + var(--st));z-index:2;width:58px;height:58px;padding:0;display:grid;place-items:center;background:none;outline:0;opacity:0;transition:opacity .4s ease,filter .4s;filter:drop-shadow(0 1px 3px #053c4e)}.show #todeck{opacity:1}#todeck:active{filter:drop-shadow(0 0 3px #fff) drop-shadow(0 0 10px #fff)}#todeck:focus-visible{opacity:.7}
+#deck{opacity:0;transition:opacity .45s ease}#deck.show{opacity:1}#rail{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#rail:active{cursor:grabbing}#deck .close svg{filter:drop-shadow(0 1px 4px #3a2c1ee6)}
+#last svg{position:absolute;left:2px;top:2px;width:48px;height:48px;filter:drop-shadow(0 1px 3px #053c4e)}#behind{position:absolute;inset:0;width:100%;height:100%}#behind,.close{opacity:0;transition:opacity .4s ease}.show #behind,.show .close{opacity:1}.away{pointer-events:none}
 .close,.close:focus,.close:focus-visible{position:absolute;left:calc(16px + var(--sl));top:calc(16px + var(--st));z-index:2;width:48px;height:48px;padding:0;background:none;border:0;outline:0;box-shadow:none;display:grid;place-items:center}.close svg{overflow:visible;filter:drop-shadow(0 1px 3px #053c4e)}.close:focus-visible svg{opacity:.7}
 #net{position:absolute;inset:0;width:100%;height:100%;touch-action:none;will-change:transform;transform:translateY(104%);transition:transform .45s cubic-bezier(.45,0,.8,.6)}.show #net{transform:none;transition:transform .5s cubic-bezier(.16,.9,.3,1)}#shelf.pull *{transition:none}
 /* The loading screen: bubbles come up from the sand. Only transform and opacity move, so it stays smooth while the game is built. */
@@ -76,11 +80,12 @@ dialog::backdrop{background:none}#behind{position:absolute;inset:0;width:100%;he
 <div id="air"><i id="airbar"></i></div>
 <button id="bag" aria-label="Open your finds"><span id="last"></span><b id="total"></b></button>
 <div id="dot"><svg id="dotair" viewBox="0 0 60 60"><circle id="ring" cx="30" cy="30" r="25" pathLength="100" transform="rotate(-90 30 30)"/></svg><div id="ball"><i></i></div></div>
-<dialog id="shelf" tabindex="-1" autofocus aria-label="Your finds"><canvas id="behind" aria-hidden="true"></canvas><canvas id="net" role="img"></canvas><button class="close" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" stroke="#f6fffb" stroke-width="2" stroke-linecap="round"><path d="M3 3l14 14M17 3 3 17"/></svg></button></dialog>
+<dialog id="shelf" tabindex="-1" autofocus aria-label="Your finds"><canvas id="behind" aria-hidden="true"></canvas><canvas id="net" role="img"></canvas><button class="close" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" stroke="#f6fffb" stroke-width="2" stroke-linecap="round"><path d="M3 3l14 14M17 3 3 17"/></svg></button><button id="todeck" aria-label="Put your finds on the deck to dry"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="#f6fffb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="9" width="40" height="13" rx="1.5"/><rect x="4" y="26" width="40" height="13" rx="1.5"/><path d="M10 15.5h.01M38 15.5h.01M10 32.5h.01M38 32.5h.01M17 14c5-1.4 9 1.6 14 0M18 18c4 .8 7-.8 11 0M17 31c5 1.4 9-1.6 14 0M19 35c4-.8 7 .8 10 0" stroke-width="1.7"/></svg></button></dialog>
+<dialog id="deck" tabindex="-1" aria-label="The deck, where your finds dry"><canvas id="rail" role="img"></canvas><button class="close" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" stroke="#f6fffb" stroke-width="2" stroke-linecap="round"><path d="M3 3l14 14M17 3 3 17"/></svg></button></dialog>
 <div id="nogl" role="img" aria-label="This game needs WebGL 2. Please use a current browser." hidden><svg width="90" height="90" viewBox="0 0 90 90"><circle cx="45" cy="45" r="42" fill="#ff6b52"/><path d="m24 34 12 12m0-12L24 46m30-12 12 12m0-12L54 46" stroke="#2a1016" stroke-width="6" stroke-linecap="round"/></svg></div>
-<script src="art.js?v=1f1d6334"></script><script src="shaders.js?v=65280658"></script><script src="life.js?v=b803cc97"></script><script src="fish.js?v=baa8a3b9"></script>
-<script src="net.js?v=3c2d3e05"></script><script src="sound.js?v=bb50513e"></script>
-<script src="game.js?v=882fcd41"></script>
+<script src="art.js?v=1f1d6334"></script><script src="shaders.js?v=26a616fa"></script><script src="life.js?v=b803cc97"></script><script src="fish.js?v=baa8a3b9"></script>
+<script src="net.js?v=3c2d3e05"></script><script src="deck.js?v=8fdd0f63"></script><script src="sound.js?v=bb50513e"></script>
+<script src="game.js?v=c5b8a8a7"></script>
 <script>
 // Keeps the game for use without internet. When there is a new version and you did not start to play, the page loads again with it.
 if ('serviceWorker' in navigator) { const sw = navigator.serviceWorker, old = sw.controller; let busy = false; addEventListener('pointerdown', () => busy = true, true); addEventListener('keydown', () => busy = true, true);

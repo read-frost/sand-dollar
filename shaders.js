@@ -34,7 +34,7 @@ void main(){vec2 p=uv*W;
 const VS_FAR = VS_FULL.replace('vec4(p,0,1)', 'vec4(p,1,1)');   // behind all corals
 const FS_FLOOR = `#version 300 es
 precision highp float;precision highp int;
-in vec2 uv;layout(location=0)out vec4 o;layout(location=1)out vec4 tall;uniform vec2 cam,view,rot;uniform float W,px,eye,rise,deep,mean,rockh;uniform vec2 K;uniform vec3 look;uniform highp sampler2D map;uniform sampler2D rnd,grit;uniform vec3 pale,coarse;uniform highp sampler2DArray SKIN,BUMP;
+in vec2 uv;layout(location=0)out vec4 o;layout(location=1)out vec4 tall;uniform vec2 sunv;uniform vec3 toSun;uniform float sunl;uniform vec2 cam,view,rot;uniform float W,px,eye,rise,deep,mean,rockh;uniform vec2 K;uniform vec3 look;uniform highp sampler2D map;uniform sampler2D rnd,grit;uniform vec3 pale,coarse;uniform highp sampler2DArray SKIN,BUMP;
 ${NOISE}
 ${SHADOW}
 // The same soft noise, but from a small picture of random numbers (256 x 256): one read, not 16 calculations.
@@ -109,17 +109,17 @@ void main(){
  c=mix(c,coarse*mix(.92,1.08,n2),cr*look.x);
  // light: the ridge has a bright side and a shaded side
  // side: how the wave lies to the sun here. 1: its near side looks to the sun, -1: the other side does (where the waves bend), 0: the light runs along it
- vec2 sunway=vec2(.6223,.7828);float side=clamp((dot(K,sunway)*T/W+(texture(map,(p+sunway*16.)/W).g-texture(map,(p-sunway*16.)/W).g)/32.)/(length(K)*T/W)*1.25,-1.,1.),sl=-sin(ph)*(.6+.4*s)*side;
+ vec2 sunway=sunv;float side=clamp((dot(K,sunway)*T/W+(texture(map,(p+sunway*16.)/W).g-texture(map,(p-sunway*16.)/W).g)/32.)/(length(K)*T/W)*1.25,-1.,1.),sl=-sin(ph)*(.6+.4*s)*side;
  // The sun is at the upper left: the near side is bright, the far side is in shadow, and the ridge top throws a shadow into the dip.
  float away=mod(ph*(side<0.?-1.:1.)+(n2-.5)*.55+(n1-.5)*.5,T);
  float shadow=smoothstep(.10,.95,away)*(1.-smoothstep(1.25,2.9,away))*amp*smoothstep(.0,.75,abs(side));
  c*=1.+max(sl,0.)*amp*look.y*.55;
- c*=mix(vec3(1),vec3(.69,.72,.77),shadow*look.y*4.2);
+ c*=mix(vec3(1),vec3(.69,.72,.77),min(shadow*look.y*4.2*mix(1.,sunl,.35),1.));
  c*=mix(1.,.95,(1.-s)*amp*.6);
  if(hard>0.){ // The light on a bar comes from its real slope and the place of the sun, so a steep front is dark and a slow one is only a little darker
-  float hh=bankH(lipD,wide),sl0=(bankH(lipD+2.,wide)-bankH(lipD-2.,wide))/4.*hard*HIGH;vec3 nb=normalize(vec3(-upw*sl0*1.45,1.));float sunny=dot(nb,vec3(-.44,-.55,.71))/.71;
+  float hh=bankH(lipD,wide),sl0=(bankH(lipD+2.,wide)-bankH(lipD-2.,wide))/4.*hard*HIGH;vec3 nb=normalize(vec3(-upw*sl0*1.45,1.));float sunny=dot(nb,toSun)/toSun.z;
   // its shadow: is there higher sand on the way to the sun? The edge gets softer with the distance
-  float dn=dot(upw,vec2(-.62,-.78)),cast_=0.;for(int i=1;i<=3;i++){float t=float(i*i)*4.+3.;cast_=max(cast_,smoothstep(0.,.5+t*.09,(bankH(lipD+dn*t,wide)-hh)*hard*HIGH-t*.40));}
+  float dn=-dot(upw,sunv),cast_=0.;for(int i=1;i<=3;i++){float t=float(i*i)*4.+3.;cast_=max(cast_,smoothstep(0.,.5+t*.09,(bankH(lipD+dn*t,wide)-hh)*hard*HIGH-t*.40/sunl));}
   float front=smoothstep(-wide-4.,-wide*.6,lipD)*(1.-smoothstep(-6.,12.,lipD))*hard,run=vt(vec2(dot(p,vec2(1,.5)),dot(p,vec2(-.5,1)))/6.25)*.5+n3*.5;   // small slides of sand on the front
   float dark=1.-exp(-(max(1.-sunny,0.)*.95+cast_*.16)*mix(.85,1.15,vt(p/50.+vec2(3,44))));dark*=mix(1.,.72,smoothstep(-wide*.35,-wide,lipD));c*=mix(vec3(1),vec3(.44,.49,.565),dark);   // light from the sand in front comes back to the footc*=1.+max(sunny-1.,0.)*.40+front*(run-.5)*.12;
   c*=mix(vec3(1),vec3(.84,.90,.95),clamp(-hh*3.3,0.,1.)*hard*.75);   // a little deeper in front of the bar
@@ -145,7 +145,7 @@ void main(){
  // what the swell leaves in the dips. It lies in a narrow line that follows the lowest place, bends a little, and breaks off here and there
  float off=mod(ph,T)-T*.5+(n1-.5)*.8,dip=amp*step(abs(off),.8)*(1.-smoothstep(.05,.3,reef));
  if(dip>.05){float full=smoothstep(.40,.66,slow(p.yx+900.,1.).r*.55+slow(p+2300.,2.).g*.45),run=smoothstep(.40,.64,vt(vec2(p.x+p.y,p.x-p.y)/25.+vec2(60,14))),much=dip*mix(.10,1.,full)*mix(.03,1.,run)*mix(.8,1.,deep);   // full: some dips hold much, others little. run: the gaps in a line
-  if(much>.01){vec2 way=vec2(.62,.78),s0=surge.xy*3.4,s1=surge.xy*1.5,s2=surge.xy*2.6,s3=surge.xy*.7;   // the swell rocks them: light flecks and shreds go far, heavy balls only a little
+  if(much>.01){vec2 way=sunv,s0=surge.xy*3.4,s1=surge.xy*1.5,s2=surge.xy*2.6,s3=surge.xy*.7;   // the swell rocks them: light flecks and shreds go far, heavy balls only a little
   float sh=max(bitsAt(p,s3+way*.9,6.25,much*.8,off,37.,0).a,max(bitsAt(p,s1+way*.6,3.125,much*.85,off,11.,0).a,bitsAt(p,s2+way*.9,12.5,much,off,53.,1).a));
   c*=1.-much*.13*smoothstep(.34,.08,abs(off));c*=mix(vec3(1),vec3(.56,.60,.68),sh);   // fine dark dust, and the small shadows
   vec4 b0=bitsAt(p,s0,3.125,much*.75,off,71.,2),b1=bitsAt(p,s1,3.125,much*.85,off,11.,0),b2=bitsAt(p,s2,12.5,much,off,53.,1),b3=bitsAt(p,s3,6.25,much*.8,off,37.,0);
@@ -153,18 +153,18 @@ void main(){
  // little sand volcanoes from ghost shrimp
  if(sm>.01){vec2 mq=p/160.,mi=floor(mq);if(h1(mi,W/160.,21u)<.4){
   vec2 mf=(fract(mq)-.5-(vec2(h1(mi,W/160.,22u),h1(mi,W/160.,23u))-.5)*.6)*160.;float md=length(mf)+n3*2.,ms=sm*(1.-smoothstep(.0,.2,reef));
-  c*=1.+ms*(smoothstep(20.,4.,md)*dot(normalize(mf+.01),vec2(-.6,-.7))*.3-smoothstep(4.,2.,md)*.45);}}
+  c*=1.+ms*(smoothstep(20.,4.,md)*dot(normalize(mf+.01),-sunv)*.3-smoothstep(4.,2.,md)*.45);}}
  // reef rock
  float rk=smoothstep(.32,.6,reef+(n2-.5)*.18+(vt(vec2(p.x+p.y,p.x-p.y)/25.)-.5)*.34+(n3-.5)*.16+(n1-.5)*.25);
  // sand lies in the flat, low places on top of the rock
  float pool=smoothstep(.69,.75,rs.y+(n3-.5)*.05)*smoothstep(.62,.9,reef)*smoothstep(.12,.32,rs.x);rk*=1.-pool;
  // the rock stands above the sand, so it throws a soft shadow on it
- float over=smoothstep(.22,.62,texture(map,(p-vec2(.62,.78)*26.)/W).b+(n2-.5)*.2);c*=mix(vec3(1),vec3(.50,.55,.64),over*(1.-smoothstep(.5,.8,reef)));
+ float over=smoothstep(.22,.62,texture(map,(p-sunv*26.*sunl)/W).b+(n2-.5)*.2);c*=mix(vec3(1),vec3(.50,.55,.64),over*(1.-smoothstep(.5,.8,reef)));
  if(rk>.002){ // old dark coral rock: lumps, cracks and small holes, with light from the upper left
-  vec2 toward=vec2(.62,.78);float rl=max(0.,log2(px/1.56)),h=rs.x,sl2=rocks(p+toward*2.4,rl).x-h,big=rocks(p+toward*7.,rl).x-rocks(p-toward*7.,rl).x,pit=smoothstep(.62,.92,vt(vec2(p.x+p.y,p.x-p.y)/6.25+vec2(9,77))*.7+vt(p*.48+vec2(50,3))*.3);
+  vec2 toward=sunv;float rl=max(0.,log2(px/1.56)),h=rs.x,sl2=rocks(p+toward*2.4,rl).x-h,big=rocks(p+toward*7.,rl).x-rocks(p-toward*7.,rl).x,pit=smoothstep(.62,.92,vt(vec2(p.x+p.y,p.x-p.y)/6.25+vec2(9,77))*.7+vt(p*.48+vec2(50,3))*.3);
   float f1=vt(p*1.12+vec2(13,71)),f2=vt(p*2.32+vec2(61,19)),fs=(vt(p*1.12+toward*.55+vec2(13,71))-f1)*.9+(vt(p*2.32+toward*.6+vec2(61,19))-f2)*.55;   // small, rough grain with its own light and shade
   // rough old rock: the same skin at three sizes, each turned another way, so it does not repeat. x: light and shade, y: dark in the pits
-  vec2 rg=vec2(0);{vec2 sd=vec2(-.62,-.78);// whole numbers across the sea (W = 6400), so nothing jumps where the sea repeats
+  vec2 rg=vec2(0);{vec2 sd=-sunv;// whole numbers across the sea (W = 6400), so nothing jumps where the sea repeats
    vec2 q1=p*250./W,q2=vec2(p.x*75.-p.y*56.,p.x*56.+p.y*75.)/W,q3=vec2(p.x*11.+p.y*37.,p.y*11.-p.x*37.)/W;
    vec2 s2=vec2(sd.x*.8-sd.y*.6,sd.x*.6+sd.y*.8),s3=vec2(sd.x*.28+sd.y*.96,sd.y*.28-sd.x*.96);float l1=log2(px*512./27.)-.6,l2=log2(px*512./68.)-.6,l3=log2(px*512./167.)-.6;
    rg.x=dot(textureLod(BUMP,vec3(q1,15.),l1).xy*2.-1.,sd)*1.1+dot(textureLod(BUMP,vec3(q2,15.),l2).xy*2.-1.,s2)*1.7+dot(textureLod(BUMP,vec3(q3,15.),l3).xy*2.-1.,s3)*1.5;
@@ -208,7 +208,7 @@ void fish(){
   if(w>.09){soft_*=col.a;if(soft_<.003)discard;o=vec4(vec3(.05,.085,.13)*soft_,soft_);return;}}
  float x0=P.z*C,y0=P.y*S,R=sqrt(x0*x0+y0*y0)+1e-5,kk=(s-P.x*S)/R,D=-9.;bool in_=u>0.&&u<Q.w+.02&&abs(kk)<1.;
  float lean=S+.15*tanh(col.g*9.+.6);           // the thin fins never stand exactly on edge, so you can always see them a little
- float tl=S*.8+.11*tanh(col.g*9.+.6)+.03,tail=smoothstep(Q.w-.07,Q.w+.03,u),fs=mix(lean,tl,tail);
+ float tl=S*.8+.11*tanh(col.g*9.+.6)+.03,tail=smoothstep(Q.w-.07,Q.w+.03,u),fs=mix(lean,tl,tail)*mix(1.,.58,step(4.,abs(col.r))*smoothstep(Q.w-.12,Q.w-.02,u));   // the barracuda has a small tail
  vec4 body=vec4(0);
  if(in_){
   float t=atan(y0,x0),ac=acos(kk),t1=t+ac,t2=t-ac,d1=(P.x+P.y*sin(t1))*C-P.z*cos(t1)*S,d2=(P.x+P.y*sin(t2))*C-P.z*cos(t2)*S,th=d1>d2?t1:t2;D=max(d1,d2);
@@ -218,6 +218,7 @@ void fish(){
    vec2 n2=normalize(vec2(cs/P.z,sn/P.y)),up=normalize(vec2(-sd*abs(sn)*sign(sn)*P.z,abs(cs)*P.y));
    vec3 n=normalize(vec3(P.w*.8,n2.x*C+n2.y*S,n2.y*C-n2.x*S)),v=vec3(0,up.x*C+up.y*S,up.y*C-up.x*S);n=normalize(n+vec3(1,0,0)*bp.x*1.3+v*bp.y*1.3);
    float dull=step(4.,abs(col.r));c=mix(c,vec3(.99,1.,.985)*lum(c),dull*.72)*(1.+.75*dull);   // dull: plain silver, not many colours (barracuda)
+   if(dull>.5){float jag=sin(u*47.)*.5+sin(u*23.+1.)*.6,bars=smoothstep(.50,.86,.5+.5*sin(u*150.+jag+abs(cs)*2.4))*(.72+.28*sin(u*61.))*smoothstep(.17,.25,u)*(1.-smoothstep(.86,.95,u))*smoothstep(-.85,-.25,sn);c*=mix(vec3(1.),vec3(.24,.28,.33),bars*.86);b.z*=1.-.75*bars;}   // the dark bars go over the back and down to the middle of each side
    vec3 l=fishLight(c,n,b.z*b.z*(1.3-.6*dull)).rgb*mix(.62,1.,smoothstep(-.6,.7,n.z));
    // Shimmer. Bands of light run along the body as it bends, single scales flash like small mirrors, and thin layers in the skin give pearl colours.
    float way=th*(cs<0.?-1.:1.),run=sin(u*8.5-k.y*1.1+way*1.3+time*.9),band=pow(.5+.5*run,3.),band2=pow(.5+.5*sin(u*15.+k.y*.8-way*2.+time*1.4+col.b),5.);float many=clamp(hi.x*.55,13.,64.);vec2 sc=vec2(u*many,way*many*.17);sc.x+=.5*mod(floor(sc.y),2.);float hh=fract(sin(dot(floor(sc),vec2(12.99,78.23)))*4375.5),flash=pow(max(0.,sin(hh*6.283+time*(2.2+2.*hh)+k.y*.7+u*6.)),14.)*step(.35,hh)*clamp(1.1/(many*fw),0.,1.)*smoothstep(.16,.24,u);
@@ -429,18 +430,18 @@ precision highp float;in vec3 v;out vec4 o;void main(){o=vec4(.2*min(1./(abs(v.x
 // and they pass by when you swim. The view goes through the water from near you (small t) to the sand (t = 1).
 // They are soft, so this picture is very small.
 const FS_BEAM = `#version 300 es
-precision highp float;in vec2 uv;out vec4 o;uniform sampler2D L,R;uniform vec2 cam,view,rot,air;uniform float W;uniform vec4 wave,fall;
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D L,R;uniform vec2 cam,view,rot,air;uniform float W;uniform vec4 wave,fall;uniform vec3 lean;   /* lean: where the rays come from when the sun is low, and how low it is */
 // Clouds in the sky: soft shadows that the wind moves over the bottom, in loose groups with clear sky between them. air: your place below the clouds. 0: sun, 1: below a cloud
 float puffs(vec2 p){vec2 i=floor(p),f=fract(p);return texture(R,(i+f*f*(3.-2.*f)+.5)/256.).r;}
 float sky(vec2 p){vec2 c=p+air;c+=(vec2(puffs(c/330.+7.),puffs(c/330.+50.))-.5)*260.;float n=puffs(c/540.)*.57+puffs(c/235.+20.)*.31+puffs(c/98.+90.)*.12,many=puffs(c/1700.+170.);return smoothstep(-.12,.30,n-mix(.66,.46,smoothstep(.2,.8,many)));}
 float depthAt(vec2 p){p*=6.2831853/W;return clamp(.5+dot(sin(vec4(p.x,p.y,p.x-p.y,p.x*2.+p.y)+wave),vec4(.21,.21,.13,.07)*1.05),0.,1.);}
-void main(){vec2 r=vec2(uv.x-.5,.5-uv.y)*view,w=vec2(r.x*rot.x-r.y*rot.y,r.x*rot.y+r.y*rot.x);float rl=length(r)/length(view),a=0.,b=0.;
+void main(){vec2 r=vec2(uv.x-.5,.5-uv.y)*view,w=vec2(r.x*rot.x-r.y*rot.y,r.x*rot.y+r.y*rot.x);vec2 wl=w-lean.xy;float rl=length(wl)/length(view),a=0.,b=0.,lo=1.7+.9*lean.z,qn=length(lean.xy)/length(view),sp=.54*.42/(.42+qn);   // you look down along the rays, so they come together far away on the side of the shadows, where your own shadow falls. sp: keeps them equally long
  // Two sets of rays: wide, soft ones and some thin ones. The numbers 3 and 7 are whole, so the pattern has no edge where the sea repeats.
- for(int i=0;i<8;i++){float f=.46+.072*float(i);a+=textureLod(L,(cam+w*f)*3./W+.21,1.7).r;b+=textureLod(L,(cam+w*(f+.05))*7./W+.63,1.7).r;}
+ for(int i=0;i<8;i++){float f=1.-sp*(float(i)+.5)/8.;a+=textureLod(L,(cam+lean.xy+wl*f)*3./W+.21,lo).r;b+=textureLod(L,(cam+lean.xy+wl*(f+.05*sp))*7./W+.63,lo).r;}
  a*=.625;b*=.625;   // 5 / 8 places
  // each part of the sea has stronger or weaker rays, which start nearer to or farther from the centre
- float v=textureLod(L,(cam+w*.35)/W+.4,4.).r*5.,s=smoothstep(.55,1.5,v);
- float wide=smoothstep(.92,1.5,a)*mix(.5,1.,s),thin=smoothstep(.95,1.6,b)*mix(.75,.3,s);
+ float v=textureLod(L,(cam+lean.xy+wl*.35)/W+.4,4.).r*5.,s=smoothstep(.55,1.5,v);
+ float wide=smoothstep(mix(.92,.84,lean.z),mix(1.5,1.46,lean.z),a)*mix(mix(.5,.7,lean.z),1.,s),thin=smoothstep(mix(.95,.90,lean.z),mix(1.6,1.55,lean.z),b)*mix(.75,.3,s);
  o=vec4(min(wide+thin*(1.-wide*.6),1.)*smoothstep(mix(.16,.07,s),mix(.40,.30,s),rl),sky(w*exp(fall.y*(depthAt(cam+w)-fall.z))),0.,1.);}`;
 
 // Puts gray pictures together as the red, green and blue part of one picture.
@@ -495,7 +496,7 @@ precision highp float;out vec4 o;uniform sampler2D a,b,c;void main(){ivec2 p=ive
 const FS_DUST = `#version 300 es
 precision highp float;in vec2 q;in vec4 col;out vec4 o;void main(){float al=max(0.,1.-dot(q,q));al*=al*al*col.a;o=vec4(col.r*al,al,col.g*al,al);}`;
 const FS_WATER = `#version 300 es
-precision highp float;in vec2 uv;out vec4 o;uniform sampler2D S,L,H,B,R,D;uniform float eye,blur,sharp;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot;uniform float W,d,time,low,still,silty;uniform vec3 scatter,deep;uniform vec4 slopes,fall;
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D S,L,H,B,R,D;uniform float eye,blur,sharp;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot;uniform float W,d,time,low,still,silty;uniform vec3 scatter,deep;uniform vec4 slopes,fall;uniform vec4 day;uniform vec3 beamc,shade;   /* day: colour of the sunlight, and how low the sun is */
 const float T=6.2831853;
 // How deep the water is at a place: 0 shallow, 1 deep. The same rule as depthAt() in game.js.
 // x: depth, yz: how fast it gets deeper to the right and down
@@ -530,7 +531,7 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
  k=1.+(min(k,1.)-1.)*.75+2.1*(1.-exp(-max(k-1.,0.)/2.1));
  vec2 beam=texture(B,uv).rg;float over=beam.g;   // sun rays and the shadows of the clouds, see FS_BEAM
  k=mix(k,.80,over*.80);float rays=k;k=mix(k,1.,cl*.85);   // a sand cloud hides the light on the bottom
- float lit=(k-1.)*clamp(1.+slope*1.1*(1.-smoothstep(0.,.08,cl)),.3,1.6);
+ float lit=(k-1.)*(1.-.28*day.a)*clamp(1.+slope*1.1*(1.-smoothstep(0.,.08,cl)),.3,1.6);
  c*=1.+lit*mix(.25,.11,d);c+=lit*mix(.05,.02,d)*(1.-smoothstep(.2,.7,dot(c,vec3(.33))));   // dark coral shows the light too
  c*=mix(vec3(.68,.93,1.04),vec3(.852,.888,.912),d);
  if(silty>.5){float a=texture(D,u-sv*(16.+loft*.62)).g*.55+texture(D,u-sv*(20.+loft*1.05)).g*.45;c*=1.-vec3(.40,.36,.31)*torn(a,.5)*(1.-cl);}   // the shadow of a sand cloud on what is below
@@ -541,17 +542,18 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
   float flash=pow(max(0.,sin(time*(1.2+2.2*b)+a*40.)),10.)*step(.72,b)*(.3+.7*hh.z*hh.z)*smoothstep(.12+.2*hh.z,.0,length(f-(hh.zx-.5)*.5));
   c+=vec3(1.,.98,.92)*flash*smoothstep(.05,.4,cl)*mix(.55,1.6,clamp(rays-.6,0.,1.));}
  { // the slope itself: a side that looks to the sun is lighter, a side that looks away is darker
-  vec3 n=normalize(vec3(sl.yz*mix(290.,190.,d),1.));float li=dot(n,normalize(vec3(-sun*.71,.71)))/.7071;c*=clamp(1.+(li-1.)*mix(1.,.7,d),.62,mix(1.22,1.05,d));}
+  vec3 n=normalize(vec3(sl.yz*mix(290.,190.,d),1.));float li=dot(n,normalize(vec3(-normalize(sun)*.71,.71)))/.7071;c*=clamp(1.+(li-1.)*mix(1.,.7,d),.62,mix(1.22,1.05,d));}
  c*=mix(mix(vec3(1.07,1.03,1.),vec3(.60,.80,.90),dp),mix(vec3(1.05,1.03,1.01),vec3(.80,.89,.95),dp),d);
  // water takes out the red light first: strong reds and oranges lose some of their colour
  c*=mix(vec3(1.),mix(vec3(.56,.66,.74),vec3(.60,.66,.71),d),over);
  float red=max(c.r-max(c.g,c.b),0.);c+=vec3(-.30,.07,.09)*red;
- float fog=mix(.24+.28*dp,.030+.035*dp,smoothstep(0.,1.,d))+r2*mix(.30,.20,d);
+ c*=mix(mix(shade,day.rgb,smoothstep(.12,.72,dot(c,vec3(.3,.59,.11)))),vec3(1.),d*.38);   // low sun: what the sun touches becomes warm, what lies in the shade becomes cooler and bluer
+ float fog=mix(.24+.28*dp,.030+.035*dp,smoothstep(0.,1.,d))+r2*mix(.30,.20,d);fog*=1.+day.a*mix(.50,.35,d);
  c=mix(c,mix(scatter,deep,r2*1.1),clamp(fog,0.,1.));
  c=mix(vec3(.5),c,mix(1.05,1.13,d));float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,mix(1.05,1.14,d));
  // soft shafts of sunlight in the water
  float shaft=beam.r;
- c+=vec3(.75,.97,1.)*shaft*mix(.34,.045,d)*(1.-.9*over);
+ c+=beamc*shaft*mix(mix(.30,.40,day.a),mix(.040,.15,day.a),d)*(1.-.9*over);
  c*=1.-r2*mix(.12,.42,d);
  c=mix(c,vec3(dot(c,vec3(.3,.59,.11))),low*.38);c*=1.-min(low*1.15,1.)*.92*smoothstep(mix(.40,.16,low),mix(.92,.68,low),length(e));   // little air left: colours get weaker, and black closes in softly from the edges
  float top=mix(.72,.80,d);vec3 hi=max(c-top,0.);c=min(c,top)+(.98-top)*(1.-exp(-hi/(.98-top))); // soft highlights
