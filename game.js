@@ -446,7 +446,7 @@ addEventListener('wheel', e => {
   const ux = x / p, uy = y / p, sx = me.cx - ux * along, sy = me.cy - uy * along, go = along + p * more; me.cx = ux * go + sx * side; me.cy = uy * go + sy * side;
   if (l > 6) roll.t = performance.now();
 }, { passive: false });
-// Dive area: hold it to dive. It does not move you: swipe with another finger.
+// Dive button: hold it to dive. It does not move you: swipe with another finger.
 const dive = $('dive');
 dive.addEventListener('pointerdown', e => { start(); try { dive.setPointerCapture(e.pointerId); } catch (_) { } pad = { id: e.pointerId }; dive.classList.add('on'); e.preventDefault(); });
 for (const t of ['pointerup', 'pointercancel']) dive.addEventListener(t, e => { if (pad && pad.id === e.pointerId) { pad = null; dive.classList.remove('on'); } });
