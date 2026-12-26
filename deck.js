@@ -6,33 +6,39 @@ const DECK = (() => {
   // smooth noise from a table; it repeats after 256 steps
   const T = new Float32Array(65536); { let s = 7; for (let i = 0; i < 65536; i++) T[i] = (s = s * 16807 % 2147483647) / 2147483647; }
   const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), p = (j & 255) << 8, q = (j + 1 & 255) << 8, m = i & 255, n = i + 1 & 255; return (T[p | m] * (1 - u) + T[p | n] * u) * (1 - v) + (T[q | m] * (1 - u) + T[q | n] * u) * v; };
-  const LONG = 1180, FINE = 1.6, GAP = 5;   // length of one board, picture points for each pixel, gap between the boards
+  const LONG = 1180, FINE = 1.6, GAP = 5, THICK = 13;   // length of one board, picture points for each pixel, gap between the boards, and how much you see of the side of a board
   let wood = null, sand = null;
 
   // ---------- old wood ----------
   // Rain takes away the soft part of the wood, so the hard lines of the grain stand up, pale grey, with dark cracks between them.
   function* saw(bh) {
     const W = LONG * FINE | 0, H = bh * FINE | 0, out = [];
-    for (let n = 0; n < 3; n++) {
+    for (let n = 0; n < 4; n++) {
       const c = mk(W, H), g = c.getContext('2d'), im = g.createImageData(W, H), d = im.data, s = n * 41 + 3, knots = Array.from({ length: 2 + n % 2 }, (_, i) => [LONG * (.14 + .72 * hash(s + i * 3.1)), bh * (.18 + .64 * hash(s + i * 5.7)), 5 + 7 * hash(s + i * 9.3)]);
-      let up = new Float32Array(W), now = new Float32Array(W); const warm = (hash(s) - .5) * 8;
+      let up = new Float32Array(W), now = new Float32Array(W); const warm = (hash(s) - .5) * 8, cup = [.27, -.05, -.20, .13][n];
       for (let j = 0; j < H; j++) {
-        const y = j / FINE, rim0 = Math.min(y, bh - y);
+        const y = j / FINE, BEND = 3.2;
         for (let i = 0; i < W; i++) {
-          const x = i / FINE, rim = rim0 - 2.6 * soft(.45, .9, vn(x / 17 + s, y < 30 ? 5 : 90)) - .9 * vn(x / 3 + s, 33); let v = y + (vn(x / 260 + s, y / 90) - .5) * 17 + (vn(x / 120, y / 30 + s) - .5) * 2.2, eye = 0, ring = 0;
+          const x = i / FINE, o = (j * W + i) * 4, ex = Math.min(x, LONG - x) - 1.1 * vn(y / 9 + s, x < 99 ? 7 : 70) - .5 * vn(y / 2.4, 12), warp = 2.6 * vn(x / 240 + s, 44), foot = bh - THICK - warp * .5 - 2.0 * soft(.5, .9, vn(x / 17 + s, 90)) - .5 * vn(x / 3 + s, 33), head = warp * .7 + 1.8 * soft(.5, .9, vn(x / 19 + s, 5)) + .6 * vn(x / 3 + s, 37);
+          if (y > foot) {      // the side of the board: rough from the saw, darker, and darkest at the bottom
+            const t = (y - foot) / (bh - foot), g1 = vn(x / 260 + s, y / 1.15 + 30), g2 = vn(x / 2.6 + s, y / 5 + 9), g3 = vn(x / 24 + s, y / .8 + 70), slit = soft(.60, .78, vn(x / 90 + s, 210)) * (1 - soft(.5, 1.5, Math.abs(y - foot - 4.5 - 2 * vn(x / 60, 9)))), k = (.37 + .18 * g1 + .07 * g2 + .11 * g3) * (1.10 - .42 * t) * (1 - .55 * slit) + .20 * (1 - soft(0, .9, y - foot));
+            d[o] = 208 * k; d[o + 1] = 200 * k; d[o + 2] = 192 * k; d[o + 3] = 255 * clamp((bh - y - .8 * vn(x / 5, s)) * 1.3) * clamp(ex * 1.3); continue; }
+          const rim = Math.min(y - head, foot - y + BEND * .55); let v = y + (vn(x / 260 + s, y / 90) - .5) * 17 + (vn(x / 120, y / 30 + s) - .5) * 2.2, eye = 0, ring = 0;
           for (const [kx, ky, kr] of knots) { const a = (x - kx) / 2.1, b = y - ky, q = (a * a + b * b) / (kr * kr); if (q < 14) { v += (b < 0 ? -1 : 1) * kr * 1.5 * Math.exp(-q * .42) * Math.min(1, Math.abs(b) / 2); const e = Math.exp(-q * 2.2); if (e > eye) { eye = e; ring = Math.sqrt(q) * kr; } } }
           const lines = vn(x / 420 + s, v / 2.7), wide = vn(x / 600, v / 11 + s), fibre = vn(x / 38, v / .55 + s), fuzz = vn(x / 9 + s, y / .7), chip = vn(x / 3.1 + s, y / 1.25 + 60), torn = vn(x / 26 + s, v / 1.5 + 120), pit = soft(.80, .93, vn(x / 7 + 11, v / 1.9 + s)), cr2 = Math.abs(vn(x / 120 + s, v / 2.6 + 200) - .5), split = soft(.52, .74, vn(x / 60 + 70, v / 9 + s)) * (1 - soft(.004, .040, cr2)), cr = Math.abs(vn(x / 330 + 90, v / 6.2 + s) - .5), where = soft(.58, .80, vn(x / 150 + 30, v / 14 + s));
           let h = lines * .42 + fibre * .22 + fuzz * .20 + wide * .30 + (chip - .5) * .22 + Math.max(0, torn - .55) * .55 - pit * .13 - split * .40; const crack = where * (1 - soft(.004, .034, cr)); h -= crack * .62;
           if (eye > .02) h = h * (1 - eye * .7) + eye * (.24 + .22 * Math.sin(ring * 2.1 + fuzz * 2));
-          h += (Math.min(0, rim - 3)) * .10 + Math.min(0, Math.min(x, LONG - x) - 2.5) * .12; now[i] = h;
-          const light = j ? clamp((h - up[i]) * 1.02 + (i ? (h - now[i - 1]) * .85 : 0), -.52, .42) : 0, stain = vn(x / 95 + s, y / 42 + 9), k = clamp(.46 + h * .50) * (1 + light) * (.78 + .42 * stain) * (1 - crack * .46) * (1 - split * .34) * (1 - pit * .07) * (1 - eye * .30), o = (j * W + i) * 4;
-          d[o] = 208 * k + warm + (stain - .5) * 7 + eye * 9; d[o + 1] = 205 * k + warm * .7 + eye * 2; d[o + 2] = 199 * k - 1; d[o + 3] = 255 * clamp(rim * 1.4 + 1.2 + (fuzz - .5)) * clamp(Math.min(x, LONG - x) * 1.6);
+          const cx = Math.max(0, BEND - ex), cy = Math.max(0, BEND - rim), out_ = Math.min(1.3, Math.hypot(cx, cy) / BEND), roll = out_ * out_; now[i] = h;   // out_: 0 on the flat top, 1 where the round edge ends
+          const light = j ? clamp((h - up[i]) * 1.02 + (i ? (h - now[i - 1]) * .85 : 0), -.52, .42) : 0, stain = vn(x / 95 + s, y / 42 + 9), k = clamp(.46 + h * .50) * (1 + light) * (.78 + .42 * stain) * (1 - crack * .46) * (1 - split * .34) * (1 - pit * .07) * (1 - eye * .30) * (1 - roll * (y - head < BEND || x < 9 ? .10 : .30)) * (1 + (y - head < BEND || y > foot - 2 ? .13 : 0) * soft(.1, .6, out_))
+            // Cupping: the sun has bent the board across its width. Hollow: the near half looks to the sun. Round: the far half does.
+            * (1 + cup * (.55 + .9 * (vn(x / 420 + s, 61) - .2)) * (2 * (y - head) / (foot - head) - 1)) * (cup > 0 ? 1 - .20 * cup * 3 * (1 - soft(0, 15, y - head)) : 1);
+          d[o] = 208 * k + warm + (stain - .5) * 7 + eye * 9; d[o + 1] = 205 * k + warm * .7 + eye * 2; d[o + 2] = 199 * k - 1; d[o + 3] = 255 * clamp((1 - out_) * BEND * .75 + .15 + (fuzz - .5) * .5);
         }
         [up, now] = [now, up]; if (!(j % 6)) yield;
       }
       g.putImageData(im, 0, 0); g.scale(FINE, FINE);
       // screws, a little rusty, with a dark run of water beside them
-      for (const x of [17, LONG / 2, LONG - 17]) for (const y of [bh * .22, bh * .78]) { const a = x + (hash(x + y + n) - .5) * 4, b = y + (hash(x - y + n) - .5) * 4;
+      for (const x of [17, LONG / 2, LONG - 17]) for (const y of [(bh - THICK) * .22, (bh - THICK) * .78]) { const a = x + (hash(x + y + n) - .5) * 4, b = y + (hash(x - y + n) - .5) * 4;
         const f = g.createRadialGradient(a, b, 1, a, b, 15); f.addColorStop(0, 'rgba(66,48,36,.55)'); f.addColorStop(.35, 'rgba(84,66,52,.24)'); f.addColorStop(1, 'rgba(84,66,52,0)'); g.save(); g.translate(a, b); g.scale(1.7, .62); g.translate(-a, -b); g.fillStyle = f; g.fillRect(a - 16, b - 16, 32, 32); g.restore();
         g.fillStyle = 'rgba(28,24,22,.75)'; g.beginPath(); g.arc(a, b, 4.1, 0, TAU); g.fill(); const m = g.createLinearGradient(a - 3, b - 3, a + 3, b + 3); m.addColorStop(0, '#a79a8e'); m.addColorStop(.5, '#7d6f64'); m.addColorStop(1, '#574a42'); g.fillStyle = m; g.beginPath(); g.arc(a, b, 3.2, 0, TAU); g.fill();
         g.strokeStyle = 'rgba(30,24,20,.85)'; g.lineWidth = .9; const t = hash(a) * 3; g.beginPath(); for (const e of [t, t + TAU / 4]) { g.moveTo(a - Math.cos(e) * 1.8, b - Math.sin(e) * 1.8); g.lineTo(a + Math.cos(e) * 1.8, b + Math.sin(e) * 1.8); } g.stroke(); }
@@ -40,19 +46,25 @@ const DECK = (() => {
     }
     // Dry sand far below, nearly white. The wind makes fine ripples in it, which bend, come together and fade out; between them the sand is smooth.
     const S = 1024, c = mk(S), g = c.getContext('2d'), im = g.createImageData(S, S), d = im.data, vp = (x, y, p, s) => { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), t = (m, n) => T[(((n % p) + p) % p + s & 255) << 8 | ((m % p) + p) % p]; return (t(i, j) * (1 - u) + t(i + 1, j) * u) * (1 - v) + (t(i, j + 1) * (1 - u) + t(i + 1, j + 1) * u) * v; };
+    const wave = (x, y) => { const wide = vp(x * 3, y * 3, 3, 9), mid = vp(x * 7, y * 7, 7, 40), small = vp(x * 22, y * 22, 22, 77), ph = TAU * (3 * x + 11 * y) + (wide - .5) * 9 + (mid - .5) * 4.4 + (small - .5) * .7; return [.5 + .5 * Math.sin(ph + .75 * Math.sin(ph)), wide, mid, small]; };
     let before = new Float32Array(S), line = new Float32Array(S);
     for (let j = -1; j < S; j++) {
       for (let i = 0; i < S; i++) {
-        const x = i / S, y = j / S, wide = vp(x * 3, y * 3, 3, 9), mid = vp(x * 7, y * 7, 7, 40), small = vp(x * 22, y * 22, 22, 77), ph = TAU * (6 * x + 27 * y) + (wide - .5) * 15 + (mid - .5) * 7 + (small - .5) * 1.5, w = .5 + .5 * Math.sin(ph + .55 * Math.sin(ph)), much = soft(.34, .66, vp(x * 4 + .5, y * 4, 4, 130) * .65 + mid * .35);
-        const h = w * w * (.10 + .90 * much) * 5.2 + wide * 34 + mid * 9 + small * 1.1; line[i] = h; if (j < 0) continue;
-        const l = (h - before[i]) * .62 + (i ? (h - line[i - 1]) * .38 : 0), n = (j * 131 + i * 7 + (i * j & 1023)) & 65535, a = T[n], b = T[(j * 257 + i * 91) & 65535], k = 1 + clamp(l * .26, -.12, .055) + (a - .5) * .10 + (vp(x * 170, y * 170, 170, 5) - .5) * .05 - (1 - w) * much * .018, o = (j * S + i) * 4, dark = b > .9972 ? .70 : 1, pink = b < .0035;
+        const x = i / S, y = j / S, [w, wide, mid, small] = wave(x, y), much = soft(.34, .66, vp(x * 4 + .5, y * 4, 4, 130) * .65 + mid * .35);
+        const h = w * w * (.30 + .70 * much) * 12.5 + wide * 34 + mid * 9 + small * 1.1; line[i] = h; if (j < 0) continue;
+        const l = (h - before[i]) * .62 + (i ? (h - line[i - 1]) * .38 : 0), n = (j * 131 + i * 7 + (i * j & 1023)) & 65535, a = T[n], b = T[(j * 257 + i * 91) & 65535], k = 1 + clamp(l * .26, -.12, .055) + (a - .5) * .10 + (vp(x * 170, y * 170, 170, 5) - .5) * .05 - (1 - w) * much * .035, o = (j * S + i) * 4, dark = b > .9972 ? .70 : 1, pink = b < .0035;
         d[o] = 240 * k * dark; d[o + 1] = (pink ? 190 : 233) * k * dark; d[o + 2] = (pink ? 182 : 219) * k * dark; d[o + 3] = 255;
       }
       [before, line] = [line, before]; if (!(j % 8)) yield;
     }
     g.putImageData(im, 0, 0);
-    // a few dry blades of sea grass, blown there by the wind
-    g.lineCap = 'round'; for (let n = 0; n < 15; n++) { const x = 60 + hash(n * 3.3) * (S - 120), y = 60 + hash(n * 7.1) * (S - 120), a = hash(n * 1.7) * TAU, l = 16 + 30 * hash(n * 9.9), b = (hash(n * 4.4) - .5) * 22, X = Math.cos(a), Y = Math.sin(a), blade = (dx, dy, col, wide) => { g.strokeStyle = col; g.lineWidth = wide; g.beginPath(); g.moveTo(x + dx - X * l, y + dy - Y * l); g.quadraticCurveTo(x + dx - Y * b, y + dy + X * b, x + dx + X * l, y + dy + Y * l); g.stroke(); }; blade(2, 3, 'rgba(96,84,76,.26)', 3.2); blade(0, 0, ['#a08c6c', '#8a7a60', '#b5a585'][n % 3], 2.1); blade(-.5, -.6, 'rgba(255,246,224,.30)', .7); }
+    // What the wind and the tide leave: pine needles, small bits of dead seaweed and a little grass. Most of it lies in the low places between the ripples.
+    g.lineCap = 'round'; const rnd = (() => { let q = 91; return () => (q = q * 16807 % 2147483647) / 2147483647; })(), low = () => { for (let t = 0; ; t++) { const x = rnd() * S, y = rnd() * S; if (t > 30 || wave(x / S, y / S)[0] < .16 && vp(x / S * 5, y / S * 5, 5, 160) > .42) return [x, y]; } };
+    const put = (x, y, r, a, fn) => { for (const X of [x, x - S, x + S]) for (const Y of [y, y - S, y + S]) if (X > -r && X < S + r && Y > -r && Y < S + r) for (const dark of [1, 0]) { g.save(); g.translate(X + dark * 1.6, Y + dark * 2.4); g.rotate(a); fn(dark); g.restore(); } }, SHADE = 'rgba(84,72,66,.28)', pick = l => l[rnd() * l.length | 0];
+    for (let n = 0; n < 640; n++) { const [x, y] = low(), r = .9 + 3.4 * rnd() ** 3, col = pick(['#3b2c22', '#4a3626', '#2f2622', '#6b5030', '#7d6238', '#574238']), p = Array.from({ length: 6 }, (_, k) => [Math.cos(k * TAU / 6) * r * (.5 + rnd()), Math.sin(k * TAU / 6) * r * (.25 + .5 * rnd())]); put(x, y, 12, .5 - rnd() * 1.4 + (rnd() < .3 ? 1.5 : 0), d => { g.fillStyle = d ? SHADE : col; g.beginPath(); p.forEach((q, k) => k ? g.lineTo(...q) : g.moveTo(...q)); g.closePath(); g.fill(); }); }      // flecks
+    for (let n = 0; n < 12; n++) { const [x, y] = low(), l = 6 + 10 * rnd(), col = pick(['#5a4028', '#45321f', '#7a5c34']), q = [rnd() - .5, rnd() - .5, rnd() - .5].map(v => v * 9), tw = Array.from({ length: 4 }, () => [rnd() * 2 - 1, rnd() < .5 ? -1 : 1, 2.5 + 4 * rnd()]); put(x, y, 40, rnd() * TAU, d => { g.strokeStyle = g.fillStyle = d ? SHADE : col; g.lineWidth = 1.1; g.beginPath(); g.moveTo(-l, q[0]); g.quadraticCurveTo(0, q[1], l, q[2]); for (const [u, v, w] of tw) { g.moveTo(u * l, q[1] * .4); g.lineTo(u * l + w * .7, q[1] * .4 + v * w); } g.stroke(); }); }      // small shreds of seaweed
+    for (let n = 0; n < 88; n++) { const [x, y] = rnd() < .75 ? low() : [rnd() * S, rnd() * S], l = 11 + 13 * rnd(), b = (rnd() - .5) * 7, two = rnd() < .55 ? .10 + rnd() * .22 : 0, col = pick(['#8a5a34', '#9c6d42', '#7a4c2c', '#a98055', '#6b4530']); put(x, y, 30, rnd() * TAU, d => { g.strokeStyle = d ? SHADE : col; g.lineWidth = d ? 1.7 : 1.25; g.beginPath(); for (const e of two ? [-two / 2, two / 2] : [0]) { g.moveTo(-l, 0); g.quadraticCurveTo(0, b + e * l, l * Math.cos(e), l * Math.sin(e) * 2); } g.stroke(); if (!d) { g.strokeStyle = 'rgba(255,226,180,.28)'; g.lineWidth = .5; g.stroke(); } if (two) { g.lineWidth = 2.2; g.strokeStyle = d ? SHADE : '#4e3222'; g.beginPath(); g.moveTo(-l, 0); g.lineTo(-l + 2.4, 0); g.stroke(); } }); }      // pine needles, often two together
+    for (let n = 0; n < 5; n++) { const x = rnd() * S, y = rnd() * S, l = 18 + 26 * rnd(), b = (rnd() - .5) * 26, col = pick(['#a08c6c', '#b5a585', '#94855f']); put(x, y, 60, rnd() * TAU, d => { g.strokeStyle = d ? SHADE : col; g.lineWidth = d ? 2.6 : 1.9; g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, b, l, 0); g.stroke(); }); }      // grass
     sand = c; wood = { bh, pics: out };
   }
   let work = null, forH = 0;
@@ -79,9 +91,9 @@ const DECK = (() => {
     c.img = q; c.size = d + m * 2; c.sharp = sharp;
   }
   function arrange() {
-    const { rail, rows } = L, cell = rail / rows, top = L.y; let x = Math.max(26, w * .07); cells = [];
+    const { rail, rows } = L, cell = (rail - GAP - THICK * 2) / rows, top = L.y; let x = Math.max(26, w * .07); cells = [];
     for (const G of groups) { const n = G.list.length, cols = Math.ceil(n / rows), big = Math.max(...G.list.map(o => o.rad)); G.x0 = x; G.x1 = x + cols * cell;
-      G.list.forEach((o, i) => { const j = hash(o.r.s + 5) - .5, R = Math.max(cell * .24, o.rad / big * cell * .43), slack = cell * .46 - R; cells.push({ o, R, a: j * 1.1, x: x + cell * ((i / rows | 0) + .5) + j * slack * 1.2, y: top + cell * (i % rows + .5) + (hash(o.r.s + 8) - .5) * slack, img: null, al: 0 }); }); x = G.x1 + 54; }
+      G.list.forEach((o, i) => { const j = hash(o.r.s + 5) - .5, R = Math.max(cell * .24, o.rad / big * cell * .43), slack = cell * .46 - R; cells.push({ o, R, a: j * 1.1, x: x + cell * ((i / rows | 0) + .5) + j * slack * 1.2, y: top + (i % rows < rows / 2 ? 0 : L.bh + GAP) + (L.bh - THICK) * ((i % (rows / 2)) + .5) / (rows / 2) + 1 + (hash(o.r.s + 8) - .5) * slack, img: null, al: 0 }); }); x = G.x1 + 54; }
     end = Math.max(0, x - 54 + 26 - w);
   }
   function step(dt) {
@@ -94,14 +106,15 @@ const DECK = (() => {
     { const S = 720, far = at * .80; for (let a = -(((far % S) + S) % S); a < w; a += S) for (let b = -60; b < h; b += S) g.drawImage(sand, a, b, S + .5, S + .5); }   // the sand is farther away, so it moves slower
     // the shadow of the railing on the sand
     { const o = 34 + 44 * (sy - .5), e = 26, a = y + o, b = y + rail + o, f = g.createLinearGradient(0, a - e, 0, b + e), n = (b - a + 2 * e), c = 'rgba(62,58,74,', q = e * 2 / n; f.addColorStop(0, c + '0)'); f.addColorStop(q * .5, c + '.24)'); f.addColorStop(q, c + '.47)'); f.addColorStop(1 - q, c + '.47)'); f.addColorStop(1 - q * .5, c + '.24)'); f.addColorStop(1, c + '0)'); g.fillStyle = f; g.fillRect(0, a - e, w, n); }
-    for (const b of [0, 1]) { const off = b * LONG * .43 + 200, first = Math.floor((at + off) / LONG), yy = y + b * (bh + GAP); for (let i = first; i * LONG - off - at < w; i++) { const p = wood.pics[((i * 2 + b) % 3 + 3) % 3], x = i * LONG - off - at, flip = hash(i + b * 7) > .5; g.save(); g.translate(x, yy + (hash(i * 3 + b) - .5) * 1.6); if (flip) { g.translate(LONG, 0); g.scale(-1, 1); } g.drawImage(p, 1, 0, LONG - 2, bh); g.restore(); } }
-    { const f = g.createLinearGradient(0, y + rail - 7, 0, y + rail); f.addColorStop(0, 'rgba(30,26,24,0)'); f.addColorStop(1, 'rgba(30,26,24,.34)'); g.fillStyle = f; g.fillRect(0, y + rail - 7, w, 7); g.fillStyle = 'rgba(255,252,244,.22)'; g.fillRect(0, y + 1, w, 1.3); }
+    g.fillStyle = 'rgba(28,24,23,.74)'; g.fillRect(0, y + 7, w, rail - 8.5);   // it is dark between the boards
+    for (const b of [0, 1]) { const off = b * LONG * .43 + 200, first = Math.floor((at + off) / LONG), yy = y + b * (bh + GAP); for (let i = first; i * LONG - off - at < w; i++) { const p = wood.pics[((i + b * 2) % 4 + 4) % 4], x = i * LONG - off - at, flip = hash(i + b * 7) > .5; g.save(); g.translate(x, yy + (hash(i * 3 + b) - .5) * 1.6); if (flip) { g.translate(LONG, 0); g.scale(-1, 1); } g.drawImage(p, 1, 0, LONG - 2, bh); g.restore(); } }
     for (const c of cells) if (c.img) { const x = c.x - at; if (x < -90 || x > w + 90) continue; g.globalAlpha = c.al; g.drawImage(c.img, x - c.size / 2, c.y - c.size / 2, c.size, c.size); } g.globalAlpha = 1;
     // the time of day colours all of it
     const [a, b, c] = light.tint, m = Math.max(a, b, c); g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${255 * a / m | 0},${255 * b / m | 0},${255 * c / m | 0})`; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over';
     // how many: above each group. The number stays on the screen while you see its group.
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '300 27px ui-rounded,system-ui,sans-serif'; g.fillStyle = '#fffdf8'; g.shadowColor = 'rgba(58,44,30,.85)'; g.shadowBlur = 7 * dpr;
-    for (const G of groups) { const x0 = G.x0 - at, x1 = G.x1 - at; if (x1 < -30 || x0 > w + 30) continue; const half = Math.min(30, (x1 - x0) / 2), x = clamp((Math.max(x0, 0) + Math.min(x1, w)) / 2, x0 + half, x1 - half); g.fillText(G.list.length, x, y - 27); g.fillText(G.list.length, x, y - 27); } g.shadowBlur = 0; g.shadowColor = 'transparent';
+    for (const G of groups) { const x0 = G.x0 - at, x1 = G.x1 - at; if (x1 < -30 || x0 > w + 30) continue; const half = Math.min(30, (x1 - x0) / 2), x = clamp((Math.max(x0, 0) + Math.min(x1, w)) / 2, x0 + half, x1 - half); g.fillText(G.list.length, x, y - 27); g.fillText(G.list.length, x, y - 27); } { const n = groups.reduce((q, G) => q + G.list.length, 0), ty = Math.max(inset + 34, y - 92); g.font = '200 46px ui-rounded,system-ui,sans-serif'; g.fillText(n, w / 2, ty); g.fillText(n, w / 2, ty); }   // all of them
+    g.shadowBlur = 0; g.shadowColor = 'transparent';
     if (long()) { const [x, y1, len, k] = track(); g.lineCap = 'round'; for (const [col, wide, a, b] of [['rgba(70,54,38,.28)', 3, x, x + len], ['rgba(255,253,248,.96)', bar ? 8 : 5, x + (len - k) * clamp(at / end), x + (len - k) * clamp(at / end) + k]]) { g.strokeStyle = col; g.lineWidth = wide; g.beginPath(); g.moveTo(a, y1); g.lineTo(b, y1); g.stroke(); } }
   }
   // a line below the railing to move very fast; only when there is much to see
@@ -115,7 +128,7 @@ const DECK = (() => {
   function wheel(e) { e.preventDefault(); const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 24 : 1); v = clamp(v + d * 7, -9000, 9000); }
   function key(e) { if (!on) return; const k = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 0; if (e.type === 'keyup') { if (k === keys) keys = 0; return; } if (k) { keys = k; e.preventDefault(); } if (e.code === 'Home') { at = v = 0; } if (e.code === 'End') { at = end; v = 0; } }
   addEventListener('keydown', key); addEventListener('keyup', key);
-  function size() { w = cv.clientWidth || innerWidth; h = cv.clientHeight || innerHeight; dpr = Math.min(devicePixelRatio || 1, 2); cv.width = w * dpr | 0; cv.height = h * dpr | 0; warm(1e9, h); L = layout(h); L.y = Math.round((h - L.rail) * .52); }
+  function size() { inset = Math.max(0, parseFloat(getComputedStyle(cv.parentNode.querySelector('.close')).top) - 16) || 0; w = cv.clientWidth || innerWidth; h = cv.clientHeight || innerHeight; dpr = Math.min(devicePixelRatio || 1, 2); cv.width = w * dpr | 0; cv.height = h * dpr | 0; warm(1e9, h); L = layout(h); L.y = Math.round((h - L.rail) * .52); }
   addEventListener('resize', () => { if (on) { const k = at / (end || 1); size(); arrange(); at = k * end; } });
   return {
     warm, get state() { return { at, v, end, cells, groups, L, on }; },
