@@ -521,16 +521,18 @@ function behind() {
   const c = $('behind'); c.width = half.width; c.height = half.height; q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(small, 0, 0, c.width, c.height);
 }
 // The collection is a net bag (net.js). You can drag a find out of it. Then it sinks to the sand when the sea moves again.
+// The rows in the bag, from the top. A perfect sand dollar is white and whole.
+const ROWS = ['Perfect sand dollars', 'White sand dollars', 'Coloured sand dollars', 'Wing shells', 'Coloured shells', 'White shells', 'Coral'], rowOf = f => ROWS[f.shell ? [0, 4, 5, 6, 3][f.shell] : f.perfect ? 0 : f.tone === 'white' ? 1 : 2];
 let filling = 0; const gentle = new WeakSet();   // gentle: finds that you let go yourself do not break
 function letFall(r) { const drop = l => { const i = l.indexOf(r); if (i >= 0) l.splice(i, 1); }; drop(save.finds); drop(haul); gentle.add(r); dropping.push(r); store(); bag(); sfx('land'); }
 // a soft light behind the pile while you press it
 $('bag').onpointerdown = () => $('bag').classList.add('lit'); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('bag').addEventListener(e, () => setTimeout(() => $('bag').classList.remove('lit'), 220));
 $('bag').onclick = () => {
-  if (!save.finds.length) return; const kindOf = r => { const f = describeFind(r.s, r.h, r.m, r.b); return { r, rad: f.r, kind: r.h ? f.kind : f.tone }; }, all = save.finds.map(kindOf).reverse(), count = new Map(), by = new Map();
+  if (!save.finds.length) return; const kindOf = r => { const f = describeFind(r.s, r.h, r.m, r.b); return { r, rad: f.r, kind: rowOf(f), sub: r.h ? f.kind : f.tone + f.damage }; }, all = save.finds.map(kindOf).reverse(), count = new Map(), by = new Map();
   for (const o of all) { count.set(o.kind, (count.get(o.kind) || 0) + 1); by.has(o.kind) ? by.get(o.kind).push(o) : by.set(o.kind, [o]); }
-  const groups = [...by].map(([kind, list]) => ({ kind, list })).sort((a, b) => a.list[0].r.h - b.list[0].r.h || a.kind.localeCompare(b.kind)), id = ++filling, net = $('net'), need = groups.flatMap(r => r.list.slice(0, 22)).map(o => o.r).filter(r => !thumbs.has(thumbKey(r)));
+  const groups = [...by].map(([kind, list]) => ({ kind, list })).sort((a, b) => ROWS.indexOf(a.kind) - ROWS.indexOf(b.kind)), id = ++filling, net = $('net'), need = groups.flatMap(r => r.list.slice(0, 22)).map(o => o.r).filter(r => !thumbs.has(thumbKey(r)));
   for (const o of all) o.pic = px => px > 170 ? drawFind(describeFind(o.r.s, o.r.h, o.r.m, o.r.b)) : thumb(o.r);
-  net.setAttribute('aria-label', [...count].map(([k, n]) => `${SHELLS[k] || TONES[k] + ' sand dollar'}: ${n}`).join(', ')); net.classList.remove('ready'); letGo(); behind(); clearTimeout(shutT); $('shelf').classList.remove('away', 'show'); if (!$('shelf').open) $('shelf').showModal();
+  net.setAttribute('aria-label', [...count].map(([k, n]) => `${k}: ${n}`).join(', ')); net.classList.remove('ready'); letGo(); behind(); clearTimeout(shutT); $('shelf').classList.remove('away', 'show'); if (!$('shelf').open) $('shelf').showModal();
   NET.open(net, save.finds.length, { drop: letFall, close: shut, pull: pullBag }); $('shelf').offsetWidth; $('shelf').classList.add('show');
   // All the finds appear together, when every picture is ready.
   (function fill() { if (id !== filling || !dialogOpen()) return; const t = performance.now(); while (need.length && performance.now() - t < 24) thumb(need.shift()); if (need.length) return setTimeout(fill); NET.fill(groups, count); net.classList.add('ready'); })();

@@ -162,7 +162,7 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
   let grid = null;
   const soft = v => v * v * (3 - 2 * v), room = () => h - grid.top - 18, most = () => Math.max(0, Math.ceil(grid.cells.length / grid.cols) * grid.cell - room());
   function spread(row) {
-    const list = [...row.items].reverse().map(p => ({ o: p, from: p })).concat(row.rest.map(o => ({ o }))), n = list.length, base = Math.max(4, Math.floor(B.wide * 2 / 100)), cols = Math.min(base, Math.max(3, Math.ceil(Math.sqrt(n)))), cell = Math.min(132, B.wide * 2 / cols), big = Math.max(...list.map(c => c.o.rad));
+    const list = [...row.items].reverse().map(p => ({ o: p, from: p })).concat(row.rest.map(o => ({ o }))).sort((a, b) => (a.o.sub || '').localeCompare(b.o.sub || '')), n = list.length, base = Math.max(4, Math.floor(B.wide * 2 / 100)), cols = Math.min(base, Math.max(3, Math.ceil(Math.sqrt(n)))), cell = Math.min(132, B.wide * 2 / cols), big = Math.max(...list.map(c => c.o.rad));
     grid = { row, cells: list, cols, cell, k: 0, to: 1, at: 0, v: 0, top: B.y + BAND / 2 + 14, rest: 0 }; for (const c of list) { c.R = Math.max(cell * .22, c.o.rad / big * cell * .455); c.a = (hash(c.o.r.s + 7) - .5) * .5; } spots(true);
   }
   function spots(now) { const { cells, cols, cell, top } = grid, wide = Math.min(cols, cells.length) * cell; cells.forEach((c, i) => { c.tx = B.x - wide / 2 + cell * (i % cols + .5); c.ty = top + cell * ((i / cols | 0) + .5); if (now) { c.x = c.tx; c.y = c.ty; } }); }
