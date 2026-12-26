@@ -303,7 +303,8 @@ const SUNSETS = [   // colours from the beak to the edge, then the colour of the
   { c: [[255, 170, 170], [255, 206, 200], [255, 240, 234]], ray: [255, 160, 150], k: .35 }             // pale pink
 ];
 function drawValves(f, r) {
-  const kind = f.form || f.kind, ark = kind === 'ark', scal = ark || kind === 'scallop', v = valve(scal ? 'scallop' : kind), two = !!f.pair, turn = f.turn ?? r() * TAU, ct = Math.cos(turn), st = Math.sin(turn), flip = r() < .5 ? -1 : 1, plain = kind === 'lucine', thin = f.shell === 4 || kind === 'tellin' ? 1 : 0;
+  const kind = f.form || f.kind, ark = kind === 'ark', scal = ark || kind === 'scallop', v = valve(scal ? 'scallop' : kind), two = !!f.pair, turn = f.turn ?? r() * TAU, ct = Math.cos(turn), st = Math.sin(turn), flip = r() < .5 ? -1 : 1, plain = kind === 'lucine', thin = f.shell === 4 || kind === 'tellin' ? 1 : 0,
+    glass = f.shell === 4 && rngFrom(f.seed ^ 0x61a5)() < .42 ? 1 : 0;      // some wing shells have no ridges: smooth, clear and shiny like glass
   const inside = !two && !scal && r() < .28, fold = two ? [.12 + r() * .30, .12 + r() * .30] : [0, 0], pal = SUNSETS[f.hue ?? 3], N = ark ? 23 + (r() * 4 | 0) : scal ? 18 + (r() * 4 | 0) : 0, big = r() < .5 ? 1 : -1, streak = r() < .35;
   // place: both valves together, or one valve, in the middle of the picture
   let x0 = 9, x1 = -9, y0 = 9, y1 = -9; const cf = fold.map(Math.cos), sf = fold.map(Math.sin);
@@ -332,17 +333,17 @@ function drawValves(f, r) {
     else if (ark) { o[0] = 304; o[1] = 299; o[2] = 290; mixc(o, zig[1], soft(.50, .8, L) * .40); mixc(o, [250, 222, 186], (1 - soft(.03, .32, g)) * .55); }
     else if (scal) { o[0] = zig[0][0]; o[1] = zig[0][1]; o[2] = zig[0][2]; const cell = vnoise(fan / 1.84 * N + 40.5, g * 9 + 3, 999, ns + 2), q = streak ? soft(.46, .56, along(rays, fan / 1.9 + .5)) * .9 + (L - .5) * .3 : L * .62 + cell * .52; mixc(o, zig[1], streak ? Math.min(1, Math.max(0, q)) : soft(.50, .68, q) * .88); mixc(o, zig[1], (1 - soft(.03, .34, g)) * .65); mixc(o, [255, 250, 240], soft(.62, .9, F) * .16); }
     else {                                                                        // yellow, sunset, orange pink
-      const cs = pal.c, w = Math.min(cs.length - 1.001, Math.max(0, (g * .92 + (L - .5) * .34 + (n1 - .5) * .16) * (cs.length - 1))), q = w | 0; for (let k = 0; k < 3; k++) o[k] = cs[q][k] + (cs[q + 1][k] - cs[q][k]) * (w - q);
-      mixc(o, pal.ray, soft(.46, .66, ray) * pal.k * (.45 + .55 * soft(.1, .6, g)) * (.72 + .5 * L)); mixc(o, [255, 250, 240], soft(.60, .84, L) * .42); mixc(o, [255, 252, 246], soft(.93, 1, g) * .45); if (kind === 'coquina') mixc(o, [196, 120, 170], soft(.60, .80, ray) * .25);
+      const cs = pal.c, w = Math.min(cs.length - 1.001, Math.max(0, (g * .92 + (L - .5) * (glass ? .12 : .34) + (n1 - .5) * .16) * (cs.length - 1))), q = w | 0; for (let k = 0; k < 3; k++) o[k] = cs[q][k] + (cs[q + 1][k] - cs[q][k]) * (w - q);
+      mixc(o, pal.ray, soft(.46, .66, ray) * pal.k * (.45 + .55 * soft(.1, .6, g)) * (.72 + .5 * L)); mixc(o, [255, 250, 240], soft(.60, .84, L) * (glass ? .10 : .42)); mixc(o, [255, 252, 246], soft(.93, 1, g) * .45); if (kind === 'coquina') mixc(o, [196, 120, 170], soft(.60, .80, ray) * .25);
     }
     if (scal) {                                                                   // round ribs, narrow grooves, and many fine edges that cross them
       const rib = Math.sqrt(.5 + .5 * wave), s = soft(.02, .30, g), gl = g * 46 + wave * .35 + (n1 - .5), lip = gl - Math.floor(gl), small = .5 + .5 * Math.cos(fan / 1.84 * N * TAU * 3);
       z = (rib * 3.1 * (.45 + .55 * g) + lip * .55 * rib + small * .35) * s + (L - .5) * 1.8; const low = (1 - soft(.05, .75, rib)) * s * (ark ? .24 : .36), k = 1 - (1 - lip) * .07; o[0] *= (1 - low * .8) * k; o[1] *= (1 - low) * k; o[2] *= (1 - low * 1.1) * k;
     }
-    else { z = (F - .5) * .42 + (L - .5) * 1.1; const k = 1 - (1 - F) * (plain ? .05 : .09); o[0] *= k; o[1] *= k; o[2] *= k; }
+    else { z = glass ? (L - .5) * .10 : (F - .5) * .42 + (L - .5) * 1.1; const k = 1 - (1 - F) * (glass ? .012 : plain ? .05 : .09); o[0] *= k; o[1] *= k; o[2] *= k; }
     if (inside) { z *= -.22; h += high * -.10 * soft(.80, .97, g); const k = soft(.10, .55, g) * (1 - soft(.62, .80, g)); mixc(o, [255, 252, 248], .30 + .15 * k); }   // you see the smooth inside
     o[3] = h + z + (two ? 5 : 0); o[4] = cover; o[5] = (ark ? .10 : 0) + thin * (.55 + .45 * soft(.1, .95, g)) * (1) + (scal ? .25 : 0);
-  }, scal ? .30 : plain ? 1.0 : 1.25, scal ? .22 : .03, f.seed).canvas;
+  }, scal ? .30 : plain ? 1.0 : glass ? 1.9 : 1.25, scal ? .22 : glass ? .003 : .03, f.seed).canvas;
 }
 function drawSnail(f, r) {
   const kind = f.kind, turn = r() * TAU, ct = Math.cos(turn), st = Math.sin(turn), ns = f.seed % 9973, a = wavy(r, [[9, 1], [40, .7], [130, .6]]), b = wavy(r, [[12, 1], [50, 1]]);
