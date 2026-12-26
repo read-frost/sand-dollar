@@ -549,9 +549,9 @@ function toDeck() {
   const t = Math.round(Date.now() / 6e4), by = new Map(), d = $('deck'); for (const r of inBag()) r.t = t; haul.length = 0; store(); letGo();
   for (const r of [...save.finds].reverse()) { const f = describeFind(r.s, r.h, r.m, r.b), kind = rowOf(f), o = { r, f, rad: f.r, shell: !!r.h, pale: !r.h && f.tone === 'white', dry: clamp((t - r.t) / DRY), pic: sharp => sharp ? drawFind(f) : thumb(r) }; by.has(kind) ? by.get(kind).push(o) : by.set(kind, [o]); }
   const groups = ROWS.filter(k => by.has(k)).map(kind => ({ kind, list: by.get(kind).sort((a, b) => b.r.t - a.r.t) })); $('rail').setAttribute('aria-label', groups.map(q => `${q.kind}: ${q.list.length}`).join(', '));
-  clearTimeout(deckT); d.classList.remove('away', 'show'); if (!d.open) d.showModal(); edgeColour(true); DECK.open($('rail'), groups, { sun: (([x, y], l) => { y = Math.max(y, l * .42); const k = l / Math.hypot(x, y); return [x * k, y * k]; })(SUN, light_.len), tint: (light_.s > 0 ? [1.045, .98, .915] : [1.03, .99, .95]).map(v => lerp(1, v, light_.low)) }); d.offsetWidth; d.classList.add('show'); sfx('land'); if ($('shelf').open) shut(); bag();
+  clearTimeout(deckT); d.classList.remove('away', 'show'); if (!d.open) d.showModal(); edgeColour(deckSand()); DECK.open($('rail'), groups, { sun: (([x, y], l) => { y = Math.max(y, l * .42); const k = l / Math.hypot(x, y); return [x * k, y * k]; })(SUN, light_.len), tint: (light_.s > 0 ? [1.045, .98, .915] : [1.03, .99, .95]).map(v => lerp(1, v, light_.low)) }); d.offsetWidth; d.classList.add('show'); sfx('land'); if ($('shelf').open) shut(); bag();
 }
-function offDeck() { const d = $('deck'); if (!d.open || d.classList.contains('away')) return; edgeColour(false); d.classList.add('away'); d.classList.remove('show'); deckT = setTimeout(() => { DECK.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }
+function offDeck() { const d = $('deck'); if (!d.open || d.classList.contains('away')) return; edgeColour(edge.sea || edge.now); d.classList.add('away'); d.classList.remove('show'); deckT = setTimeout(() => { DECK.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }
 $('todeck').onclick = toDeck; $('deck').querySelector('.close').onclick = offDeck; $('deck').addEventListener('cancel', e => { e.preventDefault(); offDeck(); });
 function shut() { const d = $('shelf'); if (!d.open || d.classList.contains('away')) return; NET.leave(); pullBag(0, false); d.classList.add('away'); d.classList.remove('show'); shutT = setTimeout(() => { NET.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }   // the bag slides down and out of the screen
 // Your finger pulls the bag down: it follows, and the blur behind it gets weaker. by: how far
@@ -605,13 +605,28 @@ const D = { x: cw / 2, y: ch / 2, vx: 0, vy: 0, s: 0, sv: 0, a: 0 };   // mouse 
 // ---------- each frame ----------
 // The time of day. It goes from after sunrise to before sunset and back again, slower at both ends, so there is no night and no jump. save.day: 0 morning, 1 evening, 2 morning again
 const HAZE = [[[.60, .84, .91], [.36, .80, .90], [.42, .76, .80]], [[.16, .54, .72], [.06, .50, .70], [.07, .36, .50]]];   // far water in the morning, at midday and in the evening: near the middle, and at the edge
-// The phone draws a soft gradient at the top of the screen, in the colour of the page. So the page has the colour of what is there: the water at this time of day, the sand when you dive, or the dry sand of the deck.
-const edge = { at: 0, now: [75, 188, 198] };
-function edgeColour(deck) {
-  const L = light_, d = clamp(me.d), sand = [.67, .70, .70], to = deck ? [.92, .885, .82].map((v, i) => v * lerp(1, (L.s > 0 ? [1.03, .97, .90] : [1.02, .99, .95])[i], L.low)) : sand.map((v, i) => lerp(lerp(L.scatter[i], L.deep[i], .36) + [.08, .02, -.015][i], v * L.tint[i], d * d * (3 - 2 * d))), c = to.map(v => clamp(v) * 255 | 0);
-  if (Math.max(...c.map((v, i) => Math.abs(v - edge.now[i]))) < 4) return; edge.now = c; const css = `rgb(${c})`; document.body.style.backgroundColor = css;
+// The phone draws a soft gradient at the top of the screen, in the colour of the page. So the page gets the average colour of the top strip of the picture: cloud shadows, reefs, sand and sun rays all count.
+// The strip is made small on the graphics chip and comes back some frames later, so the game never waits for it.
+const EW = 64, EH = 8, edge = { at: 0, now: [75, 188, 198], sea: null, to: null, sync: null, fbo: gl.createFramebuffer(), rb: gl.createRenderbuffer(), pbo: gl.createBuffer(), px: new Uint8Array(EW * EH * 4) };
+gl.bindRenderbuffer(gl.RENDERBUFFER, edge.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, EW, EH); gl.bindFramebuffer(gl.FRAMEBUFFER, edge.fbo); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, edge.rb); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+gl.bindBuffer(gl.PIXEL_PACK_BUFFER, edge.pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, edge.px.length, gl.STREAM_READ); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+function edgeRead() {   // directly after the picture is ready
+  if (edge.sync) {
+    const r = gl.clientWaitSync(edge.sync, 0, 0); if (r === gl.TIMEOUT_EXPIRED) return; gl.deleteSync(edge.sync); edge.sync = null; if (r === gl.WAIT_FAILED) return;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, edge.pbo); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, edge.px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const c = [0, 0, 0], n = EW * EH; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) c[k] += edge.px[i * 4 + k] / n; edge.to = c; if (!edge.sea) edge.sea = c;
+  } else if (time > edge.at || edge.at > time + 1) {
+    edge.at = time + .1; const high = Math.min(RH, Math.max(8, RH * 60 / innerHeight | 0));
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, edge.fbo); gl.blitFramebuffer(0, RH - high, RW, RH, 0, 0, EW, EH, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, edge.fbo); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, edge.pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, edge.px.length, gl.STREAM_READ); gl.readPixels(0, 0, EW, EH, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); edge.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+    if (edge.sea) { edge.sea = edge.sea.map((v, i) => lerp(v, edge.to[i], .45)); edgeColour(edge.sea); }   // small steps, so it does not flicker
+  }
+}
+function edgeColour(to) {
+  const c = to.map(v => Math.round(clamp(v, 0, 255))); if (Math.max(...c.map((v, i) => Math.abs(v - edge.now[i]))) < 2) return; edge.now = c; const css = `rgb(${c})`; document.body.style.backgroundColor = css;
   const old = document.querySelector('meta[name=theme-color]'); if (old) { const m = old.cloneNode(); m.content = css; old.replaceWith(m); }   // a new element: some phones look at the colour again only then
 }
+const deckSand = () => [235, 226, 209].map((v, i) => v * lerp(1, (light_.s > 0 ? [1.03, .97, .90] : [1.02, .99, .95])[i], light_.low));   // the dry sand of the deck
 // The shafts of sunlight. Each one has a fixed place in the sea; it slowly becomes bright and weak, as the waves above it move. Fills shafts and gives their number.
 const shafts = new Float32Array(84 * 4), chance = (x, y, k) => { let h = Math.imul(x * 73 + k * 911 + 5, 374761393) ^ Math.imul(y * 179 + 11, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 function sunShafts(vw, vh, q) {
@@ -625,7 +640,6 @@ function sunShafts(vw, vh, q) {
   return c;
 }
 function sunMoves(dt) {
-  if ((edge.at -= dt) < 0) { edge.at = .5; edgeColour(false); }
   save.day = ((save.day ?? .3) + dt / DAYLONG) % 2; const s = -.82 * Math.cos(Math.PI * save.day), low = Math.abs(s) ** 1.6, late = s > 0 ? 1 : 0, a = Math.atan2(.78, .62) + s * 1.8, len = lerp(.74, 1.7, low), z = lerp(.73, .56, low), side = Math.sqrt(1 - z * z);
   SUN[0] = Math.cos(a) * len; SUN[1] = Math.sin(a) * len; SUNDIR[0] = -Math.cos(a) * side; SUNDIR[1] = -Math.sin(a) * side; SUNDIR[2] = z; const L = light_, to = late ? [lerp(1.27, 1.20, me.d), lerp(.985, .985, me.d), lerp(.90, .87, me.d)] : [lerp(1.30, 1.16, me.d), .99, .94], cool = late ? [.80, .92, 1.05] : [.90, .98, 1.10], beam = late ? [1.10, .92, .66] : [1.0, .93, .80];
   L.low = low; L.len = len; L.s = s; for (let i = 0; i < 3; i++) { L.tint[i] = lerp(1, to[i], low); L.shade[i] = lerp(1, cool[i], low); L.beam[i] = lerp([.75, .97, 1][i], beam[i], low); L.scatter[i] = lerp(HAZE[0][1][i], HAZE[0][late * 2][i], low); L.deep[i] = lerp(HAZE[1][1][i], HAZE[1][late * 2][i], low); }
@@ -820,7 +834,7 @@ function render() {
   gl.uniform1i(u.R, 4); { const sw = swell.me * 1.2; gl.uniform2f(u.place, place.x - swell.x * sw, place.y - swell.y * sw); } gl.uniform4f(u.fall, more, relief(), me.deep, 0); gl.uniform4fv(u.slopes, slopes); gl.uniform1i(u.S, 3); gl.uniform1i(u.L, 5); gl.uniform1i(u.H, 7); gl.uniform1i(u.B, 8); gl.uniform1f(u.loft, loft); gl.uniform1f(u.smooth_, step(.05, .30, loft / eye())); gl.uniform1i(u.D, 17); gl.uniform1f(u.silty, dusty ? 1 : 0); gl.uniform1f(u.blur, .7); gl.uniform1f(u.sharp, PHONE ? .55 : 0); gl.uniform1f(u.eye, eye()); gl.uniform2f(u.sun, SUN[0], SUN[1]); gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw * more, vh * more); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.uniform1f(u.d, d); gl.uniform1f(u.time, calm ? time * .25 : time); gl.uniform1f(u.low, clamp(me.low + (calm ? 0 : Math.sin(time * 5.5) * .02 * me.low))); gl.uniform1f(u.still, calm ? 0 : 1); gl.uniform3fv(u.scatter, light_.scatter); gl.uniform3fv(u.deep, light_.deep); gl.uniform4f(u.day, ...light_.tint, light_.low); gl.uniform3fv(u.beamc, light_.beam); gl.uniform3fv(u.shade, light_.shade); gl.drawArrays(gl.TRIANGLES, 0, 3);
   // Bubbles are close to you, so the haze of the water does not cover them.
   for (const b of bubbles) { const g = b.r * (1 + b.t * 1.6) / z * 2; const big = b.wob >= 1 ? 1.4 : 1; if (b.t > 0) quad(b.x / z * (1 + b.t * 3), b.y / z * (1 + b.t * 3), g * big, g * b.flat * big, NOCELL, Math.min(1, b.t), 1, 1, Math.min(1, b.t * 14) * (1 - step(.78, 1, b.t)) * (1 - me.low * .5), b.a + Math.sin(b.t * 12 + b.p) * .38, 6, b.p, b.wob); }
-  if (count) flush(); gl.disable(gl.BLEND);
+  if (count) flush(); gl.disable(gl.BLEND); edgeRead();
 }
 let loading = 1;
 function frame(now) {
