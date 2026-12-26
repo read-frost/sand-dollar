@@ -430,7 +430,7 @@ precision highp float;in vec3 v;out vec4 o;void main(){o=vec4(.2*min(1./(abs(v.x
 // and they pass by when you swim. The view goes through the water from near you (small t) to the sand (t = 1).
 // They are soft, so this picture is very small.
 const FS_BEAM = `#version 300 es
-precision highp float;in vec2 uv;out vec4 o;uniform sampler2D L,R;uniform vec2 cam,view,rot,air;uniform float W;uniform vec4 wave,fall;uniform vec3 lean;uniform vec4 shafts[84];uniform int many;uniform float time;   /* shafts: place, width, strength. at: how far you swam across and along the rays. lean: where the rays come from when the sun is low, and how low it is */
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D L,R;uniform vec2 cam,view,rot,air;uniform float W;uniform vec4 wave,fall;uniform vec3 lean;uniform vec4 shafts[84];uniform vec2 swing[84];uniform int many;uniform float time;   /* shafts: place, width, strength. at: how far you swam across and along the rays. lean: where the rays come from when the sun is low, and how low it is */
 // Clouds in the sky: soft shadows that the wind moves over the bottom, in loose groups with clear sky between them. air: your place below the clouds. 0: sun, 1: below a cloud
 float puffs(vec2 p){vec2 i=floor(p),f=fract(p);return texture(R,(i+f*f*(3.-2.*f)+.5)/256.).r;}
 float sky(vec2 p){vec2 c=p+air;c+=(vec2(puffs(c/330.+7.),puffs(c/330.+50.))-.5)*260.;float n=puffs(c/540.)*.57+puffs(c/235.+20.)*.31+puffs(c/98.+90.)*.12,many=puffs(c/1700.+170.);return smoothstep(-.12,.30,n-mix(.66,.46,smoothstep(.2,.8,many)));}
@@ -438,7 +438,7 @@ float depthAt(vec2 p){p*=6.2831853/W;return clamp(.5+dot(sin(vec4(p.x,p.y,p.x-p.
 void main(){vec2 r=vec2(uv.x-.5,.5-uv.y)*view,w=vec2(r.x*rot.x-r.y*rot.y,r.x*rot.y+r.y*rot.x);float L=length(view);vec2 p=(w-lean.xy)/L;float rl=length(p),ray=0.;
  // One model for the whole day. The rays are parallel, and you look down along them. So all of them come together at lean: the place where your own shadow falls.
  // A shaft comes through the surface at its own place in the sea (xy, from you). At the part t of the way to the sand you see it at xy/t from lean: a straight line that is wide near you and thin far away.
- for(int i=0;i<many;i++){vec4 s=shafts[i];float r=length(s.xy),a=dot(p,s.xy)/r;if(a<r*.9||a>r*4.)continue;float t=r/a,c=(p.x*s.y-p.y*s.x)/a/s.z;if(abs(c)>2.4)continue;
+ for(int i=0;i<many;i++){vec4 s=shafts[i];vec2 q=p-swing[i];float r=length(s.xy),a=dot(q,s.xy)/r;if(a<r*.9||a>r*4.)continue;float t=r/a,c=(q.x*s.y-q.y*s.x)/a/s.z;if(abs(c)>2.4)continue;
   float body=exp(-c*c*1.4),line=mix(.62+.76*puffs(vec2(c*2.2+float(i)*7.3+time*.12,time*.10+float(i)*3.1)),1.,smoothstep(.012,.034,s.z)*.65);   /* wide shafts are smoother */
   ray+=s.w*body*line*smoothstep(.27,.60,t)*smoothstep(1.02,.60,t);}
  // Looking along a ray you see no ray, so it is calm around that point. Toward the sun the water is brighter.
