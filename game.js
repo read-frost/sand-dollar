@@ -9,7 +9,7 @@ const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a = 0, b = 1) => Math.min
 // ---------- settings you can tune ----------
 const W = 6400;                 // the sea repeats after this distance
 const SUN = [0.62, 0.78], SUNDIR = [-.44, -.55, .71];       // shadows go this way; the sun is there. The time of day changes both, see sunMoves()
-const DAYLONG = 300, light_ = { x: 0, y: 0, low: 0, len: 1, tint: [1, 1, 1], shade: [1, 1, 1], beam: [.75, .97, 1], scatter: [0, 0, 0], deep: [0, 0, 0] };   // DAYLONG: seconds from morning to evening
+const DAYLONG = 300, light_ = { low: 0, len: 1, tint: [1, 1, 1], shade: [1, 1, 1], beam: [.75, .97, 1], scatter: [0, 0, 0], deep: [0, 0, 0] };   // DAYLONG: seconds from morning to evening
 const BREATH = 19;              // seconds of air
 const EYE = 560, RISE = 13, ROCK = 24;      // your height above the sand at the top, and the height of a ridge: more difference, more depth
 // Swipe. All speeds are in screen pixels a second. SWIPE: how far you move for the finger's distance. DEEP: the same at the bottom, as a part of that.
@@ -605,6 +605,18 @@ const D = { x: cw / 2, y: ch / 2, vx: 0, vy: 0, s: 0, sv: 0, a: 0 };   // mouse 
 // ---------- each frame ----------
 // The time of day. It goes from after sunrise to before sunset and back again, slower at both ends, so there is no night and no jump. save.day: 0 morning, 1 evening, 2 morning again
 const HAZE = [[[.60, .84, .91], [.36, .80, .90], [.42, .76, .80]], [[.16, .54, .72], [.06, .50, .70], [.07, .36, .50]]];   // far water in the morning, at midday and in the evening: near the middle, and at the edge
+// The shafts of sunlight. Each one has a fixed place in the sea; it slowly becomes bright and weak, as the waves above it move. Fills shafts and gives their number.
+const shafts = new Float32Array(84 * 4), chance = (x, y, k) => { let h = Math.imul(x * 73 + k * 911 + 5, 374761393) ^ Math.imul(y * 179 + 11, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+function sunShafts(vw, vh, q) {
+  const L = Math.hypot(vw, vh), base = Math.hypot(cw, ch) / unit, n = Math.round(W / (base * .074)), g = W / n, ox = -SUN[0] * q * .6, oy = -SUN[1] * q * .6, R = L * .56, x0 = Math.floor((me.x + ox - R) / g), x1 = Math.ceil((me.x + ox + R) / g), y0 = Math.floor((me.y + oy - R) / g), y1 = Math.ceil((me.y + oy + R) / g), now = calm ? 0 : time; let c = 0;
+  for (let j = y0; j <= y1 && c < 84; j++) for (let i = x0; i <= x1 && c < 84; i++) {
+    const a = (i % n + n) % n, b = (j % n + n) % n, on = chance(a, b, 1); if (on > .58) continue;
+    const x = (i + chance(a, b, 2)) * g - me.x, y = (j + chance(a, b, 3)) * g - me.y, far = Math.hypot(x - ox, y - oy) / R, r = Math.hypot(x, y) / L; if (far > 1 || r < .02) continue;
+    const wave = .5 + .5 * Math.sin(now * (.22 + .3 * chance(a, b, 4)) + chance(a, b, 5) * TAU), big = chance(a, b, 6), wide = clamp((big - .62) / .38), k = (.25 + .75 * chance(a, b, 7)) * (1.15 - .30 * big - .38 * wide) * wave * wave * Math.min(1, (1 - far) * 4) * Math.min(1, (r - .02) * 25); if (k < .03) continue;
+    shafts.set([x / L, y / L, (.0055 + .0150 * big * big + .030 * wide) * base / L, k], c++ * 4);
+  }
+  return c;
+}
 function sunMoves(dt) {
   save.day = ((save.day ?? .3) + dt / DAYLONG) % 2; const s = -.82 * Math.cos(Math.PI * save.day), low = Math.abs(s) ** 1.6, late = s > 0 ? 1 : 0, a = Math.atan2(.78, .62) + s * 1.8, len = lerp(.74, 1.7, low), z = lerp(.73, .56, low), side = Math.sqrt(1 - z * z);
   SUN[0] = Math.cos(a) * len; SUN[1] = Math.sin(a) * len; SUNDIR[0] = -Math.cos(a) * side; SUNDIR[1] = -Math.sin(a) * side; SUNDIR[2] = z; const L = light_, to = late ? [lerp(1.27, 1.20, me.d), lerp(.985, .985, me.d), lerp(.90, .87, me.d)] : [lerp(1.30, 1.16, me.d), .99, .94], cool = late ? [.80, .92, 1.05] : [.90, .98, 1.10], beam = late ? [1.10, .92, .66] : [1.0, .93, .80];
@@ -647,7 +659,7 @@ function update(dt) {
     gx += me.px * h; gy += me.py * h;
   }
   { const w = swellAt(me.x, me.y) * lerp(9, 5, me.d), by = w - swell.me; swell.me = w; me.x = wrap(me.x + swell.x * by); me.y = wrap(me.y + swell.y * by); }   // the swell moves you too
-  move(gx, gy); if (air.px != null) { const M = 435200; place.x += near(me.x, air.px); place.y += near(me.y, air.py); { const L = light_, k = zoom() / Math.hypot(cw, ch) / L.len / (1 + me.d), a = near(me.x, air.px) * k, b = near(me.y, air.py) * k; L.x = (L.x + b * SUN[0] - a * SUN[1]) % 1e3; L.y = (L.y + a * SUN[0] + b * SUN[1]) % 1e3; } air.x = (air.x + near(me.x, air.px) - 52 * dt + M) % M; air.y = (air.y + near(me.y, air.py) - 28 * dt + M) % M; } air.px = me.x; air.py = me.y; [me.vx, me.vy] = toWorld(me.px / z, me.py / z);
+  move(gx, gy); if (air.px != null) { const M = 435200; place.x += near(me.x, air.px); place.y += near(me.y, air.py); air.x = (air.x + near(me.x, air.px) - 52 * dt + M) % M; air.y = (air.y + near(me.y, air.py) - 28 * dt + M) % M; } air.px = me.x; air.py = me.y; [me.vx, me.vy] = toWorld(me.px / z, me.py / z);
   { // turn the camera; it waits while your finger is on the water. The direction in the sea does not change, only the view.
     const quick = lerp(1, 1.7, me.d);          // near the bottom you turn faster
     const go = Math.hypot(me.px, me.py), off = Math.atan2(me.px, -me.py), want = playing && !swim && performance.now() - roll.t > 160 && !calm && view.on && !twist.on && Math.abs(twist.v) < .06 ? clamp(off * .8 * quick, -TURN * quick, TURN * quick) * step(12, lerp(150, 85, me.d), go) : 0;
@@ -795,7 +807,7 @@ function render() {
   gl.uniform1f(u.grid, GRID); gl.uniform4fv(waveAt, waves(calm ? time * .25 : time)); gl.drawElements(gl.TRIANGLES, GRID * GRID * 6, gl.UNSIGNED_SHORT, 0);
   gl.disable(gl.BLEND); gl.bindVertexArray(empty); gl.activeTexture(gl.TEXTURE5); gl.generateMipmap(gl.TEXTURE_2D);
   vw /= more; vh /= more;   // from here on: only the screen
-  gl.bindFramebuffer(gl.FRAMEBUFFER, beamFbo); gl.viewport(0, 0, BW, BH); gl.useProgram(pBeam.p); u = pBeam.u; { const q = Math.hypot(vw, vh) * lerp(.22, 1.2, light_.low) / light_.len; gl.uniform2f(u.at, light_.x, light_.y); gl.uniform1f(u.down, me.d); gl.uniform1f(u.time, calm ? 0 : time); gl.uniform3f(u.lean, SUN[0] * q, SUN[1] * q, light_.low); } gl.uniform1i(u.R, 4); gl.uniform2f(u.air, air.x, air.y); gl.uniform4fv(u.wave, slopes); gl.uniform4f(u.fall, more, relief(), me.deep, 0); gl.uniform1i(u.L, 5); gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, beamFbo); gl.viewport(0, 0, BW, BH); gl.useProgram(pBeam.p); u = pBeam.u; { const q = Math.hypot(vw, vh) * lerp(.05, .62, light_.low) / light_.len; gl.uniform1i(u.many, sunShafts(vw, vh, q)); gl.uniform4fv(u['shafts[0]'], shafts); gl.uniform1f(u.time, calm ? 0 : time); gl.uniform3f(u.lean, SUN[0] * q, SUN[1] * q, light_.low); } gl.uniform1i(u.R, 4); gl.uniform2f(u.air, air.x, air.y); gl.uniform4fv(u.wave, slopes); gl.uniform4f(u.fall, more, relief(), me.deep, 0); gl.uniform1i(u.L, 5); gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, RW, RH); gl.useProgram(pWater.p); u = pWater.u;
   gl.uniform1i(u.R, 4); { const sw = swell.me * 1.2; gl.uniform2f(u.place, place.x - swell.x * sw, place.y - swell.y * sw); } gl.uniform4f(u.fall, more, relief(), me.deep, 0); gl.uniform4fv(u.slopes, slopes); gl.uniform1i(u.S, 3); gl.uniform1i(u.L, 5); gl.uniform1i(u.H, 7); gl.uniform1i(u.B, 8); gl.uniform1f(u.loft, loft); gl.uniform1f(u.smooth_, step(.05, .30, loft / eye())); gl.uniform1i(u.D, 17); gl.uniform1f(u.silty, dusty ? 1 : 0); gl.uniform1f(u.blur, .7); gl.uniform1f(u.sharp, PHONE ? .55 : 0); gl.uniform1f(u.eye, eye()); gl.uniform2f(u.sun, SUN[0], SUN[1]); gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw * more, vh * more); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.uniform1f(u.d, d); gl.uniform1f(u.time, calm ? time * .25 : time); gl.uniform1f(u.low, clamp(me.low + (calm ? 0 : Math.sin(time * 5.5) * .02 * me.low))); gl.uniform1f(u.still, calm ? 0 : 1); gl.uniform3fv(u.scatter, light_.scatter); gl.uniform3fv(u.deep, light_.deep); gl.uniform4f(u.day, ...light_.tint, light_.low); gl.uniform3fv(u.beamc, light_.beam); gl.uniform3fv(u.shade, light_.shade); gl.drawArrays(gl.TRIANGLES, 0, 3);
   // Bubbles are close to you, so the haze of the water does not cover them.
