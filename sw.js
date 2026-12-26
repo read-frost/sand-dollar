@@ -1,5 +1,5 @@
 // Keeps the game on the phone, so it starts fast and without internet. tools/build.py writes the list of files.
-const FILES = ["index.html?v=6de407df", "art.js?v=af12987e", "shaders.js?v=6ca5a7ea", "life.js?v=b803cc97", "fish.js?v=baa8a3b9", "net.js?v=3c2d3e05", "deck.js?v=6844ccac", "sound.js?v=bb50513e", "game.js?v=30f7e7d1", "manifest.webmanifest?v=a6f4c850", "icons/icon-180.png?v=49f690f1", "icons/icon-192.png?v=6331b17a", "icons/icon-512.png?v=9a2b954a"];
+const FILES = ["index.html?v=69109d4e", "art.js?v=52f2490f", "shaders.js?v=6ca5a7ea", "life.js?v=b803cc97", "fish.js?v=baa8a3b9", "net.js?v=3c2d3e05", "deck.js?v=6844ccac", "sound.js?v=bb50513e", "game.js?v=c60f9fd0", "manifest.webmanifest?v=4b58be78", "icons/icon-180.png?v=56f4c103", "icons/icon-192.png?v=64a6cff1", "icons/icon-512.png?v=169cdb66"];
 const STORE = 'sand-dollar-drift';
 const plain = u => new URL(u, registration.scope).href;
 addEventListener('install', e => e.waitUntil((async () => {

@@ -676,7 +676,6 @@ function update(dt) {
   if (forcedUp && me.air > .55) forcedUp = false;
   // Move
   let ax = (keys.r || 0) - (keys.l || 0), ay = (keys.d || 0) - (keys.u || 0); const kl = Math.hypot(ax, ay); if (kl > 1) { ax /= kl; ay /= kl; }
-  if (!playing) { ax = .16; ay = .05; }
   // One continuous flow: the speed never jumps. It is worked out in small steps, so it is the same at each frame rate.
   const z = zoom(), sp = lerp(295, 175, me.d) / Math.sqrt(unit) * z, steps = Math.ceil(dt / .006), h = dt / steps; let gx = 0, gy = 0;
   let fx = 0, fy = 0; const held = swim && swim.moved;
