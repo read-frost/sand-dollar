@@ -64,7 +64,7 @@ function thicken(x, dx, dy, colour) {
 // ---------- finds ----------
 const pick = (r, table) => { let n = r() * table.reduce((a, t) => a + t[1], 0); for (const t of table) if ((n -= t[1]) < 0) return t[0]; return table[0][0]; };
 const SHELLS = {
-  lucine: 'White clam', ark: 'White scallop', branch: 'Bleached branch coral', finger: 'Bleached finger coral',
+  lucine: 'White clam', ark: 'White scallop', branch: 'Bleached branch coral', finger: 'Bleached finger coral', brain: 'Brain coral', star: 'Star coral', rose: 'Rose coral', fan: 'Piece of a sea fan',
   tellin: 'Sunrise tellin', sunset: 'Sunset tellin', sunsets: 'Pair of sunset tellins', coquina: 'Coquina', coquinas: 'Pair of coquinas', scallop: 'Zigzag scallop', cowrie: 'Measled cowrie', olive: 'Lettered olive', moon: 'Shark eye snail'
 };
 const SPECIES = { six: 'Six-hole sand dollar', five: 'Six-hole sand dollar, wide form' };
@@ -81,6 +81,7 @@ function describeFind(seed, shell, mm, broken) {
     f.kind = (form === 'tellin' ? 'sunset' : form) + (f.pair ? 's' : ''); f.name = SHELLS[f.kind]; f.group = 'shell'; f.mm = Math.round((form === 'coquina' ? 28 : 40) + 34 * r()); f.note = f.mm + '\u00a0mm';
   } else if (shell > 1) {                              // 2: plain white shell, 3: broken piece of bleached coral, 4: thin coloured shell
     f.kind = shell === 2 ? pick(r, [['lucine', 50], ['ark', 50]]) : pick(r, [['branch', 60], ['finger', 40]]);
+    if (shell === 3) { const q = rngFrom(seed ^ 0x2c0d); if (q() < .30) f.kind = pick(q, [['brain', 38], ['star', 38], ['rose', 21], ['fan', 3]]); }      // the pretty ones are rare
     f.name = SHELLS[f.kind]; f.group = shell === 2 ? 'white shell' : 'coral'; f.mm = Math.round(20 + 34 * r()); f.note = f.mm + '\u00a0mm';
   } else if (shell) {
     f.kind = pick(r, [['tellin', 28], ['scallop', 26], ['cowrie', 14], ['olive', 18], ['moon', 14]]);
@@ -223,35 +224,111 @@ function drawDollar(f, K = 1) {
   return c;
 }
 
-// Plain white shells and pieces of dead white coral.
-function drawWhite(f) {
-  const r = rngFrom(f.seed ^ 0x51a7), x = centred(256), turn = r() * TAU; x.rotate(turn); x.lineCap = x.lineJoin = 'round';
-  {
-    // Branches made of many small lumps: they bend, become thinner, and are rough all over.
-    const lumps = [], arm = (px, py, a, len, w, deep) => {
-      const n = len / 3 | 0; let bend = (r() - .5) * .05, next = .25 + r() * .2, side = r() < .5 ? 1 : -1;
-      for (let i = 0; i < n; i++) { const t = i / n, q = w * (1 - .45 * t) * (.88 + r() * .24); a += bend + (r() - .5) * .10; px += Math.cos(a) * 3; py += Math.sin(a) * 3; lumps.push([px + (r() - .5) * 3, py + (r() - .5) * 3, q]);
-        if (deep && t > next) { next = t + .16 + r() * .22; side = -side; arm(px, py, a + side * (.6 + r() * .5), len * (.28 + r() * .34), q * .82, deep - 1); } }
+// ---------- pieces of coral ----------
+// Broken pieces that the sea made smooth. Common: branch (staghorn) and finger. Rare: brain, star, rose and a piece of a sea fan.
+const CORAL_COLOURS = {      // [light parts, low parts, how often]. All are bleached by the sun: almost white, some with a last faint trace of colour
+  branch: [[[254, 252, 247], [218, 209, 193], 70], [[254, 249, 243], [222, 204, 190], 30]],
+  finger: [[[254, 252, 247], [218, 209, 194], 72], [[251, 249, 252], [210, 203, 214], 28]],
+  brain: [[[254, 252, 246], [208, 196, 175], 66], [[254, 248, 242], [216, 193, 178], 34]],
+  star: [[[254, 252, 246], [204, 190, 168], 66], [[254, 248, 241], [214, 187, 169], 34]],
+  rose: [[[255, 252, 248], [226, 208, 198], 60], [[255, 249, 247], [230, 200, 198], 40]],
+  fan: [[[246, 240, 228], [198, 184, 162], 58], [[232, 212, 242], [178, 148, 196], 42]]
+};
+// Cells: the distance to the nearest cell centre, the second distance, and where that centre is
+function cellAt(x, y, s, o) {
+  const i = Math.floor(x), j = Math.floor(y); let a = 9, b = 9; for (let k = -1; k < 2; k++) for (let l = -1; l < 2; l++) { const u = i + k + (j + l & 1) * .5, w = j + l, px = u + (hash2(i + k + 90, w + 90, s) - .5) * .56, py = w + .5 + (hash2(i + k + 90, w + 90, s + 7) - .5) * .5, d = Math.hypot(px + .25 - x, py - y); if (d < a) { b = a; a = d; o[2] = px + .25 - x; o[3] = py - y; o[4] = (i + k) * 57 + w * 131; } else if (d < b) b = d; } o[0] = a; o[1] = b; return o;
+}
+// The same in three directions, so that a pattern lies on a round body without a seam
+function cell3(x, y, z, s, o) {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let a = 9, b = 9; for (let n = -1; n < 2; n++) for (let l = -1; l < 2; l++) for (let m = -1; m < 2; m++) { const u = i + m, v = j + l, w = k + n, q = s + w * 31, px = u + .5 + (hash2(u, v, q) - .5) * .62 - x, py = v + .5 + (hash2(u, v, q + 7) - .5) * .62 - y, pz = w + .5 + (hash2(u, v, q + 13) - .5) * .62 - z, d = px * px + py * py + pz * pz; if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+  o[0] = Math.sqrt(a); o[1] = Math.sqrt(b); return o;
+}
+// Soft blur of a square field. wrap: the left side continues at the right side
+function smear(F, S, R, wrap) {
+  const T = smear.T && smear.T.length === S * S ? smear.T : (smear.T = new Float32Array(S * S)), n = 2 * R + 1, at = wrap ? i => (i + S) % S : i => i < 0 ? 0 : i >= S ? S - 1 : i;
+  for (let y = 0; y < S; y++) { const o = y * S; let v = 0; for (let i = -R; i <= R; i++) v += F[o + at(i)]; for (let x = 0; x < S; x++) { T[o + x] = v / n; v += F[o + at(x + R + 1)] - F[o + at(x - R)]; } }
+  for (let x = 0; x < S; x++) { let v = 0; for (let i = -R; i <= R; i++) v += T[at(i) * S + x]; for (let y = 0; y < S; y++) { F[y * S + x] = v / n; v += T[at(y + R + 1) * S + x] - T[at(y - R) * S + x]; } }
+}
+// The maze of a brain coral. It grows as in nature: near points help each other, points a little farther away hold each other back. Made one time; it repeats without an edge.
+let MAZE = null; const MZ = 192;
+function maze(x, y) {
+  if (!MAZE) { const r = rngFrom(4177), N = MZ * MZ, A = new Float32Array(N), P = new Float32Array(N), Q = new Float32Array(N); for (let i = 0; i < N; i++) A[i] = r() - .5;
+    for (let t = 0; t < 34; t++) { P.set(A); smear(P, MZ, 1, 1); smear(P, MZ, 1, 1); Q.set(P); smear(Q, MZ, 3, 1); smear(Q, MZ, 3, 1); for (let i = 0; i < N; i++) A[i] = Math.max(-1, Math.min(1, P[i] + (P[i] - Q[i]) * 2.6)); } smear(A, MZ, 1, 1); MAZE = A; }
+  x = ((x % MZ) + MZ) % MZ; y = ((y % MZ) + MZ) % MZ; const i = x | 0, j = y | 0, u = x - i, v = y - j, i1 = (i + 1) % MZ, j1 = (j + 1) % MZ, M = MAZE; return (M[j * MZ + i] * (1 - u) + M[j * MZ + i1] * u) * (1 - v) + (M[j1 * MZ + i] * (1 - u) + M[j1 * MZ + i1] * u) * v;
+}
+function drawCoral(f) {
+  const r = rngFrom(f.seed ^ 0x51a7), K = RAW.on ? RAW.K : 1, S = 256 * K, turn = r() * TAU, ct = Math.cos(turn), st = Math.sin(turn), ns = f.seed % 9973, kind = f.kind, [hi, lo] = pick(r, CORAL_COLOURS[kind].map(c => [c, c[2]])), q = [0, 0, 0, 0, 0];
+  const paint = (o, k, shade = 1) => { k = Math.min(1, Math.max(0, k)); for (let i = 0; i < 3; i++) o[i] = Math.min(255, (lo[i] + (hi[i] - lo[i]) * k) * shade); };
+  if (kind === 'branch' || kind === 'finger') {
+    // Round arms: [x, y, radius] along each arm. The first end is broken off, the others are round.
+    const arms = [], fat = kind === 'finger', arm = (x, y, a, len, w, deep, first) => {
+      const P = [[x, y, w]], n = Math.max(4, len / 7 | 0), bend = (r() - .5) * (fat ? .10 : .07), kids = []; let next = first ? .24 + r() * .14 : .4 + r() * .2, side = r() < .5 ? 1 : -1;
+      for (let i = 1; i <= n; i++) { const t = i / n; a += bend + (r() - .5) * .12; x += Math.cos(a) * len / n; y += Math.sin(a) * len / n; P.push([x, y, fat ? w * (.90 + .16 * Math.sin(t * 2.7) + (r() - .5) * .05) : w * (1 - .48 * t) * (.96 + r() * .08)]); if (deep && t > next && t < .9) { next = t + .20 + r() * .16; side = -side; kids.push([x, y, a + side * (fat ? .55 + r() * .3 : .72 + r() * .35), len * (fat ? .55 + r() * .25 : .30 + r() * .34) * (1.1 - t * .4), w * (1 - .4 * t) * (fat ? .98 : .82), deep - 1]); } }
+      arms.push({ P, cut: first || r() < .22, first }); for (const k of kids) arm(...k, false);
     };
-    if (f.kind === 'branch') arm(-90, 0, (r() - .5) * .3, 175, 14, 2); else { const n = 3 + r() * 3 | 0; for (let i = 0; i < n; i++) arm((r() - .5) * 34, 40 + r() * 14, -Math.PI / 2 + (i - (n - 1) / 2) * .42 + (r() - .5) * .2, 62 + r() * 50, 21, r() < .4 ? 1 : 0); }
-    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [a, b, w] of lumps) { x0 = Math.min(x0, a - w); x1 = Math.max(x1, a + w); y0 = Math.min(y0, b - w); y1 = Math.max(y1, b + w); }
-    const k = Math.min(1.2, 206 / Math.hypot(x1 - x0, y1 - y0) * 1.08); x.scale(k, k); x.translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
-    for (const [a, b, w] of lumps) dot(x, a, b, w, '#f6f1e7');
-    x.save(); x.globalCompositeOperation = 'destination-out';                        // broken ends
-    for (let i = 0; i < 26; i++) { const p = lumps[i % 2 ? 0 : lumps.length - 1], a = r() * TAU; dot(x, p[0] + Math.cos(a) * p[2] * 1.1, p[1] + Math.sin(a) * p[2] * 1.1, 1.5 + r() * 3.5, '#000'); }
-    x.globalCompositeOperation = 'source-atop';
-    for (const [a, b, w] of lumps) for (let i = 0; i < 4; i++) { const u = r() * TAU, d = Math.sqrt(r()) * w, px = a + Math.cos(u) * d, py = b + Math.sin(u) * d, q = .8 + r() * .8; dot(x, px + .7, py + .8, q + .7, 'rgba(255,255,255,.85)'); dot(x, px, py, q, 'rgba(128,116,98,.55)'); }   // the small cups of the coral animals
-    for (let i = 0; i < 4; i++) dot(x, x0 + r() * (x1 - x0), y0 + r() * (y1 - y0), 10 + r() * 14, 'rgba(176,160,128,.16)');
-    x.restore();
-    if (RAW.on) {
-      const S = 256, H = new Float32Array(S * S), F = new Float32Array(S * S * 5), al = x.getImageData(0, 0, S, S).data, ct = Math.cos(turn) * k, st = Math.sin(turn) * k, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, g = grain();
-      for (const [a, b, w] of lumps) { const u = a - mx, v = b - my, cx = 128 + u * ct - v * st, cy = 128 + u * st + v * ct, q = w * k; for (let j = Math.max(0, cy - q | 0); j <= Math.min(S - 1, cy + q); j++) for (let i = Math.max(0, cx - q | 0); i <= Math.min(S - 1, cx + q); i++) { const h = q * q - (i - cx) ** 2 - (j - cy) ** 2; if (h > 0) H[j * S + i] = Math.max(H[j * S + i], q * .5 + Math.sqrt(h)); } }
-      for (let o = 0; o < S * S; o++) { const p = o * 4, j = o * 5; if (!al[p + 3]) { H[o] = 0; continue; } F[j] = al[p]; F[j + 1] = al[p + 1]; F[j + 2] = al[p + 2]; F[j + 3] = al[p + 3] / 255; H[o] += (al[p] - 230) * .035 + g[(o + f.seed) & 65535] * .5; }
-      RAW.last = { S, H, C: F, gloss: .05 }; return null;
+    if (fat) arm(0, 0, 0, 118 + r() * 34, 15.5, 2, true); else arm(0, 0, 0, 170, 14.5, 2, true);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const { P } of arms) for (const p of P) { const u = p[0] * ct - p[1] * st, v = p[0] * st + p[1] * ct; p[0] = u; p[1] = v; x0 = Math.min(x0, u - p[2]); x1 = Math.max(x1, u + p[2]); y0 = Math.min(y0, v - p[2]); y1 = Math.max(y1, v + p[2]); }
+    // F: how far inside the coral each point is. The arms melt together, so there is no seam where they meet.
+    const k = Math.min(fat ? 1.7 : 1.45, 218 / Math.hypot(x1 - x0, y1 - y0)), mx = (x0 + x1) / 2, my = (y0 + y1) / 2, F = new Float32Array(S * S).fill(-9), W = new Float32Array(S * S).fill(1), B = new Float32Array(S * S), BW = new Float32Array(S * S), melt = 7;
+    for (const { P, cut, first } of arms) {
+      P.forEach(p => { p[0] = (p[0] - mx) * k; p[1] = (p[1] - my) * k; p[2] *= k; }); let X0 = S, X1 = 0, Y0 = S, Y1 = 0;
+      for (const [x, y, w] of P) { X0 = Math.min(X0, x - w - 9); X1 = Math.max(X1, x + w + 9); Y0 = Math.min(Y0, y - w - 9); Y1 = Math.max(Y1, y + w + 9); }
+      X0 = Math.max(0, (X0 + 128) * K | 0); Y0 = Math.max(0, (Y0 + 128) * K | 0); X1 = Math.min(S, (X1 + 128) * K | 0); Y1 = Math.min(S, (Y1 + 128) * K | 0); for (let y = Y0; y < Y1; y++) B.fill(-9, y * S + X0, y * S + X1);
+      for (let i = 0; i + 1 < P.length; i++) { const [ax, ay, ar] = P[i], [bx, by, br] = P[i + 1], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy), ux = dx / l, uy = dy / l, R = Math.max(ar, br) + 9, end = i + 2 === P.length;
+        for (let y = Math.max(Y0, (Math.min(ay, by) - R + 128) * K | 0); y < Math.min(Y1, (Math.max(ay, by) + R + 128) * K); y++) for (let x = Math.max(X0, (Math.min(ax, bx) - R + 128) * K | 0); x < Math.min(X1, (Math.max(ax, bx) + R + 128) * K); x++) {
+          const px = x / K - 128 - ax, py = y / K - 128 - ay, s = px * ux + py * uy, t = Math.min(1, Math.max(0, s / l)), rr = ar + (br - ar) * t; let f = rr - Math.hypot(px - ux * l * t, py - uy * l * t); if (f < -9) continue;
+          if ((first && i === 0) || (cut && end)) { const v = px * -uy + py * ux, rough = (vnoise(v * .45 + 50, i + 3, 999, ns) - .5) * 4 + (vnoise(v * .16 + 50, i + 9, 999, ns) - .5) * 7; if (first && i === 0) f = Math.min(f, (s - rough - 1) * 1.6); if (cut && end) f = Math.min(f, (l + rough * .7 - 2 - s) * 1.6); }
+          const j = y * S + x; if (f > B[j]) { B[j] = f; BW[j] = rr; } } }
+      for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) { const j = y * S + x, f = B[j], o = F[j]; if (f <= -9) continue; const m = Math.min(1, Math.max(0, .5 + .5 * (f - o) / melt)); F[j] = o + (f - o) * m + melt * m * (1 - m); W[j] = W[j] + (BW[j] - W[j]) * m; }
     }
-    x.scale(1 / k, 1 / k); x.rotate(-turn);  bevel(x, 7, .5, .42); bevel(x, 2.5, .4, .28); thicken(x, 2, 5, '#9a9080');
+    smear(F, S, K * 1.2 | 0 || 1); const gap = fat ? 3.0 : 4.1, c3 = [0, 0, 0, 0, 0];
+    return relief3((x, y, o) => {
+      const i = Math.round((y + 128) * K) * S + Math.round((x + 128) * K), f = F[i]; if (f <= 0) return; const w = Math.max(2, W[i]), u = Math.min(w, f), h = Math.sqrt(u * (2 * w - u)), n = vnoise(x * .05 + 40, y * .05 + 40, 999, ns), n2 = vnoise(x * .75 + 190, y * .75 + 190, 999, ns + 3), n3 = vnoise(x * .27 + 90, y * .27 + 90, 999, ns + 4), rim = Math.min(1, h / w * 1.8); let z, k;
+      cell3(x / gap + 60, y / gap + 60, h / gap + 9, ns, c3);
+      if (fat) { const pit = 1 - soft(.16, .50, c3[0]), wall = 1 - soft(.0, .26, c3[1] - c3[0]); z = wall * .45 - pit * .95; k = .93 - pit * .40 + wall * .07; }      // fingers: very many small pits
+      else { const d = c3[0], bump = 1 - soft(.26, .52, d), hole = 1 - soft(.06, .24, d); z = bump * 1.15 - hole * 1.25; k = .86 + bump * .13 - hole * .46; }        // staghorn: small, short cups stand out on all sides
+      k += (n2 - .5) * .16 + (n3 - .5) * .12 - (1 - n) * .14; paint(o, k, .82 + .18 * rim); o[3] = h * .86 + (z + (n2 - .5) * .9 + (n3 - .5) * 1.3) * rim; o[4] = Math.min(1, f * K * .8); o[5] = 0;
+    }, .05, .55, f.seed).canvas;
   }
-  return x.canvas;
+  if (kind === 'fan') {                                                           // a net of thin threads, with a few thicker ones that divide
+    const edge = wavy(r, [[4, .8], [9, 1], [26, .55]]), veins = []; const vein = (x, y, a, len, w, deep) => { const P = [[x, y, w]], n = 9; for (let i = 1; i <= n; i++) { a += (r() - .5) * .16; x += Math.cos(a) * len / n; y += Math.sin(a) * len / n; P.push([x, y, w * (1 - .6 * i / n)]); if (deep && i > 1 && i < 7) vein(x, y, a + (i % 2 ? 1 : -1) * (.50 + r() * .22), len * (.74 - i * .06), w * .58, deep - 1); } veins.push(P); };
+    vein(-88, 0, (r() - .5) * .14, 172, 4.6, 2); veins.push([[-107, (r() - .5) * 4, 7.5], [-97, (r() - .5) * 2, 5.4], [-86, 0, 4.8], [-66, 0, 4.4]]); for (let i = 0; i < 9; i++) { const a = r() * TAU, d = 4 + r() * 6, w = 3.5 + r() * 4; veins.push([[-108 + Math.cos(a) * d * .7, Math.sin(a) * d * 1.25, w], [-108 + Math.cos(a) * d * .7 + 1, Math.sin(a) * d * 1.25, w]]); }      // the stem and its rough foot, which held on to the rock
+     const D = new Float32Array(S * S), G = new Float32Array(S * S);
+    for (const P of veins) for (let i = 0; i + 1 < P.length; i++) { const [ax, ay, ar] = P[i], [bx, by, br] = P[i + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, steps = Math.ceil(Math.sqrt(l2) * K); for (let s = 0; s <= steps; s++) { const t = s / steps, cx = ((ax + dx * t) * ct - (ay + dy * t) * st + 128) * K, cy = ((ax + dx * t) * st + (ay + dy * t) * ct + 128) * K, R = (ar + (br - ar) * t) * K; for (let y = Math.max(0, cy - R | 0); y <= Math.min(S - 1, cy + R); y++) for (let x = Math.max(0, cx - R | 0); x <= Math.min(S - 1, cx + R); x++) { const h = R * R - (x - cx) ** 2 - (y - cy) ** 2; if (h > 0) D[y * S + x] = Math.max(D[y * S + x], Math.sqrt(h) / K); } } }
+    return relief3((px, py, o) => {
+      const x = px * ct + py * st + 92, y = py * ct - px * st, a = Math.atan2(y, x) / .80, d = Math.hypot(x, y) / 186, X = x / 186 - .53, Y = y / 186, round = Math.hypot(X / .47, Y / (.45 + .10 * X)), e = along(edge, .5 + Math.atan2(Y, X) / TAU), lim = 1 - .20 * soft(.62, .25, e) * soft(-.5, .1, X) - .07 * vnoise(px * .16 + 60, py * .16 + 60, 999, ns + 8), wob = vnoise(px * .05 + 40, py * .05 + 40, 999, ns), v = D[Math.round((py + 128) * K) * S + Math.round((px + 128) * K)];
+      const inside = Math.min(1, Math.max(0, (lim - round) * 40)); let net = 0; if (inside > 0) { cellAt(d * 27 + wob * 1.4 + 9, a * (4 + d * 12) + 60, ns, q); net = 1 - soft(.13, .28, q[1] - q[0]); const worn = soft(.78, 1.0, round / lim) * soft(-.4, .1, X); if (vnoise(px * .17 + 80, py * .17 + 80, 999, ns + 4) < worn * .44) net = 0; }      // the tips are worn: threads are gone and some ends are loose
+      const c = Math.max(net * inside, v > 0 && (round < lim + .03 || X < -.40) ? 1 : 0); if (c < .04) return; const n = vnoise(px * .7 + 90, py * .7 + 90, 999, ns + 2); paint(o, .42 + .40 * wob + .34 * (n - .5) + (v > 0 ? .10 : 0) + .18 * d); o[3] = net * 1.8 + v * 1.3 + n * .5; o[4] = Math.min(1, c * 1.3); o[5] = v > 0 ? .1 : .45;
+    }, .05, .35, f.seed).canvas;
+  }
+  // Lumps and cups: the outline, then the pattern
+  const rim = wavy(r, [[4, 1], [9, .55], [22, .22], [70, .07]]), flat = kind === 'rose', long = flat ? .72 + r() * .14 : .74 + r() * .2, w0 = r() * TAU, lobes = 5 + (r() * 3 | 0), tall = flat ? 26 : 40 + r() * 10;
+  const mox = r() * 190, moy = r() * 190, grooved = r() < .5, bit = r() < .6 ? { a: r() * TAU, d: .66 + r() * .16 } : null;      // bit: one side is broken off
+  return relief3((px, py, o) => {
+    const x = (px * ct + py * st) / 100, y = (py * ct - px * st) / 100 / long, a = Math.atan2(y, x), d = Math.hypot(x, y), u = (a / TAU + 1) % 1, seam = Math.min(1, Math.min(u, 1 - u) * 14), wav = along(rim, u) * seam + .5 * (1 - seam);
+    let R = flat ? .90 + .075 * Math.cos(lobes * a + w0) + .05 * (wav - .5) : .80 + .30 * (wav - .5) + .12, cut = 0; const n = vnoise(px * .05 + 40, py * .05 + 40, 999, ns), n2 = vnoise(px * .5 + 90, py * .5 + 90, 999, ns + 3);
+    if (bit && !flat) { const e = Math.cos(a - bit.a) * d - bit.d - (vnoise(px * .09 + 70, py * .09 + 70, 999, ns + 5) - .5) * .16; if (e > .07) return; cut = soft(-.015, .02, e); }
+    const g = d / R; let cover = (1 - g) * R * 100 * long * K + .5; if (cover <= 0) return; cover = Math.min(1, cover);
+    if (flat) {                                                                   // rose coral: thin petals stand round a long, low middle
+      const L = .30, cx = Math.max(-L, Math.min(L, x)), qx = x - cx, m = Math.hypot(qx, y), dir = Math.atan2(y, qx), far = Math.max(.001, m / (m + Math.max(0, (1 - g) * R))), turnN = (qx === 0 ? (y > 0 ? cx : -cx) * 2.6 : 0) + (x > L ? L * 2.6 + (TAU / 4 - dir) * -1 * 0 : 0);
+      const p = Math.abs(x) <= L ? (y > 0 ? x : -x + 4 * L) * 13 : (x > L ? (Math.PI / 2 - dir) * 5.2 + L * 13 + (0) : ((dir < 0 ? dir + TAU : dir) - Math.PI / 2) * -5.2 * -1 + 71.3), wv = p + (n - .5) * 1.2 + turnN * 0, s1 = Math.abs(Math.sin(wv * Math.PI / 2 * .62)) , s2 = Math.abs(Math.sin(wv * Math.PI * .62)), petal = Math.max((1 - s1) ** 1.5, .62 * (1 - s2) ** 1.3 * soft(.25, .5, far));
+      const ridge = soft(.0, .72, far) * (1 - soft(.86, 1, far) * .75), tooth = .85 + .15 * Math.sin(far * 60 + Math.floor(wv) * 2); paint(o, .10 + petal * .95 * tooth + .20 * ridge - .30 * (1 - soft(.02, .20, m)) + .12 * soft(.8, 1, far), .90 + .10 * n); o[3] = ridge * tall * .62 + petal * 5.5 * soft(.04, .3, far) * tooth + n2 * 1.1 + vnoise(px * .62 + 190, py * .62 + 190, 999, ns + 9) * 1.2; o[4] = cover; o[5] = .30 * petal; return;
+    }
+    const top = tall * Math.max(0, 1 - g ** 2.7) ** .72, side = soft(1.0, .80, g); let z, k;
+    const n3 = vnoise(px * .62 + 190, py * .62 + 190, 999, ns + 9);
+    if (kind === 'brain') {                                                       // long, round ridges that wander, with many thin walls across them
+      const B = (1 + .34 * g * g) * .47, bx = px * B + mox, by = py * B + moy, v = maze(bx, by), e = 1.1; let gx = maze(bx + e, by) - maze(bx - e, by), gy = maze(bx, by + e) - maze(bx, by - e); const l = Math.hypot(gx, gy), way = soft(.02, .20, l); gx /= l || 1; gy /= l || 1;
+      let lic = 0; for (let i = -2; i < 3; i++) lic += vnoise((bx + gx * i * .8) * 1.6 + 400, (by + gy * i * .8) * 1.6 + 400, 9999, ns); lic = (soft(.34, .66, lic / 5) - .5) * way;
+      const ridge = soft(-.78, .45, v), crest = grooved ? soft(.62, .98, v) : 0, floor = 1 - soft(-.95, -.55, v);
+      z = ridge * 7.2 - crest * 2.3 + lic * 1.9 + (n3 - .5) * .9 + (n2 - .5) * .6; k = .26 + ridge * .80 - crest * .16 + lic * .30 - floor * .10 + (n3 - .5) * .14 - (1 - n) * .12;
+    } else {                                                                      // round polyps: each is a small hill with a cup in its top, and thin walls go from the middle over the rim and down
+      const B = (1 + .32 * g * g) / 29; const sx = (px * ct + py * st) * B + 20 + .55 * vnoise(px * .022 + 40, py * .022 + 40, 999, ns + 11), sy = (py * ct - px * st) * B + 60 + .55 * vnoise(px * .022 + 70, py * .022 + 70, 999, ns + 12); cellAt(sx, sy, ns, q); const id = Math.abs(q[4]) % 17 / 17, t = 2 * q[0] / (q[0] + q[1]), an = Math.atan2(q[3], q[2]) + id * 6, rimAt = .50 + .10 * id, c = t / rimAt, fine = K > 1 ? 1 : .85, s1 = Math.cos(an * 12), s2 = Math.cos(an * 24), septa = (soft(-.2, .7, s1) + .55 * soft(-.1, .8, -s1) * soft(-.2, .6, s2) * soft(.45, .7, c)) * fine;
+      const hill = soft(1.0, rimAt, t), cup = 1 - soft(.50, 1.02, c), core = (1 - soft(.12, .30, c)) * (.6 + .8 * n3), walls = septa * soft(.18, .40, c) * (1 - .55 * soft(1.1, 1.9, c));
+      z = hill * 4.8 - cup * 6.6 + walls * (1.3 + 2.0 * cup) + core * 3.2 + (n3 - .5) * 1.0 + (n2 - .5) * .6; k = .80 + hill * .20 - cup * .74 + walls * (.16 + .44 * cup) + core * .40 - soft(.86, 1, t) * .16 + (n3 - .5) * .15 - (1 - n) * .12;
+    }
+    if (cut) { k += (.86 + .3 * (n2 - .5) - k) * cut; z += (-9 + (n2 - .5) * 5 - z) * cut; }
+    paint(o, k * (.75 + .25 * side) + .12 * (1 - side), .93 + .13 * side); o[3] = top + z * side; o[4] = cover; o[5] = 0;
+  }, .05, .6, f.seed).canvas;
 }
 // ---------- shells ----------
 // A valve (one half of a clam) grows from its beak: every older edge is a smaller copy of the outline.
@@ -370,7 +447,7 @@ function drawSnail(f, r) {
   }, kind === 'olive' || kind === 'cowrie' ? .95 : .6, .10, f.seed).canvas;
 }
 function drawShell(f) {
-  if (f.shell > 1 && f.shell < 4 && f.group === 'coral') return drawWhite(f);
+  if (f.group === 'coral') { const c = drawCoral(f); if (!RAW.on) thicken(c.getContext('2d'), .8, 1.6, f.kind === 'fan' ? 'rgba(120,106,90,.6)' : '#968a78'); return c; }
   const r = rngFrom(f.seed ^ 0x77c1), c = ({ cowrie: 1, olive: 1, moon: 1 }[f.kind] ? drawSnail : drawValves)(f, r); if (RAW.on) return c; thicken(c.getContext('2d'), .8, 1.6, f.hue === 5 ? 'rgba(190,164,110,.42)' : f.shell === 4 ? 'rgba(176,96,70,.55)' : '#8d7a68'); return c;
 }
 // How far to turn the picture of a wing shell so that it stands upright: the two wings of a pair open to the top, and one wing is like half of a pair. It reads the same two random numbers as drawValves.
