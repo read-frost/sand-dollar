@@ -233,7 +233,7 @@ const CORAL_COLOURS = {      // [light parts, low parts, how often]. All are ble
   brain: [[[254, 252, 246], [208, 196, 175], 66], [[254, 248, 242], [216, 193, 178], 34]],
   star: [[[254, 252, 246], [204, 190, 168], 66], [[254, 248, 241], [214, 187, 169], 34]],
   rose: [[[255, 252, 248], [226, 208, 198], 60], [[255, 249, 247], [230, 200, 198], 40]],
-  fan: [[[246, 240, 228], [198, 184, 162], 58], [[232, 212, 242], [178, 148, 196], 42]]
+  fan: [[[255, 246, 226], [222, 196, 152], 58], [[234, 198, 226], [168, 112, 160], 42]]
 };
 // Cells: the distance to the nearest cell centre, the second distance, and where that centre is
 function cellAt(x, y, s, o) {
@@ -292,11 +292,11 @@ function drawCoral(f) {
     }, .05, .55, f.seed).canvas;
   }
   if (kind === 'fan') {                                                           // a net of thin threads, with a few thicker ones that divide
-    const edge = wavy(r, [[4, .8], [9, 1], [26, .55]]), veins = []; const vein = (x, y, a, len, w, deep) => { const P = [[x, y, w]], n = 9; for (let i = 1; i <= n; i++) { a += (r() - .5) * .16; x += Math.cos(a) * len / n; y += Math.sin(a) * len / n; P.push([x, y, w * (1 - .6 * i / n)]); if (deep && i > 1 && i < 7) vein(x, y, a + (i % 2 ? 1 : -1) * (.50 + r() * .22), len * (.74 - i * .06), w * .58, deep - 1); } veins.push(P); };
-    vein(-88, 0, (r() - .5) * .14, 172, 4.4, 2); const flare = 1 + r() * 1.6; veins.push([[-112, (r() - .5) * 5, 4.6 + flare], [-102, (r() - .5) * 3, 4.5 + flare * .4], [-88, 0, 4.4], [-66, 0, 4.2]]); const slant = (r() - .5) * 1.1, slim = .32 + r() * .09, lean = (r() - .5) * .34, curl = (r() - .5) * .55, wide2 = 1 + (r() - .5) * .44, bite = r() < .7 ? [(r() < .5 ? -1 : 1) * (.7 + r() * 1.1), .16 + r() * .16] : null;      // a short stem that broke off; each fan leans, bends and is wider on one side
+    const edge = wavy(r, [[4, .8], [9, 1], [26, .55]]), veins = []; const vein = (x, y, a, len, w, deep) => { const P = [[x, y, w]], n = 9; let turn2 = (r() - .5) * .10; for (let i = 1; i <= n; i++) { for (let q = 1; q < 3; q++) { turn2 = turn2 * .72 + (r() - .5) * .17 - (deep === 2 ? a * .05 : 0); a += turn2; x += Math.cos(a) * len / n / 2; y += Math.sin(a) * len / n / 2; P.push([x, y, w * (1 - .74 * (i - 1 + q / 2) / n)]); } if (deep && i > 1 && i < 7) vein(x, y, a + (i % 2 ? 1 : -1) * (.50 + r() * .22), len * (.74 - i * .06), w * .58, deep - 1); } veins.push(P); };
+    vein(-88, 0, (r() - .5) * .14, 172, 4.4, 2); const flare = 1 + r() * 1.6; veins.push([[-112, (r() - .5) * 5, 4.6 + flare], [-102, (r() - .5) * 3, 4.5 + flare * .4], [-88, 0, 4.4]]); const slant = (r() - .5) * 1.1, slim = .32 + r() * .09, lean = (r() - .5) * .34, curl = (r() - .5) * .55, wide2 = 1 + (r() - .5) * .44, bite = r() < .7 ? [(r() < .5 ? -1 : 1) * (.7 + r() * 1.1), .16 + r() * .16] : null;      // a short stem that broke off; each fan leans, bends and is wider on one side
      const D = new Float32Array(S * S), G = new Float32Array(S * S);
     // D: how far inside a branch each point is. The branches melt together, so no seam shows where they meet.
-    D.fill(-6); G.fill(1); const T = new Float32Array(S * S), TW = new Float32Array(S * S), melt = 2.6;
+    D.fill(-6); G.fill(1); const T = new Float32Array(S * S), TW = new Float32Array(S * S), melt = 1.7;
     for (const V of veins) { const P = V.map(([x, y, w]) => [x * ct - y * st, x * st + y * ct, w]); let X0 = S, X1 = 0, Y0 = S, Y1 = 0; for (const [x, y, w] of P) { X0 = Math.min(X0, x - w - 6); X1 = Math.max(X1, x + w + 6); Y0 = Math.min(Y0, y - w - 6); Y1 = Math.max(Y1, y + w + 6); }
       X0 = Math.max(0, (X0 + 128) * K | 0); Y0 = Math.max(0, (Y0 + 128) * K | 0); X1 = Math.min(S, (X1 + 128) * K | 0); Y1 = Math.min(S, (Y1 + 128) * K | 0); for (let y = Y0; y < Y1; y++) T.fill(-6, y * S + X0, y * S + X1);
       for (let i = 0; i + 1 < P.length; i++) { const [ax, ay, ar] = P[i], [bx, by, br] = P[i + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, R = Math.max(ar, br) + 6;
@@ -307,7 +307,8 @@ function drawCoral(f) {
       const x = px * ct + py * st + 92, y = py * ct - px * st, a = Math.atan2(y, x) / .80, d = Math.hypot(x, y) / 186, X = x / 186 - .53, Y = y / 186 - lean * (X + .5) - curl * (X + .5) ** 2 * .6, grow = Math.min(1, Math.max(.02, (X + .49) / .62)) ** .95, round = Math.hypot(X / .47, Y / (grow * slim * (1.06 + .30 * X) * (Y > 0 ? wide2 : 2 - wide2))), e = along(edge, .5 + Math.atan2(Y, X) / TAU), lim = 1.04 - .34 * soft(.66, .22, e) * soft(-.5, .0, X) - (bite ? bite[1] * Math.max(0, 1 - Math.abs(Math.atan2(Y, X) - bite[0]) / .34) ** .7 : 0) - .07 * vnoise(px * .16 + 60, py * .16 + 60, 999, ns + 8), wob = vnoise(px * .05 + 40, py * .05 + 40, 999, ns), vi = Math.round((py + 128) * K) * S + Math.round((px + 128) * K), vf = D[vi], vw = Math.max(1, G[vi]), vu = Math.min(vw, Math.max(0, vf)), v = Math.sqrt(vu * (2 * vw - vu));
       const inside = Math.min(1, Math.max(0, (lim - round) * 40)); let net = 0; if (inside > 0) { cellAt(d * (12 + 9 * d) + wob * 1.2 + 9, a * (10 + d * 7) + 60, ns, q);      // near the stem the holes are long and narrow, along the branches
         net = 1 - soft(.13, .28, q[1] - q[0]); const worn = soft(.78, 1.0, round / lim) * soft(-.4, .1, X); if (vnoise(px * .17 + 80, py * .17 + 80, 999, ns + 4) < worn * .44) net = 0; }      // the tips are worn: threads are gone and some ends are loose
-      if (x < 92 - 108 + slant * y + (vnoise(y * .5 + 50, 7, 999, ns) - .5) * 7) return; const c = Math.max(net * inside, round < lim + .03 || X < -.40 ? Math.min(1, Math.max(0, vf * K * .9 + .3)) : 0); if (c < .04) return; const n = vnoise(px * .7 + 90, py * .7 + 90, 999, ns + 2); paint(o, .42 + .40 * wob + .34 * (n - .5) + (v > 0 ? .10 : 0) + .18 * d); o[3] = Math.max(net * 1.8 * soft(1.0, -.6, vf), v * 1.3) + n * .7;      // the net stops at the side of a branch
+      if (x < 92 - 108 + slant * y + (vnoise(y * .5 + 50, 7, 999, ns) - .5) * 7) return; const c = Math.max(net * inside, round < lim + .03 || (X < -.40 && Math.abs(y) < 13) ? Math.min(1, Math.max(0, vf * K * .9 + .3)) : 0); if (c < .04) return; const n = vnoise(px * .7 + 90, py * .7 + 90, 999, ns + 2); const fade = soft(.34, .66, vnoise(px * .021 + 40, py * .021 + 40, 999, ns + 14) + .22 * (d - .5) + .16 * (n - .5)), arm = soft(-.6, .8, vf); paint(o, .60 + .52 * (wob - .5) + .44 * (n - .5) + .16 * d - .16 * arm, 1 - .17 * arm); if (lo[1] < 150) { mixc(o, [248, 230, 206], fade * .62 * (1 - arm)); const q = .82 + .36 * n; mixc(o, [150 * q, 120 * q, 82 * q], arm * (.97 - .30 * Math.min(1, d))); }      // the purple is faded: it is cream in some places. The branches are darker and brown
+      o[3] = Math.max(net * 1.8 * soft(1.0, -.6, vf), v * 1.3) + n * .7;      // the net stops at the side of a branch
       o[4] = Math.min(1, c * 1.3); o[5] = v > 0 ? .1 : .45;
     }, .05, .35, f.seed).canvas;
   }
@@ -457,7 +458,7 @@ function drawSnail(f, r) {
   }, kind === 'olive' || kind === 'cowrie' ? .95 : .6, .10, f.seed).canvas;
 }
 function drawShell(f) {
-  if (f.group === 'coral') { const c = drawCoral(f); if (!RAW.on) thicken(c.getContext('2d'), .8, 1.6, f.kind === 'fan' ? 'rgba(120,106,90,.6)' : '#968a78'); return c; }
+  if (f.group === 'coral') { const c = drawCoral(f); if (!RAW.on) thicken(c.getContext('2d'), .8, 1.6, f.kind === 'fan' ? 'rgba(150,118,80,.5)' : '#968a78'); return c; }
   const r = rngFrom(f.seed ^ 0x77c1), c = ({ cowrie: 1, olive: 1, moon: 1 }[f.kind] ? drawSnail : drawValves)(f, r); if (RAW.on) return c; thicken(c.getContext('2d'), .8, 1.6, f.hue === 5 ? 'rgba(190,164,110,.42)' : f.shell === 4 ? 'rgba(176,96,70,.55)' : '#8d7a68'); return c;
 }
 // How far to turn the picture of a wing shell so that it stands upright: the two wings of a pair open to the top, and one wing is like half of a pair. It reads the same two random numbers as drawValves.
