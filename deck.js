@@ -128,11 +128,23 @@ const DECK = (() => {
     const s = m * dpr, [sx, sy] = light.sun; k.shadowColor = 'rgba(40,35,36,.40)'; k.shadowBlur = 2.6 * dpr; k.shadowOffsetX = sx * 1.5 * dpr; k.shadowOffsetY = sy * 1.5 * dpr; k.drawImage(a, s, s); k.shadowColor = 'transparent'; k.drawImage(a, s, s);
     c.img = q; c.size = d + m * 2; c.sharp = sharp;
   }
+  // In a group, the newest session is first, and each session goes from large to small. Finds that came to the deck less than SESSION minutes apart are one session.
+  // Each find goes to the free place that is nearest to the start, on one of the two boards, so the small ones fill the space beside the large ones.
+  const SESSION = 45, AIR = 2.5;
   function arrange() {
-    const { rail, rows } = L, cell = (rail - GAP - THICK * 2) / rows, top = L.y; let x = Math.max(26, w * .07); cells = [];
-    for (const G of groups) { const n = G.list.length, cols = Math.ceil(n / rows), big = Math.max(...G.list.map(o => o.rad)); G.x0 = x; G.x1 = x + cols * cell;
-      G.list.forEach((o, i) => { const j = hash(o.r.s + 5) - .5, R = Math.max(cell * .24, o.rad / big * cell * .43), slack = cell * .46 - R; cells.push({ o, R, a: j * 1.1, x: x + cell * ((i / rows | 0) + .5) + j * slack * 1.2, y: top + (i % rows < rows / 2 ? 0 : L.bh + GAP) + (L.bh - THICK) * ((i % (rows / 2)) + .5) / (rows / 2) + 1 + (hash(o.r.s + 8) - .5) * slack, img: null, al: 0 }); }); x = G.x1 + 54; }
-    end = Math.max(0, x - 54 + 26 - w);
+    const { rail, rows } = L, cell = (rail - GAP - THICK * 2) / rows, room = L.bh - THICK; let x = Math.max(24, w * .06); cells = [];
+    for (const G of groups) {
+      const big = Math.max(...G.list.map(o => o.rad)), list = [...G.list].sort((a, b) => (b.r.t || 0) - (a.r.t || 0)); let n = 0; list.forEach((o, i) => { if (i && (list[i - 1].r.t || 0) - (o.r.t || 0) > SESSION) n++; o.part = n; }); list.sort((a, b) => a.part - b.part || b.rad - a.rad || a.r.s - b.r.s);
+      const lie = [[], []]; let x1 = x; G.x0 = x;
+      for (const o of list) {
+        const R = Math.max(cell * .24, o.rad / big * cell * .45), lo = R + 3, hi = room - R - 2; let best = null;
+        for (let b = 0; b < 2; b++) for (let k = 0; k <= 16; k++) { const y = lo + (hi - lo) * k / 16; let px = x + R; for (let q = lie[b].length - 1, m = 0; q >= 0 && m < 30; q--, m++) { const c = lie[b][q], d = R + c.R + AIR, v = Math.abs(y - c.y); if (v < d) px = Math.max(px, c.x + Math.sqrt(d * d - v * v)); } if (!best || px < best.x - .01) best = { x: px, y, b }; }
+        lie[best.b].push({ x: best.x, y: best.y, R }); x1 = Math.max(x1, best.x + R);
+        cells.push({ o, R, a: (hash(o.r.s + 5) - .5) * 1.1, x: best.x, y: L.y + best.b * (L.bh + GAP) + best.y, img: null, al: 0 });
+      }
+      G.x1 = x1; x = x1 + 46;
+    }
+    end = Math.max(0, x - 46 + 24 - w);
   }
   let rest = 0;
   function step(dt) {
