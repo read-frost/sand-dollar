@@ -310,13 +310,15 @@ function drawValves(f, r) {
   if (scal) { x0 = Math.min(x0, -.46); x1 = Math.max(x1, .46); }
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, K = 206 / Math.hypot(x1 - x0, y1 - y0) * (two ? 1.08 : scal || kind === 'lucine' ? 1.22 : 1.08), high = (scal ? .27 : kind === 'lucine' ? .21 : .19) * K * (inside ? -.8 : 1);
   const lines = wavy(r, [[9, 1], [26, .8], [70, .7]]), fine = wavy(r, [[44, 1], [84, .8]]), rays = wavy(r, [[11, .8], [24, 1], [60, .4]]), rim = wavy(r, [[8, 1], [30, .5], [90, .3]]), ns = f.seed % 9973, chip = r() < .2 ? .15 + r() * .7 : -9, ci = (r() * 3) | 0;
+  // Chips: [place, width, depth]. Two wings never break in the same way: often only one has a chip, or both have them in other places.
+  const chips = [[], []]; if (chip > 0) { if (!two) chips[0].push([chip, .022, .07]); else { const q = rngFrom(f.seed ^ 0xc41b), a = q() < .5 ? 0 : 1, one = () => [.007 + q() * .024, .035 + q() * .075]; chips[a].push([chip, ...one()]); if (q() < .35) chips[a].push([(chip + .12 + q() * .3 - .15) % .7 + .15, ...one()]); if (q() < .4) chips[1 - a].push([(chip + .20 + q() * .30 - .15) % .7 + .15, ...one()]); } }
   const zig = ark ? [[255, 252, 246], [226, 212, 192]] : pick(r, [[[[255, 238, 214], [212, 84, 44]], 3], [[[255, 244, 236], [150, 66, 112]], 2], [[[255, 212, 140], [206, 92, 34]], 2], [[[255, 232, 224], [214, 92, 96]], 3]]);
   return relief3((px, py, o) => {
     let X = (px * ct + py * st) * flip / K + cx, Y = (py * ct - px * st) / K + cy, side = 0;
     if (two) { side = X > 0 ? 1 : 0; const a = Math.abs(X) - .03, b = Y; Y = a * cf[side] - b * sf[side]; X = -(b * cf[side] + a * sf[side]);
       if (Math.abs(a + .03) < .045 && b > -.10 && b < .22) { const q = 1 - Math.abs(a + .03) / .045; o[0] = 120; o[1] = 78; o[2] = 40; o[3] = q * 4 + 4; o[4] = Math.min(1, q * 3) * soft(-.10, -.06, b) * soft(.22, .15, b); } }     // the dark band that holds them together
     let A = Math.atan2(X, -Y) / TAU * NA; if (A < 0) A += NA; const i = Math.min(NA - 1, A | 0), t = A - i, R = v.R[i] + (v.R[i + 1] - v.R[i]) * t, u = v.U[i] + (v.U[i + 1] - v.U[i]) * t, D = Math.hypot(X, Y);
-    const fan = Math.atan2(X, Y), wave = N ? Math.cos(fan / 1.84 * N * TAU) * (1 - soft(.90, .98, Math.abs(fan))) : 0; let edge = 1 + (N ? wave * .020 : 0) - (along(rim, u) ** 3) * (.022); let bite = 0; if (chip > 0) bite = .07 * Math.exp(-(((u - chip) / .022) ** 2)) * (.7 + .6 * along(rim, (u * 5) % 1));
+    const fan = Math.atan2(X, Y), wave = N ? Math.cos(fan / 1.84 * N * TAU) * (1 - soft(.90, .98, Math.abs(fan))) : 0; let edge = 1 + (N ? wave * .020 : 0) - (along(rim, side ? 1 - u : u) ** 3) * (.022); let bite = 0; for (const [at, wide, deep] of chips[side]) bite = Math.max(bite, deep * Math.exp(-(((u - at) / wide) ** 2)) * (.7 + .6 * along(rim, (u * 5 + side * .37) % 1)));
     const g = D / R / edge, cover = Math.min(1, Math.max(0, (1 - bite - g) * R * K + .5));
     if (scal && g > 1 && Math.abs(X) < .52 && Y > -.05 && Y < Math.abs(X) * 1.25) {     // the two ears of a scallop; one is larger
       const q = Math.abs(X), end = X * big > 0 ? .50 : .38, y = Y + .05, e = Math.min(1, (end - (X * big > 0 ? .13 * Math.sin(Math.min(1, y / .42) * 2.6) : .16 * y) - q) * K, y * K); if (e > 0) {
