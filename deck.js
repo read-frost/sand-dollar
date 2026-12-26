@@ -136,7 +136,11 @@ const DECK = (() => {
     for (const G of groups) {
       const big = Math.max(...G.list.map(o => o.rad)), list = [...G.list].sort((a, b) => (b.r.t || 0) - (a.r.t || 0)); let n = 0; list.forEach((o, i) => { if (i && (list[i - 1].r.t || 0) - (o.r.t || 0) > SESSION) n++; o.part = n; }); list.sort((a, b) => a.part - b.part || b.rad - a.rad || a.r.s - b.r.s);
       const lie = [[], []]; let x1 = x; G.x0 = x; G.less = 0;
-      for (const o of list) {
+      // Wing shells stand in straight lines, all upright. A column goes over both boards.
+      const wing = list[0].f.shell === 4, lanes = Math.max(2, rows & ~1), sizes = list.map(o => Math.max(cell * .24, o.rad / big * cell * .45));
+      if (wing) for (let i = 0; i < list.length; i += lanes) {
+        const R = Math.max(...sizes.slice(i, i + lanes)); if (i) x1 += AIR; list.slice(i, i + lanes).forEach((o, k) => { const b = k < lanes / 2 ? 0 : 1, q = k % (lanes / 2); cells.push({ o, G, R: sizes[i + k], a: upright(o.f) + (hash(o.r.s + 5) - .5) * .12, x: x1 + R, y: L.y + b * (L.bh + GAP) + 3 + (room - 3) * (q + .5) / (lanes / 2), img: null, al: 0 }); }); x1 += R * 2;
+      } else for (const o of list) {
         const R = Math.max(cell * .24, o.rad / big * cell * .45), lo = R + 3, hi = room - R - 2; let best = null;
         for (let b = 0; b < 2; b++) for (let k = 0; k <= 16; k++) { const y = lo + (hi - lo) * k / 16; let px = x + R; for (let q = lie[b].length - 1, m = 0; q >= 0 && m < 30; q--, m++) { const c = lie[b][q], d = R + c.R + AIR, v = Math.abs(y - c.y); if (v < d) px = Math.max(px, c.x + Math.sqrt(d * d - v * v)); } if (!best || px < best.x - .01) best = { x: px, y, b }; }
         lie[best.b].push({ x: best.x, y: best.y, R }); x1 = Math.max(x1, best.x + R);

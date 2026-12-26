@@ -371,6 +371,8 @@ function drawShell(f) {
   if (f.shell > 1 && f.shell < 4 && f.group === 'coral') return drawWhite(f);
   const r = rngFrom(f.seed ^ 0x77c1), c = ({ cowrie: 1, olive: 1, moon: 1 }[f.kind] ? drawSnail : drawValves)(f, r); if (RAW.on) return c; thicken(c.getContext('2d'), .8, 1.6, f.shell === 4 ? 'rgba(176,96,70,.55)' : '#8d7a68'); return c;
 }
+// How far to turn the picture of a wing shell so that it stands upright: a pair like a butterfly, one wing like half of it. It reads the same two random numbers as drawValves.
+const upright = f => { const r = rngFrom(f.seed ^ 0x77c1), turn = f.turn ?? r() * TAU, flip = r() < .5 ? -1 : 1; return (f.pair ? 0 : -flip * TAU / 4) - turn; };
 const drawFind = (f, K) => f.shell ? drawShell(f) : drawDollar(f, K);
 
 // ---------- reef life ----------
