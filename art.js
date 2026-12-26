@@ -205,6 +205,11 @@ function drawDollar(f, K = 1) {
     }
     Z[o] = z; C[p] = R_; C[p + 1] = G_; C[p + 2] = B_; C[p + 3] = cover * 255; if (shade < 0) Z[o] += 1e4; else Z[o] = z; if (shade > 0 && shade < 1) { C[p] *= shade; C[p + 1] *= shade * (1 - (1 - shade) * .10); C[p + 2] *= shade * (1 - (1 - shade) * .22); }
   }
+  if (RAW.on) {
+    const H = new Float32Array(S * S), F = new Float32Array(S * S * 5);
+    for (let o = 0; o < S * S; o++) { const p = o * 4, j = o * 5; if (!C[p + 3]) continue; const X = (o % S + .5 - S / 2) / R, Y = ((o / S | 0) + .5 - S / 2) / R, q2 = X * X + Y * Y, cut = Z[o] > 5e3; H[o] = 12 + (cut ? -6.5 * q2 - 2.6 * q2 * q2 - 1.6 : Z[o]); F[j] = C[p]; F[j + 1] = C[p + 1]; F[j + 2] = C[p + 2]; F[j + 3] = C[p + 3] / 255; F[j + 4] = cut ? -1 : 0; }
+    RAW.last = { S, H, C: F, gloss: 0 }; return null;
+  }
   // Light from the upper left. Chalk is soft: light goes a little way into it, so its shaded side stays warm and bright.
   const c = mk(S), out = c.getContext('2d'), im = out.createImageData(S, S), d = im.data;
   for (let j = 1; j < S - 1; j++) for (let i = 1; i < S - 1; i++) {
@@ -236,7 +241,14 @@ function drawWhite(f) {
     x.globalCompositeOperation = 'source-atop';
     for (const [a, b, w] of lumps) for (let i = 0; i < 4; i++) { const u = r() * TAU, d = Math.sqrt(r()) * w, px = a + Math.cos(u) * d, py = b + Math.sin(u) * d, q = .8 + r() * .8; dot(x, px + .7, py + .8, q + .7, 'rgba(255,255,255,.85)'); dot(x, px, py, q, 'rgba(128,116,98,.55)'); }   // the small cups of the coral animals
     for (let i = 0; i < 4; i++) dot(x, x0 + r() * (x1 - x0), y0 + r() * (y1 - y0), 10 + r() * 14, 'rgba(176,160,128,.16)');
-    x.restore(); x.scale(1 / k, 1 / k); x.rotate(-turn);  bevel(x, 7, .5, .42); bevel(x, 2.5, .4, .28); thicken(x, 2, 5, '#9a9080');
+    x.restore();
+    if (RAW.on) {
+      const S = 256, H = new Float32Array(S * S), F = new Float32Array(S * S * 5), al = x.getImageData(0, 0, S, S).data, ct = Math.cos(turn) * k, st = Math.sin(turn) * k, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, g = grain();
+      for (const [a, b, w] of lumps) { const u = a - mx, v = b - my, cx = 128 + u * ct - v * st, cy = 128 + u * st + v * ct, q = w * k; for (let j = Math.max(0, cy - q | 0); j <= Math.min(S - 1, cy + q); j++) for (let i = Math.max(0, cx - q | 0); i <= Math.min(S - 1, cx + q); i++) { const h = q * q - (i - cx) ** 2 - (j - cy) ** 2; if (h > 0) H[j * S + i] = Math.max(H[j * S + i], q * .5 + Math.sqrt(h)); } }
+      for (let o = 0; o < S * S; o++) { const p = o * 4, j = o * 5; if (!al[p + 3]) { H[o] = 0; continue; } F[j] = al[p]; F[j + 1] = al[p + 1]; F[j + 2] = al[p + 2]; F[j + 3] = al[p + 3] / 255; H[o] += (al[p] - 230) * .035 + g[(o + f.seed) & 65535] * .5; }
+      RAW.last = { S, H, C: F, gloss: .05 }; return null;
+    }
+    x.scale(1 / k, 1 / k); x.rotate(-turn);  bevel(x, 7, .5, .42); bevel(x, 2.5, .4, .28); thicken(x, 2, 5, '#9a9080');
   }
   return x.canvas;
 }
@@ -264,9 +276,13 @@ const mixc = (o, c, k) => { o[0] += (c[0] - o[0]) * k; o[1] += (c[1] - o[1]) * k
 
 // at(x, y, o): colour o[0..2], height o[3] in pixels, cover o[4] (0 to 1) and how thin it is o[5] (0 = solid) of the point x, y.
 // Then light falls on the heights. Light also goes through thin shell: its dark side glows in its own colour.
+// RAW.on: do not draw the light, only give the colours, the heights and how thin it is. The deck makes its own light from them (deck.js).
+const RAW = { on: false, last: null };
+function rawFind(f) { RAW.on = true; try { drawFind(f); return RAW.last; } finally { RAW.on = false; RAW.last = null; } }
 function relief3(at, gloss, rough, seed) {
   const S = 256, H = new Float32Array(S * S), C = new Float32Array(S * S * 5), o = [0, 0, 0, 0, 0, 0], c = mk(S).getContext('2d'), im = c.createImageData(S, S), d = im.data, g = grain(), go = seed & 65535;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = y * S + x; o[3] = o[4] = o[5] = 0; at(x - 128, y - 128, o); H[i] = o[3]; if (o[4] > 0) { const j = i * 5; C[j] = o[0]; C[j + 1] = o[1]; C[j + 2] = o[2]; C[j + 3] = o[4]; C[j + 4] = o[5]; H[i] += g[(i + go) & 65535] * rough; } }
+  if (RAW.on) { RAW.last = { S, H, C, gloss }; return c; }
   for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
     const i = y * S + x, j = i * 5, a = C[j + 3]; if (!a) continue;
     const dx = (H[i - 1] - H[i + 1]) * .5, dy = (H[i - S] - H[i + S]) * .5, n = 1 / Math.sqrt(1 + dx * dx + dy * dy), thin = C[j + 4];
@@ -349,7 +365,7 @@ function drawSnail(f, r) {
 }
 function drawShell(f) {
   if (f.shell > 1 && f.shell < 4 && f.group === 'coral') return drawWhite(f);
-  const r = rngFrom(f.seed ^ 0x77c1), c = ({ cowrie: 1, olive: 1, moon: 1 }[f.kind] ? drawSnail : drawValves)(f, r); thicken(c.getContext('2d'), .8, 1.6, f.shell === 4 ? 'rgba(176,96,70,.55)' : '#8d7a68'); return c;
+  const r = rngFrom(f.seed ^ 0x77c1), c = ({ cowrie: 1, olive: 1, moon: 1 }[f.kind] ? drawSnail : drawValves)(f, r); if (RAW.on) return c; thicken(c.getContext('2d'), .8, 1.6, f.shell === 4 ? 'rgba(176,96,70,.55)' : '#8d7a68'); return c;
 }
 const drawFind = (f, K) => f.shell ? drawShell(f) : drawDollar(f, K);
 

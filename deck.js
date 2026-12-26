@@ -74,7 +74,45 @@ const DECK = (() => {
   // ---------- the picture ----------
   let cv, g, on = false, w, h, dpr, L, light, groups = [], cells = [], at = 0, v = 0, end = 0, press = null, last = 0, shown = 0, calm = false, close_, inset = 0, keys = 0, still = 0, bar = 0;
   // One find with its shadow and, when it is wet, the dark place on the wood below it. It dries from its thin edge to the middle.
+  // ---------- the light on a find ----------
+  // Each find has colours and heights. The sun, the open sky and the pale wood light it, in linear light. It throws a shadow on the wood and on itself; thin shells let some light through.
+  const LIN = Float32Array.from({ length: 256 }, (_, i) => (i / 255) ** 2.2), OUT = Uint8ClampedArray.from({ length: 4097 }, (_, i) => 255 * (i / 4096) ** (1 / 2.2) + .5);
+  function lit(o, turn, sun, raw) {
+    const { S, H, C, gloss } = raw, hs = S >> 1, len = Math.hypot(sun[0], sun[1]), te = 1 / len, ca = Math.cos(turn), sa = Math.sin(turn), wx = -sun[0] / len, wy = -sun[1] / len, lx = wx * ca + wy * sa, ly = wy * ca - wx * sa;      // lx, ly: to the sun, in the picture of the find
+    const lz = 1 / Math.sqrt(1 + len * len), lh = lz * len, hz = Math.sqrt((1 + lz) / 2), hh = lh / (2 * hz), dry = o.dry, wet = 1 - soft(0, .72, dry), bleach = soft(.35, 1, dry), shell = o.shell, chalk = shell ? .04 : .22, FULL = shell ? .74 : .70, OPEN = shell ? .27 : .36;
+    let low = 0, top = 0; for (let i = 0; i < H.length; i++) if (C[i * 5 + 3] > .5) { if (H[i] < low) low = H[i]; if (H[i] > top) top = H[i]; } top -= low; const lift = shell && gloss > .06 ? low < 0 ? 1.25 : 1.75 - .55 * soft(38, 50, top) : 1; top *= lift; if (low < 0 || lift > 1) for (let i = 0; i < H.length; i++) if (C[i * 5 + 3] > 0) H[i] = (H[i] - low) * lift;
+    // half-size heights for the shadows; -9: nothing here
+    const B = new Float32Array(hs * hs).fill(-9), mean = [0, 0, 0]; let area = 0, thinA = 0;
+    for (let y = 0; y < hs; y++) for (let x = 0; x < hs; x++) { const i = (y * 2) * S + x * 2; if (C[i * 5 + 3] > .5) { B[y * hs + x] = Math.max(H[i], H[i + 1], H[i + S], H[i + S + 1]); area++; thinA += Math.max(0, C[i * 5 + 4]); for (let k = 0; k < 3; k++) mean[k] += Math.min(255, C[i * 5 + k]); } }
+    area = area || 1; thinA /= area; const reach = Math.min(110, top * len + 6), ray = (x, y, h, near) => { let v = 0; for (let s = near; s < reach; s += 1.6 + s * .10) { const X = (x + lx * s) * .5, Y = (y + ly * s) * .5; if (X < 0 || Y < 0 || X >= hs - 1 || Y >= hs - 1) { if ((X < 0 && lx <= 0) || (Y < 0 && ly <= 0) || (X >= hs - 1 && lx >= 0) || (Y >= hs - 1 && ly >= 0)) break; continue; } const b = B[(Y | 0) * hs + (X | 0)]; if (b < 0) continue; const q = (b - h - s * te) / (1.4 + s * .20) + .5; if (q > v) { v = q; if (v >= 1) return 1; } } return v; };
+    // shade in low places: how far a point is below the mean height around it
+    const soften = (a, w, h, r) => { const t = new Float32Array(a.length); for (let n = 0; n < 2; n++) { for (let y = 0; y < h; y++) { let v = 0; for (let x = -r; x < w; x++) { if (x + r < w) v += a[y * w + x + r]; if (x - r - 1 >= 0) v -= a[y * w + x - r - 1]; if (x >= 0) t[y * w + x] = v / (2 * r + 1); } } for (let x = 0; x < w; x++) { let v = 0; for (let y = -r; y < h; y++) { if (y + r < h) v += t[(y + r) * w + x]; if (y - r - 1 >= 0) v -= t[(y - r - 1) * w + x]; if (y >= 0) a[y * w + x] = v / (2 * r + 1); } } } return a; };
+    const near = soften(B.map(v => Math.max(0, v)), hs, hs, 3), own = new Float32Array(hs * hs); for (let y = 0; y < hs; y++) for (let x = 0; x < hs; x++) { const b = B[y * hs + x]; if (b >= 0) own[y * hs + x] = ray(x * 2 + 1, y * 2 + 1, b + .5, 3); }
+    soften(own, hs, hs, 1);
+    const c = mk(S), k = c.getContext('2d'), im = k.createImageData(S, S), d = im.data, ox = (hash(o.r.s) - .5) * .14, oy = (hash(o.r.s + 1) - .5) * .14, wr = .66 * wet, wk = soft(0, .3, wet), SUNC = [1.06, 1, .92], SKY = [.90, .98, 1.10], pale = shell ? .13 : o.pale ? .12 : .40, wetc = shell ? [.72, .70, .68] : [.62, .58, .515], mix = bleach * pale;
+    for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
+      const i = y * S + x, j = i * 5, a = C[j + 3]; if (!a) continue; const p = i * 4, z = H[i], T = C[j + 4], cut = T < 0, thin = cut ? 0 : T, at_ = q => C[q * 5 + 3] > .3 && C[q * 5 + 4] >= 0 ? H[q] : z;
+      const dx = cut ? 0 : (at_(i - 1) - at_(i + 1)) * .5, dy = cut ? 0 : (at_(i - S) - at_(i + S)) * .5, nz = 1 / Math.sqrt(1 + dx * dx + dy * dy), nx = dx * nz, ny = dy * nz, m = (y >> 1) * hs + (x >> 1), sh = 1 - own[m], ao = 1 - .42 * soft(0, 9, near[m] - z) , side = nx * lx + ny * ly;
+      const wd = Math.hypot((x / S) - .5 - ox, (y / S) - .5 - oy), W = wk * (1 - soft(wr - .15, wr + .06, wd)), wrap = chalk + thin * .22, raw = side * lh + nz * lz, sunny = Math.max(0, (raw + wrap) / (lz + wrap)) * sh;
+      const sky = OPEN * (.62 + .38 * nz) * ao, wood = .10 * (1 - nz) * (1 - .5 * W), through = thin * .34 * (.35 + .65 * sh) * Math.max(0, 1.1 - Math.max(0, raw / lz)), G = gloss * (1 - .6 * bleach) * (1 - W) + W * (shell ? 1.25 : .55), h = Math.max(0, side * hh + nz * hz);
+      const fr = (1 - nz) ** 2.5 * .16 * G, sp = G > 0 && h > .8 ? (h ** 22 * .075 + h ** (90 + 260 * W) * (.42 + .55 * W)) * G * sh : 0;
+      for (let q = 0; q < 3; q++) { let v = Math.min(255, C[j + q]); v += ([250, 246, 238][q] - v) * mix; let A = LIN[v | 0]; A *= 1 - W * (1 - wetc[q]); let L = A * (SUNC[q] * FULL * Math.min(1.45, sunny) + SKY[q] * sky + wood) + A * A * through + SUNC[q] * sp + SKY[q] * fr; if (L > .74) L = .74 + .26 * (1 - Math.exp((.74 - L) / .26)); d[p + q] = OUT[Math.min(4096, L * 4096) | 0]; }
+      d[p + 3] = 255 * a * (1 - Math.max(0, thin) * .16);
+    }
+    k.putImageData(im, 0, 0);
+    // The shadow on the wood: dark and sharp where the find touches the wood, soft and pale far away. A thin shell gives it some of its own colour.
+    const M = 80, n = (S + M * 2) >> 1, sum = new Float32Array(n * n), touch = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = x * 2 + 1 - M, Y = y * 2 + 1 - M, bx = X >> 1, by = Y >> 1, on = bx >= 0 && by >= 0 && bx < hs && by < hs && B[by * hs + bx] >= 0; touch[y * n + x] = on ? 1 : 0; sum[y * n + x] = on ? 1 : ray(X, Y, 0, 1); }
+    soften(touch, n, n, 2); soften(sum, n, n, 1); const e = mk(n), g2 = e.getContext('2d'), si = g2.createImageData(n, n), t = thinA * .55, col = [34, 30, 36].map((v, q) => v + (mean[q] / area * .62 - v) * t), sd = si.data;
+    for (let i = 0; i < n * n; i++) { const v = 1 - (1 - .47 * (1 - .25 * t) * Math.min(1, sum[i])) * (1 - .50 * soft(.05, .9, touch[i])); if (v < .004) continue; sd[i * 4] = col[0]; sd[i * 4 + 1] = col[1]; sd[i * 4 + 2] = col[2]; sd[i * 4 + 3] = 255 * v; }
+    g2.putImageData(si, 0, 0); return { pic: c, dark: e, part: (S + M * 2) / S };
+  }
   function stamp(c, sharp) {
+    if (sharp) {
+      const l = lit(c.o, c.a, light.sun, c.raw || rawFind(c.o.f)), d = c.R * 256 / 98, size = d * l.part, q = mk(Math.ceil(size * dpr)), k = q.getContext('2d'), D = q.width, wet = 1 - soft(0, .72, c.o.dry); k.imageSmoothingQuality = 'high'; k.translate(D / 2, D / 2); k.rotate(c.a);
+      if (wet > .01) { const away = 4e3; k.shadowColor = `rgba(38,34,30,${.30 * wet})`; k.shadowBlur = 9 * dpr; k.shadowOffsetX = away; k.setTransform(1, 0, 0, 1, D / 2 - away, D / 2 + dpr); k.rotate(c.a); k.drawImage(l.pic, -d * dpr / 2, -d * dpr / 2, d * dpr, d * dpr); k.shadowColor = 'transparent'; k.shadowOffsetX = 0; k.setTransform(1, 0, 0, 1, D / 2, D / 2); k.rotate(c.a); }   // the damp wood
+      k.drawImage(l.dark, -D / 2, -D / 2, D, D); k.drawImage(l.pic, -d * dpr / 2, -d * dpr / 2, d * dpr, d * dpr);
+      if (c.img) { c.old = c.img; c.oldSize = c.size; c.mix = 0; } c.img = q; c.size = size; c.sharp = true; c.raw = null; return;
+    }
     const d = c.R * 256 / 98, m = 16, q = mk(Math.ceil((d + m * 2) * dpr)), k = q.getContext('2d'), a = mk(Math.ceil(d * dpr)), p = a.getContext('2d'), D = a.width, dry = c.o.dry, wet = 1 - soft(.0, .72, dry), bleach = soft(.35, 1, dry), pic = c.o.pic(sharp), shell = c.o.shell;
     p.imageSmoothingQuality = 'high'; p.translate(D / 2, D / 2); p.rotate(c.a); p.drawImage(pic, -D / 2, -D / 2, D, D); p.setTransform(1, 0, 0, 1, 0, 0);
     p.globalCompositeOperation = 'source-atop'; p.fillStyle = shell ? `rgba(250,244,234,${.13 * bleach})` : `rgba(250,246,238,${(c.o.pale ? .12 : .40) * bleach})`; p.fillRect(0, 0, D, D);
@@ -96,10 +134,13 @@ const DECK = (() => {
       G.list.forEach((o, i) => { const j = hash(o.r.s + 5) - .5, R = Math.max(cell * .24, o.rad / big * cell * .43), slack = cell * .46 - R; cells.push({ o, R, a: j * 1.1, x: x + cell * ((i / rows | 0) + .5) + j * slack * 1.2, y: top + (i % rows < rows / 2 ? 0 : L.bh + GAP) + (L.bh - THICK) * ((i % (rows / 2)) + .5) / (rows / 2) + 1 + (hash(o.r.s + 8) - .5) * slack, img: null, al: 0 }); }); x = G.x1 + 54; }
     end = Math.max(0, x - 54 + 26 - w);
   }
+  let rest = 0;
   function step(dt) {
     if (!press) { if (keys) v += (keys * 1500 - v) * Math.min(1, dt * 6); at += v * dt; v *= Math.exp(-dt * (keys ? 0 : 1.25)); if (Math.abs(v) < 4 && !keys) v = 0; const over = at < 0 ? at : at > end ? at - end : 0; if (over) { v *= Math.exp(-dt * 14); at -= over * Math.min(1, dt * 11); } }
-    const lo = at - 150, hi = at + w + 150, t = performance.now(), slow = Math.abs(v) < 260; let one = false; still = Math.abs(v) < 20 && !press ? still + 1 : 0;
-    for (const c of cells) { if (c.x < lo - w * 2 || c.x > hi + w * 2) { c.img = null; c.al = 0; continue; } if (c.x < lo || c.x > hi) continue; if (!c.img && performance.now() - t < 9) stamp(c, false); if (c.img) { c.al = Math.min(1, c.al + dt * 6); if (!c.sharp && !one && slow && still > 5) { one = true; still = 2; stamp(c, true); } } }
+    const lo = at - 150, hi = at + w + 150, t = performance.now(), slow = Math.abs(v) < 520; let next = null, best = 1e9; still = Math.abs(v) < 20 && !press ? still + 1 : 0;
+    for (const c of cells) { if (c.old && (c.mix += dt * 3.5) >= 1) c.old = null; if (c.x < lo - w * 2 || c.x > hi + w * 2) { c.img = c.old = c.raw = null; c.sharp = false; c.al = 0; continue; } if (c.x < lo || c.x > hi) { if (!c.sharp && c.x > lo - w && c.x < hi + w) { const far = 1e4 + Math.abs(c.x - at - w / 2); if (still > 14 && far < best) { best = far; next = c; } } continue; } if (!c.img && performance.now() - t < 9) stamp(c, false); if (c.img) { c.al = Math.min(1, c.al + dt * 6); if (!c.sharp && slow) { const far = Math.abs(c.x + v * .35 - at - w / 2) * (c.raw ? 0 : 1); if (far < best) { best = far; next = c; } } } }
+    // One find gets its real light at a time, in two steps with frames between them, so the deck glides on
+    if (next && ++rest > (still > 5 ? 1 : 2)) { rest = 0; if (next.raw) { stamp(next, true); if (best > 9e3) next.old = null; } else next.raw = rawFind(next.o.f); }
   }
   function draw() {
     const { rail, bh, y } = L, [sx, sy] = light.sun; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
@@ -108,7 +149,7 @@ const DECK = (() => {
     { const o = 34 + 44 * (sy - .5), e = 26, a = y + o, b = y + rail + o, f = g.createLinearGradient(0, a - e, 0, b + e), n = (b - a + 2 * e), c = 'rgba(62,58,74,', q = e * 2 / n; f.addColorStop(0, c + '0)'); f.addColorStop(q * .5, c + '.24)'); f.addColorStop(q, c + '.47)'); f.addColorStop(1 - q, c + '.47)'); f.addColorStop(1 - q * .5, c + '.24)'); f.addColorStop(1, c + '0)'); g.fillStyle = f; g.fillRect(0, a - e, w, n); }
     g.fillStyle = 'rgba(28,24,23,.74)'; g.fillRect(0, y + 7, w, rail - 8.5);   // it is dark between the boards
     for (const b of [0, 1]) { const off = b * LONG * .43 + 200, first = Math.floor((at + off) / LONG), yy = y + b * (bh + GAP); for (let i = first; i * LONG - off - at < w; i++) { const p = wood.pics[((i + b * 2) % 4 + 4) % 4], x = i * LONG - off - at, flip = hash(i + b * 7) > .5; g.save(); g.translate(x, yy + (hash(i * 3 + b) - .5) * 1.6); if (flip) { g.translate(LONG, 0); g.scale(-1, 1); } g.drawImage(p, 1, 0, LONG - 2, bh); g.restore(); } }
-    for (const c of cells) if (c.img) { const x = c.x - at; if (x < -90 || x > w + 90) continue; g.globalAlpha = c.al; g.drawImage(c.img, x - c.size / 2, c.y - c.size / 2, c.size, c.size); } g.globalAlpha = 1;
+    for (const c of cells) if (c.img) { const x = c.x - at; if (x < -90 || x > w + 90) continue; if (c.old) { g.globalAlpha = c.al; g.drawImage(c.old, x - c.oldSize / 2, c.y - c.oldSize / 2, c.oldSize, c.oldSize); } g.globalAlpha = c.old ? c.al * clamp(c.mix) : c.al; g.drawImage(c.img, x - c.size / 2, c.y - c.size / 2, c.size, c.size); } g.globalAlpha = 1;
     // the time of day colours all of it
     const [a, b, c] = light.tint, m = Math.max(a, b, c); g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${255 * a / m | 0},${255 * b / m | 0},${255 * c / m | 0})`; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over';
     // how many: above each group. The number stays on the screen while you see its group.
