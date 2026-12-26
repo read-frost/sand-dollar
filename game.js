@@ -549,9 +549,9 @@ function toDeck() {
   const t = Math.round(Date.now() / 6e4), by = new Map(), d = $('deck'); for (const r of inBag()) r.t = t; haul.length = 0; store(); letGo();
   for (const r of [...save.finds].reverse()) { const f = describeFind(r.s, r.h, r.m, r.b), kind = rowOf(f), o = { r, f, rad: f.r, shell: !!r.h, pale: !r.h && f.tone === 'white', dry: clamp((t - r.t) / DRY), pic: sharp => sharp ? drawFind(f) : thumb(r) }; by.has(kind) ? by.get(kind).push(o) : by.set(kind, [o]); }
   const groups = ROWS.filter(k => by.has(k)).map(kind => ({ kind, list: by.get(kind).sort((a, b) => b.r.t - a.r.t) })); $('rail').setAttribute('aria-label', groups.map(q => `${q.kind}: ${q.list.length}`).join(', '));
-  clearTimeout(deckT); d.classList.remove('away', 'show'); if (!d.open) d.showModal(); DECK.open($('rail'), groups, { sun: (([x, y], l) => { y = Math.max(y, l * .42); const k = l / Math.hypot(x, y); return [x * k, y * k]; })(SUN, light_.len), tint: (light_.s > 0 ? [1.045, .98, .915] : [1.03, .99, .95]).map(v => lerp(1, v, light_.low)) }); d.offsetWidth; d.classList.add('show'); sfx('land'); if ($('shelf').open) shut(); bag();
+  clearTimeout(deckT); d.classList.remove('away', 'show'); if (!d.open) d.showModal(); edgeColour(true); DECK.open($('rail'), groups, { sun: (([x, y], l) => { y = Math.max(y, l * .42); const k = l / Math.hypot(x, y); return [x * k, y * k]; })(SUN, light_.len), tint: (light_.s > 0 ? [1.045, .98, .915] : [1.03, .99, .95]).map(v => lerp(1, v, light_.low)) }); d.offsetWidth; d.classList.add('show'); sfx('land'); if ($('shelf').open) shut(); bag();
 }
-function offDeck() { const d = $('deck'); if (!d.open || d.classList.contains('away')) return; d.classList.add('away'); d.classList.remove('show'); deckT = setTimeout(() => { DECK.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }
+function offDeck() { const d = $('deck'); if (!d.open || d.classList.contains('away')) return; edgeColour(false); d.classList.add('away'); d.classList.remove('show'); deckT = setTimeout(() => { DECK.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }
 $('todeck').onclick = toDeck; $('deck').querySelector('.close').onclick = offDeck; $('deck').addEventListener('cancel', e => { e.preventDefault(); offDeck(); });
 function shut() { const d = $('shelf'); if (!d.open || d.classList.contains('away')) return; NET.leave(); pullBag(0, false); d.classList.add('away'); d.classList.remove('show'); shutT = setTimeout(() => { NET.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }   // the bag slides down and out of the screen
 // Your finger pulls the bag down: it follows, and the blur behind it gets weaker. by: how far
@@ -605,6 +605,13 @@ const D = { x: cw / 2, y: ch / 2, vx: 0, vy: 0, s: 0, sv: 0, a: 0 };   // mouse 
 // ---------- each frame ----------
 // The time of day. It goes from after sunrise to before sunset and back again, slower at both ends, so there is no night and no jump. save.day: 0 morning, 1 evening, 2 morning again
 const HAZE = [[[.60, .84, .91], [.36, .80, .90], [.42, .76, .80]], [[.16, .54, .72], [.06, .50, .70], [.07, .36, .50]]];   // far water in the morning, at midday and in the evening: near the middle, and at the edge
+// The phone draws a soft gradient at the top of the screen, in the colour of the page. So the page has the colour of what is there: the water at this time of day, the sand when you dive, or the dry sand of the deck.
+const edge = { at: 0, now: [75, 188, 198] };
+function edgeColour(deck) {
+  const L = light_, d = clamp(me.d), sand = [.67, .70, .70], to = deck ? [.92, .885, .82].map((v, i) => v * lerp(1, (L.s > 0 ? [1.03, .97, .90] : [1.02, .99, .95])[i], L.low)) : sand.map((v, i) => lerp(lerp(L.scatter[i], L.deep[i], .36) + [.08, .02, -.015][i], v * L.tint[i], d * d * (3 - 2 * d))), c = to.map(v => clamp(v) * 255 | 0);
+  if (Math.max(...c.map((v, i) => Math.abs(v - edge.now[i]))) < 4) return; edge.now = c; const css = `rgb(${c})`; document.body.style.backgroundColor = css;
+  const old = document.querySelector('meta[name=theme-color]'); if (old) { const m = old.cloneNode(); m.content = css; old.replaceWith(m); }   // a new element: some phones look at the colour again only then
+}
 // The shafts of sunlight. Each one has a fixed place in the sea; it slowly becomes bright and weak, as the waves above it move. Fills shafts and gives their number.
 const shafts = new Float32Array(84 * 4), chance = (x, y, k) => { let h = Math.imul(x * 73 + k * 911 + 5, 374761393) ^ Math.imul(y * 179 + 11, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 function sunShafts(vw, vh, q) {
@@ -618,6 +625,7 @@ function sunShafts(vw, vh, q) {
   return c;
 }
 function sunMoves(dt) {
+  if ((edge.at -= dt) < 0) { edge.at = .5; edgeColour(false); }
   save.day = ((save.day ?? .3) + dt / DAYLONG) % 2; const s = -.82 * Math.cos(Math.PI * save.day), low = Math.abs(s) ** 1.6, late = s > 0 ? 1 : 0, a = Math.atan2(.78, .62) + s * 1.8, len = lerp(.74, 1.7, low), z = lerp(.73, .56, low), side = Math.sqrt(1 - z * z);
   SUN[0] = Math.cos(a) * len; SUN[1] = Math.sin(a) * len; SUNDIR[0] = -Math.cos(a) * side; SUNDIR[1] = -Math.sin(a) * side; SUNDIR[2] = z; const L = light_, to = late ? [lerp(1.27, 1.20, me.d), lerp(.985, .985, me.d), lerp(.90, .87, me.d)] : [lerp(1.30, 1.16, me.d), .99, .94], cool = late ? [.80, .92, 1.05] : [.90, .98, 1.10], beam = late ? [1.10, .92, .66] : [1.0, .93, .80];
   L.low = low; L.len = len; L.s = s; for (let i = 0; i < 3; i++) { L.tint[i] = lerp(1, to[i], low); L.shade[i] = lerp(1, cool[i], low); L.beam[i] = lerp([.75, .97, 1][i], beam[i], low); L.scatter[i] = lerp(HAZE[0][1][i], HAZE[0][late * 2][i], low); L.deep[i] = lerp(HAZE[1][1][i], HAZE[1][late * 2][i], low); }

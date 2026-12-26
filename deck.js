@@ -109,7 +109,7 @@ const DECK = (() => {
   function stamp(c, sharp) {
     if (sharp) {
       const l = lit(c.o, c.a, light.sun, c.raw || rawFind(c.o.f)), d = c.R * 256 / 98, size = d * l.part, q = mk(Math.ceil(size * dpr)), k = q.getContext('2d'), D = q.width, wet = 1 - soft(0, .72, c.o.dry); k.imageSmoothingQuality = 'high'; k.translate(D / 2, D / 2); k.rotate(c.a);
-      if (wet > .01) { const away = 4e3; k.shadowColor = `rgba(38,34,30,${.30 * wet})`; k.shadowBlur = 9 * dpr; k.shadowOffsetX = away; k.setTransform(1, 0, 0, 1, D / 2 - away, D / 2 + dpr); k.rotate(c.a); k.drawImage(l.pic, -d * dpr / 2, -d * dpr / 2, d * dpr, d * dpr); k.shadowColor = 'transparent'; k.shadowOffsetX = 0; k.setTransform(1, 0, 0, 1, D / 2, D / 2); k.rotate(c.a); }   // the damp wood
+      if (wet > .01) { const away = 4e3; k.shadowColor = `rgba(38,34,30,${.10 * wet})`; k.shadowBlur = 9 * dpr; k.shadowOffsetX = away; k.setTransform(1, 0, 0, 1, D / 2 - away, D / 2 + dpr); k.rotate(c.a); k.drawImage(l.pic, -d * dpr / 2, -d * dpr / 2, d * dpr, d * dpr); k.shadowColor = 'transparent'; k.shadowOffsetX = 0; k.setTransform(1, 0, 0, 1, D / 2, D / 2); k.rotate(c.a); }   // the damp wood
       k.drawImage(l.dark, -D / 2, -D / 2, D, D); k.drawImage(l.pic, -d * dpr / 2, -d * dpr / 2, d * dpr, d * dpr);
       if (c.img) { c.old = c.img; c.oldSize = c.size; c.mix = 0; } c.img = q; c.size = size; c.sharp = true; c.raw = null; return;
     }
@@ -123,7 +123,7 @@ const DECK = (() => {
       e.globalCompositeOperation = 'destination-in'; e.save(); e.translate(D / 2, D / 2); e.rotate(c.a); e.drawImage(pic, -D / 2, -D / 2, D, D); e.restore();
       const r = D * .66 * wet, x = D * (.5 + (hash(c.o.r.s) - .5) * .14), y = D * (.5 + (hash(c.o.r.s + 1) - .5) * .14), n = e.createRadialGradient(x, y, Math.max(0, r - D * .15), x, y, r + D * .06); n.addColorStop(0, '#000'); n.addColorStop(.55, 'rgba(0,0,0,.62)'); n.addColorStop(1, 'rgba(0,0,0,0)'); if (wet < .985) { e.fillStyle = n; e.fillRect(0, 0, D, D); }
       p.globalAlpha = soft(0, .3, wet); p.drawImage(b, 0, 0); p.globalAlpha = 1;
-      const s = m * dpr, away = 4e3; k.shadowColor = `rgba(38,34,30,${.30 * wet})`; k.shadowBlur = 9 * dpr; k.shadowOffsetX = away; k.drawImage(a, s - away, s + dpr); k.shadowOffsetX = 0;   // the damp wood
+      const s = m * dpr, away = 4e3; k.shadowColor = `rgba(38,34,30,${.10 * wet})`; k.shadowBlur = 9 * dpr; k.shadowOffsetX = away; k.drawImage(a, s - away, s + dpr); k.shadowOffsetX = 0;   // the damp wood
     }
     const s = m * dpr, [sx, sy] = light.sun; k.shadowColor = 'rgba(40,35,36,.40)'; k.shadowBlur = 2.6 * dpr; k.shadowOffsetX = sx * 1.5 * dpr; k.shadowOffsetY = sy * 1.5 * dpr; k.drawImage(a, s, s); k.shadowColor = 'transparent'; k.drawImage(a, s, s);
     c.img = q; c.size = d + m * 2; c.sharp = sharp;
@@ -132,7 +132,7 @@ const DECK = (() => {
   // Each find goes to the free place that is nearest to the start, on one of the two boards, so the small ones fill the space beside the large ones.
   const SESSION = 45, AIR = 2.5;
   function arrange() {
-    const { rail, rows } = L, cell = (rail - GAP - THICK * 2) / rows, room = L.bh - THICK; let x = Math.max(24, w * .06); cells = [];
+    const { rail, rows } = L, cell = (rail - GAP - THICK * 2) / rows, room = L.bh - THICK; let x = Math.max(24, w * .06); cells = []; tiles.clear();
     for (const G of groups) {
       const big = Math.max(...G.list.map(o => o.rad)), list = [...G.list].sort((a, b) => (b.r.t || 0) - (a.r.t || 0)); let n = 0; list.forEach((o, i) => { if (i && (list[i - 1].r.t || 0) - (o.r.t || 0) > SESSION) n++; o.part = n; }); list.sort((a, b) => a.part - b.part || b.rad - a.rad || a.r.s - b.r.s);
       const lie = [[], []]; let x1 = x; G.x0 = x;
@@ -154,6 +154,42 @@ const DECK = (() => {
     // One find gets its real light at a time, in two steps with frames between them, so the deck glides on
     if (next && ++rest > (still > 5 ? 1 : 2)) { rest = 0; if (next.raw) { stamp(next, true); if (best > 9e3) next.old = null; } else next.raw = rawFind(next.o.f); }
   }
+  // ---------- water in the wood ----------
+  // A wet find leaves a damp patch that goes along the grain, and drops around it. All of it is one dark layer, so patches that meet do not become darker. It dries with the finds.
+  const PW = 260, PH = 170, PR = 32, TILE = 480, FIN = 1.25; let puddles = null, tiles = new Map();
+  function puddle(n) {
+    const c = mk(PW, PH), k = c.getContext('2d'), im = k.createImageData(PW, PH), d = im.data, s = n * 37 + 5, drops = [], rnd = i => hash(s * 3.3 + i * 1.7);
+    for (let i = 0, m = 13 + rnd(0) * 9; i < m; i++) { const a = rnd(i + 20) * TAU, q = PR * (1.35 + 1.5 * rnd(i + 50) ** 1.6), r = 1 + 4.2 * rnd(i + 80) ** 2.4; drops.push([Math.cos(a) * q * 1.35, Math.sin(a) * q * .92, r, .55 + .45 * rnd(i + 110)]); }
+    { const a = rnd(3) * TAU; for (let i = 0; i < 6; i++) drops.push([Math.cos(a) * PR * (1.5 + i * .30) * 1.2 + 4 * rnd(i + 140), Math.sin(a) * PR * (1.5 + i * .30) * .8 + 4 * rnd(i + 150), 3.4 - i * .45, .9 - i * .08]); }      // a line of drops, from the hand that put it there
+    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+      const X = x - PW / 2, Y = y - PH / 2, grain = vn(x / 46 + s, y / 1.7 + s) - .5, lobe = vn(x / 26 + s, y / 17 + 60) - .5, fine = vn(x / 7 + s, y / 2.6 + 120) - .5, q = Math.hypot(X / 1.16, Y) / PR;
+      let a = soft(1.34, 1.02, q + lobe * .62 + grain * .55 + fine * .12) * (.80 + .20 * soft(.5, 1.05, q)) * (.86 + .28 * (grain + .5));
+      for (const [u, v, r, z] of drops) { const e = Math.abs(X - u), f = Math.abs(Y - v); if (e > r * 3.4 + 3 || f > r * 1.8 + 2) continue; a = Math.max(a, z * soft(1.25, .72, Math.hypot(e / 1.45, f) / r + grain * .75 + fine * .3)); }
+      const p = (y * PW + x) * 4; d[p] = 142; d[p + 1] = 131; d[p + 2] = 119; d[p + 3] = 255 * clamp(a);
+    }
+    k.putImageData(im, 0, 0); return c;
+  }
+  // Water that goes over the front edge and down the side of the board
+  function drip(k, x, y0, y1, s, a) {
+    for (let i = 0, n = 1 + hash(s) * 1.7 | 0; i < n; i++) {
+      const X = x + (hash(s + i * 5 + 1) - .5) * 30, wide = 2.2 + 3.4 * hash(s + i * 5 + 2), end = y1 - THICK * .7 * hash(s + i * 5 + 3), edge = y1 - THICK;
+      for (const [grow, z] of [[2.1, .22], [1.45, .34], [1, .5]]) { const q = wide * grow, f = k.createLinearGradient(0, y0, 0, end + 2); f.addColorStop(0, 'rgba(142,131,119,0)'); f.addColorStop(.45, `rgba(142,131,119,${z * a})`); f.addColorStop(1, `rgba(142,131,119,${z * a * .8})`); k.fillStyle = f; k.beginPath(); k.moveTo(X - q * 1.5, y0); k.bezierCurveTo(X - q * .9, edge - 2, X - q * .45, edge, X - q * .5, end - q * .4); k.quadraticCurveTo(X, end + q * .7, X + q * .5, end - q * .4); k.bezierCurveTo(X + q * .45, edge, X + q * .9, edge - 2, X + q * 1.5, y0); k.fill(); }   // wide where it leaves the wood, thin on the side
+    }
+  }
+  function damp(n) {
+    if (tiles.has(n)) return tiles.get(n); const x0 = n * TILE, near = cells.filter(c => c.o.dry < .8 && c.x > x0 - 150 && c.x < x0 + TILE + 150); let t = null;
+    if (near.length) {
+      puddles = puddles || [0, 1, 2, 3, 4].map(puddle); t = mk(TILE * FIN, L.rail * FIN); const k = t.getContext('2d'); k.scale(FIN, FIN);
+      for (const b of [0, 1]) {
+        const top = b * (L.bh + GAP); k.save(); k.beginPath(); k.rect(0, top + 2, TILE, L.bh - 3); k.clip();
+        for (const c of near) { const y = c.y - L.y; if ((y > L.bh + GAP / 2 ? 1 : 0) !== b) continue; const s = c.o.r.s % 9973, wet = soft(.80, .10, c.o.dry), q = c.R / PR * (.78 + .22 * wet) * (.92 + .22 * hash(s + 4)), x = c.x - x0, foot = top + L.bh - THICK;
+          k.save(); k.beginPath(); k.rect(0, top, TILE, L.bh - THICK - .5); k.clip(); k.globalAlpha = wet; k.translate(x, y); k.scale(hash(s) > .5 ? q : -q, hash(s + 1) > .5 ? q : -q); k.drawImage(puddles[hash(s + 2) * 5 | 0], -PW / 2, -PH / 2); k.restore(); k.globalAlpha = 1;
+          if (foot - y < c.R + 12 && wet > .25) drip(k, x, y + c.R * .6, top + L.bh - 1, s, soft(.25, .8, wet)); }
+        k.restore();
+      }
+    }
+    if (tiles.size > 24) tiles.clear(); tiles.set(n, t); return t;
+  }
   function draw() {
     const { rail, bh, y } = L, [sx, sy] = light.sun; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     { const S = 720, far = at * .80; for (let a = -(((far % S) + S) % S); a < w; a += S) for (let b = -60; b < h; b += S) g.drawImage(sand, a, b, S + .5, S + .5); }   // the sand is farther away, so it moves slower
@@ -161,6 +197,7 @@ const DECK = (() => {
     { const o = 34 + 44 * (sy - .5), e = 26, a = y + o, b = y + rail + o, f = g.createLinearGradient(0, a - e, 0, b + e), n = (b - a + 2 * e), c = 'rgba(62,58,74,', q = e * 2 / n; f.addColorStop(0, c + '0)'); f.addColorStop(q * .5, c + '.24)'); f.addColorStop(q, c + '.47)'); f.addColorStop(1 - q, c + '.47)'); f.addColorStop(1 - q * .5, c + '.24)'); f.addColorStop(1, c + '0)'); g.fillStyle = f; g.fillRect(0, a - e, w, n); }
     g.fillStyle = 'rgba(28,24,23,.74)'; g.fillRect(0, y + 7, w, rail - 8.5);   // it is dark between the boards
     for (const b of [0, 1]) { const off = b * LONG * .43 + 200, first = Math.floor((at + off) / LONG), yy = y + b * (bh + GAP); for (let i = first; i * LONG - off - at < w; i++) { const p = wood.pics[((i + b * 2) % 4 + 4) % 4], x = i * LONG - off - at, flip = hash(i + b * 7) > .5; g.save(); g.translate(x, yy + (hash(i * 3 + b) - .5) * 1.6); if (flip) { g.translate(LONG, 0); g.scale(-1, 1); } g.drawImage(p, 1, 0, LONG - 2, bh); g.restore(); } }
+    g.globalCompositeOperation = 'multiply'; for (let n = Math.floor(at / TILE); n * TILE < at + w; n++) { const t = damp(n); if (t) g.drawImage(t, n * TILE - at, y, TILE, rail); } g.globalCompositeOperation = 'source-over';
     for (const c of cells) if (c.img) { const x = c.x - at; if (x < -90 || x > w + 90) continue; if (c.old) { g.globalAlpha = c.al; g.drawImage(c.old, x - c.oldSize / 2, c.y - c.oldSize / 2, c.oldSize, c.oldSize); } g.globalAlpha = c.old ? c.al * clamp(c.mix) : c.al; g.drawImage(c.img, x - c.size / 2, c.y - c.size / 2, c.size, c.size); } g.globalAlpha = 1;
     // the time of day colours all of it
     const [a, b, c] = light.tint, m = Math.max(a, b, c); g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${255 * a / m | 0},${255 * b / m | 0},${255 * c / m | 0})`; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over';
@@ -190,6 +227,6 @@ const DECK = (() => {
       cv = canvas; g = cv.getContext('2d'); groups = list; light = sun; press = null; keys = v = still = 0; size(); arrange(); let best = null, t = 0; for (const G of groups) for (const o of G.list) if ((o.r.t || 0) > t) { t = o.r.t; best = G; } at = best ? clamp(best.x0 - w * .12, 0, end) : 0;
       cv.onpointerdown = down; cv.onpointermove = move; cv.onpointerup = cv.onpointercancel = up; cv.onwheel = wheel; on = true; last = performance.now(); step(.016); draw(); requestAnimationFrame(frame);
     },
-    shut() { on = false; press = null; cells = []; groups = []; }
+    shut() { on = false; press = null; cells = []; groups = []; tiles.clear(); }
   };
 })();
