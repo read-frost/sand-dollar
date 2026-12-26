@@ -443,13 +443,13 @@ void main(){vec2 r=vec2(uv.x-.5,.5-uv.y)*view,w=vec2(r.x*rot.x-r.y*rot.y,r.x*rot
  a*=.625;b*=.625;   // 5 / 8 places
  // each part of the sea has stronger or weaker rays, which start nearer to or farther from the centre
  float v=textureLod(L,(cam+lean.xy+wl*.35)/W+.4,4.).r*5.,s=smoothstep(.55,1.5,v);
- float wide=smoothstep(mix(.92,.84,lean.z),mix(1.5,1.46,lean.z),a)*mix(mix(.5,.7,lean.z),1.,s),thin=smoothstep(mix(.95,.90,lean.z),mix(1.6,1.55,lean.z),b)*mix(.75,.3,s);
-  ray=min(wide+thin*(1.-wide*.6),1.)*smoothstep(mix(.16,.07,s),mix(.40,.30,s),rl)*(1.-smoothstep(.12,.6,lean.z));}
+ float wide=smoothstep(1.02,1.56,a)*mix(.40,1.,s),thin=smoothstep(1.12,1.68,b)*mix(.60,.25,s);
+  ray=min(wide+thin*(1.-wide*.6),1.)*smoothstep(mix(.16,.07,s),mix(.40,.30,s),rl)*smoothstep(.20,.40,length(w)/length(view))*(1.-smoothstep(.12,.6,lean.z));}
  // Sun low: shafts that stand at an angle in the water, in three layers. Each one has a start and an end, and its place in the sea. The near ones are wide, soft and pass by fast; they open around you when you dive.
- // x: across the shafts, y: along them, away from the sun. They come a little closer together at the far end.
- if(lean.z>.12){vec2 di=normalize(lean.xy);float L=length(view),y=dot(w,di)/L,x=dot(w,vec2(-di.y,di.x))/L/(1.-.45*y),sum=0.,in_=0.;
+ // x: across the shafts, y: along them, away from the sun. You look down along them, so they come together at the far end and look short there: they stand steep in the water.
+ if(lean.z>.12){vec2 di=normalize(lean.xy);float L=length(view),y=dot(w,di)/L,x=dot(w,vec2(-di.y,di.x))/L/(1.-1.45*y),sum=0.,in_=0.;
   for(int i=0;i<3;i++){float n=float(i),par=n<.5?2.3:n<1.5?1.55:1.08,open=1.+down*(1.5-.55*n),size=n<.5?.150:n<1.5?.075:.042;
-   for(int k=0;k<(i<2?2:1);k++){vec2 q0=k==0?vec2(x,y)/open:vec2(0.);float u=(q0.x+at.x*par)/size+n*31.7,v=q0.y+at.y*par+n*9.3;
+   for(int k=0;k<(i<2?2:1);k++){vec2 q0=k==0?vec2(x,y)/open:vec2(0.);float u=(q0.x+at.x*par)/size+n*31.7,v=(q0.y/(1.-1.1*q0.y)+at.y*par)*1.9+n*9.3;
     float group=puffs(vec2(u*.30+4.,v*1.3+time*.012)),body=puffs(vec2(u+sin(time*.07+n)*.10,v*.6+20.)),line=puffs(vec2(u*2.9+time*.03,v*.7+60.)),ends=smoothstep(.36,.62,puffs(vec2(u*.7+90.,v*3.1+n*40.)))*(.72+.5*puffs(vec2(u*1.3+30.,v*9.)));
     float soft_=n<.5?.46:.34,q=smoothstep(n<.5?.43:.48,.48+soft_*.9,body*.60+group*.40+(line-.5)*.24)*ends;
     if(k==1)in_+=q*(n<.5?.6:.4);
