@@ -219,7 +219,7 @@ function ridge(x, y) { const m = floorAt(x, y); return bankAt(x, y).h + m[0] * (
 function newFind(shell) {
   const white = Math.random() < WHITE; let f;
   if (shell === 1 && Math.random() < .68) shell = 4;
-  const mm = shell ? 0 : Math.round(27 + 90 * Math.random() ** 1.6);     // from small to large; most are small
+  const mm = shell ? 0 : Math.round(clamp(54 + 13.5 * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(TAU * Math.random()), 22, 104));     // a bell curve: most are of medium size, very small and very large ones are rare
   do f = describeFind((Math.random() * 4294967295) >>> 0, shell, mm); while (!shell && (f.tone === 'white') !== white);
   return f;
 }
@@ -403,6 +403,11 @@ for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => 
 for (const t of ['touchend', 'touchcancel']) addEventListener(t, e => { if (e.touches.length) return; fingers.clear(); swim = twist.two = null; twist.on = false; twist.left = 0; if (pad) { pad = null; dive.classList.remove('on'); } }, true);
 // A push f on a glide v. Along the push you keep the faster of the two; the rest of the glide stays and only bends your way. So a new swipe never stops the old one.
 const join = (v, x, y) => { const l = Math.hypot(x, y); if (l < .01) return [v[0], v[1]]; const more = Math.max(0, l - (v[0] * x + v[1] * y) / l) / l; return [v[0] + x * more, v[1] + y * more]; };
+// A stroke, like with a paddle: the push (x, y) adds to the glide v and bends it your way. It never takes speed away, except when you push against the glide.
+const stroke = (v, x, y) => {
+  const l = Math.hypot(x, y), was = Math.hypot(v[0], v[1]); if (l < .01) return [v[0], v[1]]; const ux = x / l, uy = y / l, on = v[0] * ux + v[1] * uy, bend = 1 - .18 * Math.min(1, l / (was || 1)), go = Math.max(on, l);
+  const nx = (v[0] - ux * on) * bend + ux * go, ny = (v[1] - uy * on) * bend + uy * go, now = Math.hypot(nx, ny), k = now < was && now > .01 ? lerp(1, was / now, step(-.55, -.05, on / was)) : 1; return [nx * k, ny * k];
+};
 const grab = e => { try { canvas.setPointerCapture(e.pointerId); } catch (_) { } swim = { f: e.pointerType === 'mouse' ? null : findAt(e.clientX, e.clientY, 22), v: [me.cx, me.cy], v0: [me.cx, me.cy], id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, t: performance.now(), moved: false, path: [[e.timeStamp, e.clientX, e.clientY]] }; };
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') { if (!mouse.on && !e.clientX && !e.clientY) return; mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = true; mouse.touch = false; start(); }
@@ -450,7 +455,7 @@ for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => 
     let vx = (a[1] - b[1]) * k * SIDE - s.dx * GLIDE, vy = (a[2] - b[2]) * k - s.dy * GLIDE;                   // the part of the swipe that is left goes into the glide
     const l = Math.hypot(vx, vy) || 1, along = (s.v0[0] * vx + s.v0[1] * vy) / l, more = Math.max(0, along) * .7 * Math.min(1, l / 60);     // a second swipe the same way adds to the first
     streak = along > 40 && along > .8 * Math.hypot(...s.v0) ? Math.min(STREAK, streak + 1) : 0;         // more swipes the same way raise the top speed, up to a limit
-    const top = topSpeed() * aside(vx, vy) * (1 + .15 * streak), v = top * Math.tanh((l + more) / top); const on = (s.v[0] * vx + s.v[1] * vy) / l, side = .5; [me.cx, me.cy] = join([s.v[0] * side + vx / l * on * (1 - side), s.v[1] * side + vy / l * on * (1 - side)], vx / l * v, vy / l * v);   // half of the sideways glide stays, so you go where you swipe
+    const top = topSpeed() * aside(vx, vy) * (1 + .15 * streak), v = top * Math.tanh((l + more) / top); [me.cx, me.cy] = stroke(s.v, vx / l * v, vy / l * v);
   } else if (e.pointerType !== 'mouse' && t === 'pointerup' && performance.now() - s.t < 450) tap(s.x, s.y, s.f || undefined);
   else if (e.pointerType === 'mouse' && t === 'pointerup' && me.d > REACH && !findAt(s.x, s.y, 8)) poke(s.x, s.y);
 });
@@ -461,8 +466,8 @@ addEventListener('wheel', e => {
   if (dialogOpen()) return; e.preventDefault(); if (e.ctrlKey) return; start();
   const m = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1; let x = e.deltaX * m, y = e.deltaY * m; if (e.shiftKey && !x) { x = y; y = 0; }
   const l = Math.hypot(x, y); if (!l) return; const k = Math.min(l, 160) / l * (Math.abs(y) >= 90 && !x ? .75 : .55) * lerp(.86, .8, me.d); x *= k * SIDE; y *= k;      // a wheel makes few large steps, a trackpad many small ones
-  const p = Math.hypot(x, y), along = (me.cx * x + me.cy * y) / p, top = topSpeed() * aside(x, y), more = along > 0 ? Math.max(0, 1 - (along / top) ** 2) : 1.8, side = Math.exp(-p / 90);
-  const ux = x / p, uy = y / p, sx = me.cx - ux * along, sy = me.cy - uy * along, go = along + p * more; me.cx = ux * go + sx * side; me.cy = uy * go + sy * side;
+  const p = Math.hypot(x, y), along = (me.cx * x + me.cy * y) / p, top = topSpeed() * aside(x, y), more = along > 0 ? Math.max(0, 1 - (along / top) ** 2) : 1.8, side = Math.exp(-p / 260), was = Math.hypot(me.cx, me.cy);
+  const ux = x / p, uy = y / p, sx = me.cx - ux * along, sy = me.cy - uy * along, go = along + p * more; me.cx = ux * go + sx * side; me.cy = uy * go + sy * side; { const now = Math.hypot(me.cx, me.cy), k = now < was && now > .01 ? lerp(1, was / now, step(-.55, -.05, along / was)) : 1; me.cx *= k; me.cy *= k; }
   if (l > 6) roll.t = performance.now();
 }, { passive: false });
 // Dive button: hold it to dive. It does not move you: swipe with another finger.
@@ -687,19 +692,20 @@ function update(dt) {
   const z = zoom(), sp = lerp(295, 175, me.d) / Math.sqrt(unit) * z, steps = Math.ceil(dt / .006), h = dt / steps; let gx = 0, gy = 0; const SX = SOFT * HEAVY;
   let fx = 0, fy = 0; const held = swim && swim.moved;
   if (held) { const a = swim.path[0], b = swim.path[swim.path.length - 1], n = Math.max(16, b[0] - a[0]) / 1000; if (performance.now() - b[0] < 60) { fx = (a[1] - b[1]) / n * pull() * .6 * SIDE; fy = (a[2] - b[2]) / n * pull() * .6; } }   // speed of the finger
-  // While you swipe, swim.v is the glide that you already have. It fades slowly when the finger goes the same way or slows down, faster when it goes against it or rests.
+  // While you swipe, swim.v is the glide that you already have. It fades slowly, also when you swipe to the side. Only the part that goes against the finger fades quickly.
   const ff = Math.hypot(fx, fy), rest = swim && performance.now() - swim.t > 260; if (held) swim.still = ff < 12 ? (swim.still || 0) + dt : 0;
   for (let i = 0; i < steps; i++) {
     if (held) {
-      const v = swim.v, l = Math.hypot(v[0], v[1]), way = l > 1 && ff > 12 ? (fx * v[0] + fy * v[1]) / (l * ff) : 1, g = Math.exp(-(swim.still > .14 ? 3.4 : lerp(6, GLIDE, step(-.7, .6, way))) * h); v[0] *= g; v[1] *= g;
-      if (l > 1 && way > -.2) { const past = (swim.dx * v[0] + swim.dy * v[1]) / (l * l); if (past > 0) { swim.dx -= v[0] * past; swim.dy -= v[1] * past; } }      // you glided past the finger: do not go back
+      const v = swim.v, l = Math.hypot(v[0], v[1]), way = l > 1 && ff > 12 ? (fx * v[0] + fy * v[1]) / (l * ff) : 1, g = Math.exp(-(swim.still > .25 ? 2.4 : GLIDE) * h); v[0] *= g; v[1] *= g;
+      if (way < 0) { const ux = fx / ff, uy = fy / ff, on = (v[0] * ux + v[1] * uy) * (1 - Math.exp(-5.2 * step(0, .35, -way) * h)); v[0] -= ux * on; v[1] -= uy * on; }      // only the part of the glide that goes against the finger is slowed
       [me.cx, me.cy] = join(v, fx - swim.dx * FLOW * .72, fy - swim.dy * FLOW);
     }
-    else if (ax || ay) { const e = ease(2.6, h); me.cx += (ax * sp * .72 - me.cx) * ease(1.7, h); me.cy += (ay * sp - me.cy) * e; }
+    else if (ax || ay) { const fade = Math.exp(-GLIDE * 1.3 * h); if (ax) me.cx += (ax * sp * .72 - me.cx) * ease(1.7, h); else me.cx *= fade; if (ay) me.cy += (ay * sp - me.cy) * ease(2.6, h); else me.cy *= fade; }
     else { const g = Math.exp(-(rest ? 2.4 : GLIDE) * h); me.cx *= g; me.cy *= g; if (twist.on) { const g = Math.exp(-4 * h); me.cx *= g; me.cy *= g; } }      // glide; a finger that rests on the water slows you softly
     // The push itself starts and ends softly, so a turn in the opposite direction has no jolt.
     me.qx += ((me.cx - me.px) * SX * SX - 2 * SX * me.qx) * h; me.qy += ((me.cy - me.py) * SOFT * SOFT - 2 * SOFT * me.qy) * h; me.px += me.qx * h; me.py += me.qy * h;
-    if (held) { swim.dx += me.px * h; swim.dy += me.py * h; const v = swim.v; if (Math.hypot(me.px, me.py) > Math.hypot(v[0], v[1])) { const e = ease(9, h); v[0] += (me.px - v[0]) * e; v[1] += (me.py - v[1]) * e; } } else if (swim) { swim.v[0] = me.cx; swim.v[1] = me.cy; }
+    if (held) { const r = Math.hypot(swim.dx, swim.dy); if (r > .01) { const k = Math.max(0, 1 + (swim.dx * me.px + swim.dy * me.py) * h / (r * r)); swim.dx *= k; swim.dy *= k; }      // what is left of the stroke. A glide to the side of the stroke is not a mistake: nothing pulls it back
+      const v = swim.v; if (Math.hypot(me.px, me.py) > Math.hypot(v[0], v[1])) { const e = ease(9, h); v[0] += (me.px - v[0]) * e; v[1] += (me.py - v[1]) * e; } } else if (swim) { swim.v[0] = me.cx; swim.v[1] = me.cy; }
     gx += me.px * h; gy += me.py * h;
   }
   { const w = swellAt(me.x, me.y) * lerp(9, 5, me.d), by = w - swell.me; swell.me = w; me.x = wrap(me.x + swell.x * by); me.y = wrap(me.y + swell.y * by); }   // the swell moves you too
