@@ -7,6 +7,10 @@ const NET = (() => {
   let cv, g, dpr = 1, w = 0, h = 0, on = false, items = [], rows = [], gone = [], total = 0, inset = 0, kinds, held = null, press = null, cb = {}, B, wall, layers, sway = 0, swayV = 0, still = 0, last = 0, clock = 0, calm = false, shown = 0, filled = false;
   const half = t => B.R * (t < .16 ? .93 + .07 * Math.sin(Math.max(0, t) / .16 * Math.PI / 2) : t < B.t0 ? 1 : 1 - B.cr * (1 - Math.sqrt(Math.max(0, 1 - ((t - B.t0) / (1 - B.t0)) ** 2))));
   const skew = y => (y + 30) * sway;                             // the bag swings a little, from a point above the screen
+  function size(canvas) {
+    w = canvas.clientWidth || document.body.clientWidth || innerWidth; h = canvas.clientHeight || document.body.clientHeight || innerHeight; inset = Math.max(0, parseFloat(getComputedStyle(canvas.parentNode.querySelector('.close')).top) - 16) || 0;
+    dpr = Math.min(devicePixelRatio || 1, 2); calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
   function shape() {
     const top = Math.max(136 + inset, h * .20), H = h - top + 110, R = (w / 2 + 130) / .93, c = 60;
     B = { x: w / 2, y: top, H, R, wide: Math.min(w / 2 - 14, 380), low: h - 24, t0: 1 - c / H, cr: c / R }; wall = [];
@@ -91,7 +95,7 @@ void main(){vec2 p=vec2(gl_FragCoord.x,size.y*dpr-gl_FragCoord.y)/dpr-at;float a
   b*=.84+.32*h1(floor(p*dpr*.7)+500.);b+=vec3(.026,.030,.034)*smoothstep(.45,.85,vn(p/vec2(38.,9.)+140.))*wn;b*=1.-.5*smoothstep(3.,0.,bot-q.y);b+=vec3(.09,.11,.14)*smoothstep(2.2,.4,q.y-top)*(.4+gath);if(back>.5)b*=.42;c=mix(c,vec4(b,1.),ib);}
  vec3 rgb=c.a>0.?c.rgb/c.a:vec3(0);rgb=pow(max(rgb,0.),vec3(.80))*1.04;o=vec4(rgb*c.a,c.a);}`;
   const saved = {}; function paint() {
-    const key = `${w} ${h} ${dpr}`; if (saved.key === key) return; const c = mk((w + M * 2) * dpr | 0, h * dpr | 0), G2 = c.getContext('webgl2', { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false }), p = G2.createProgram();
+    const key = `${w} ${h} ${dpr} ${inset}`; if (saved.key === key) return; const c = mk((w + M * 2) * dpr | 0, h * dpr | 0), G2 = c.getContext('webgl2', { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false }), p = G2.createProgram();
     for (const [t, src] of [[G2.VERTEX_SHADER, '#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0,1);}'], [G2.FRAGMENT_SHADER, CLOTH]]) { const x = G2.createShader(t); G2.shaderSource(x, src); G2.compileShader(x); if (!G2.getShaderParameter(x, G2.COMPILE_STATUS)) throw new Error(G2.getShaderInfoLog(x)); G2.attachShader(p, x); }
     G2.linkProgram(p); G2.useProgram(p); const f = (n, ...v) => G2['uniform' + v.length + 'f'](G2.getUniformLocation(p, n), ...v); f('size', w + M * 2, c.height / dpr); f('at', B.x + M, B.y); f('dpr', dpr); f('H', B.H); f('R', B.R); f('t0', B.t0); f('cr', B.cr); f('band', BAND); G2.viewport(0, 0, c.width, c.height);
     const shot = i => { G2.uniform1i(G2.getUniformLocation(p, 'part'), i); G2.clearColor(0, 0, 0, 0); G2.clear(G2.COLOR_BUFFER_BIT); G2.drawArrays(G2.TRIANGLES, 0, 3); const k = mk(c.width, c.height), q = k.getContext('2d'); q.drawImage(c, 0, 0); return k; };
@@ -191,8 +195,8 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
   function wheel(e) { if (!grid || !grid.to) return; e.preventDefault(); grid.at = clamp(grid.at + e.deltaY * (e.deltaMode ? 24 : 1), 0, most()); grid.v = 0; }
 
   // One picture for each find, with its soft shadow already in it
-  function stamp(p) { const d = p.R * 256 / 98, m = 10, c = mk(Math.ceil((d + m * 2) * dpr)), q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.shadowColor = 'rgba(8,38,52,.55)'; q.shadowBlur = 5 * dpr; q.shadowOffsetY = 2.4 * dpr; q.drawImage(p.pic(d * dpr), m * dpr, m * dpr, d * dpr, d * dpr); p.img = c; p.size = d + m * 2; }
-  const body = o => { const p = Object.assign({ x: 0, y: 0, vx: 0, vy: 0, a: 0, R: o.rad * B.k }, o); stamp(p); return p; };
+  function stamp(p, quick) { const d = p.R * 256 / 98, m = 10, c = mk(Math.ceil((d + m * 2) * dpr)), q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.shadowColor = 'rgba(8,38,52,.55)'; q.shadowBlur = 5 * dpr; q.shadowOffsetY = 2.4 * dpr; q.drawImage(p.pic(quick ? 1 : d * dpr), m * dpr, m * dpr, d * dpr, d * dpr); p.img = c; p.size = d + m * 2; p.rough = quick && d * dpr > 170; }
+  const body = o => { const p = Object.assign({ x: 0, y: 0, vx: 0, vy: 0, a: 0, R: o.rad * B.k }, o); stamp(p, true); return p; };      // first the small picture; large finds become sharp one at a time when the bag is open
   // ---------- groups: one row for each type, the finds lie over each other like a hand of cards, with the number of that type beside them ----------
   const hash = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
   function sortOut(now) {
@@ -229,6 +233,7 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
     for (const [v, al] of [[total, nr * shut], [grid && kinds.get(grid.row.kind), nr * (1 - shut)]]) if (al > .01) number(v, B.x, inset + Math.max(34, (B.y - BAND - inset) * .42), 26, al);
     if (held) { place(held, held.x + skew(held.y), held.y, 1.14); }
   }
+  let rest = 0;
   function frame(now) {
     if (!on) return; const dt = Math.min(.034, (now - last) / 1000 || .016); last = now; clock += dt;
     if (grid) { if (press && press.cell && !press.moved && !held && grid.to && now - press.at > 280) lift(press.cell); stepGrid(dt); }
@@ -237,6 +242,7 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
     { nr += ((leaving || by > 6 ? 0 : 1) - nr) * Math.min(1, dt * (leaving || by > 6 ? 22 : 7)); speed *= 1 - Math.min(1, dt * 9); if (!calm) for (let i = 0; i < 2; i++) { const to = leaving ? 58 : clamp(by * .10 + speed * .045, -34, 62); bendV += ((to - bend) * 190 - bendV * 13) * dt / 2; bend += bendV * dt / 2; } }
     if (!calm) { const f = Math.cos(clock * SWELL - .6) * .085 + Math.sin(clock * 2.3) * .025 - swayV * .9; angV += ((f - ang) * 9 - angV * 1.5) * dt; ang = clamp(ang + angV * dt, -.3, .3); tail += (ang * 1.35 - tail) * Math.min(1, dt * 3.2); }
     shown = filled ? Math.min(1, shown + dt * 3) : 0; if (still < 24) { const m = Math.max(step(dt / 2), step(dt / 2)); still = m < 1 ? still + 1 : 0; }
+    if (shown >= 1 && !leaving && !press && ++rest > 5) { const p = items.findLast(p => p.rough); if (p) { rest = 0; stamp(p); } }
     for (const p of items) if (p.in != null) { p.in += dt * 3; if (p.in >= 1) p.in = null; }
     for (const p of gone) p.t += dt / 4.2; gone = gone.filter(p => p.t < 1); draw(); requestAnimationFrame(frame);
   }
@@ -269,9 +275,11 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
   return {
     back: fold,   // closes the opened group; false when no group is open
     get state() { return { grid, bend, nr, items, total, on, B, held, gone, pool: rows.reduce((n, r) => n + r.rest.length, 0), rows, inside, skew, wall }; },
+    // The net is made before you open the bag for the first time, and again when the screen has another size
+    warm(canvas) { if (on) return; size(canvas); shape(); paint(); },
     // First the empty bag, then the finds when their pictures are ready
     open(canvas, n, back) {
-      cv = canvas; g = cv.getContext('2d'); cb = back; w = canvas.clientWidth || innerWidth; h = canvas.clientHeight || innerHeight; inset = Math.max(0, parseFloat(getComputedStyle(canvas.parentNode.querySelector('.close')).top) - 16) || 0; dpr = Math.min(devicePixelRatio || 1, 2); cv.width = w * dpr | 0; cv.height = h * dpr | 0; calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      cv = canvas; g = cv.getContext('2d'); cb = back; size(canvas); cv.width = w * dpr | 0; cv.height = h * dpr | 0; 
       items = []; rows = []; gone = []; filled = false; shown = 0; held = press = grid = null; total = n; kinds = new Map(); still = 0; grip = w / 2; bend = calm ? 0 : 30; bendV = by = speed = 0; leaving = false; nr = 1; sway = calm ? 0 : .014; swayV = 0; shape(); paint(); layers = saved;
       cv.onpointerdown = down; cv.onpointermove = move; cv.onpointerup = cv.onpointercancel = up; cv.onwheel = wheel; on = true; last = performance.now(); draw(); requestAnimationFrame(frame);
     },

@@ -522,10 +522,26 @@ function keepThumb(r, pic) {
   thumbs.set(thumbKey(r), t); if (thumbs.size > 600) thumbs.delete(thumbs.keys().next().value); return t;
 }
 const thumb = r => thumbs.get(thumbKey(r)) || keepThumb(r, drawFind(describeFind(r.s, r.h, r.m, r.b)));
-// Prepare the pictures of saved finds one at a time, only while you do not move, so the collection opens at once.
+// The helper is a second thread. It makes the wood of the deck and the small pictures of saved finds while you play, so the bag and the deck open at once and the sea does not stop.
+let loading = 1, helper = null, asked = 0; const waits = new Set();
+try {
+  if (typeof OffscreenCanvas !== 'undefined' && location.protocol !== 'file:') {
+    helper = new Worker(URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(document.querySelector('script[src^="art.js"]').src)});const M=(${DECK.maker})(mk);
+onmessage=({data:q})=>{if(q.bh){const s=M.saw(q.bh);let o;do o=s.next();while(!o.done);const{bh,pics,sand}=o.value,bits=[...pics,sand,...[0,1,2,3,4].map(M.puddle)].map(c=>c.transferToImageBitmap());postMessage({bh,bits},bits);return}
+const c=mk(128),g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(drawFind(describeFind(q.s,q.h,q.m,q.b)),0,0,128,128);const p=c.transferToImageBitmap();postMessage({key:q.key,p},[p])}`], { type: 'text/javascript' })));
+    helper.onerror = helper.onmessageerror = () => { helper?.terminate(); helper = null; waits.clear(); };      // then the game does the work itself, in small parts
+    helper.onmessage = ({ data: o }) => { if (o.bits) { if (DECK.wants(document.body.clientHeight) === o.bh) DECK.take({ bh: o.bh, pics: o.bits.slice(0, 4), sand: o.bits[4], wet: o.bits.slice(5) }); asked = 0; } else { waits.delete(o.key); if (!thumbs.has(o.key)) { thumbs.set(o.key, o.p); if (thumbs.size > 600) thumbs.delete(thumbs.keys().next().value); } } };
+  }
+} catch (_) { helper = null; }
 (function warm() {
-  if (!document.hidden && !dialogOpen() && !swim && (!playing || Math.hypot(me.px, me.py) < 8)) { const r = save.finds.slice(-500).findLast(r => !thumbs.has(thumbKey(r))); if (r) thumb(r); else DECK.warm(5, document.body.clientHeight); }
-  setTimeout(warm, playing ? 300 : 90);
+  const missing = () => save.finds.slice(-500).reverse().filter(r => !thumbs.has(thumbKey(r)) && !waits.has(thumbKey(r))), still = !document.hidden && !dialogOpen() && !swim && (!playing || Math.hypot(me.px, me.py) < 8);
+  if (helper) {      // what is in the bag first, then the deck, then the rest; a few at a time, so new work does not wait long
+    const need = missing(), high = document.body.clientHeight, first = need.filter(r => r.t == null);
+    if (first.length || !DECK.wants(high)) for (const r of (first.length ? first : need).slice(0, 12 - waits.size)) { const key = thumbKey(r); if (waits.has(key)) continue; waits.add(key); helper.postMessage({ key, s: r.s, h: r.h, m: r.m, b: r.b }); }
+    else if (!asked && !waits.size) helper.postMessage({ bh: asked = DECK.wants(high) });
+  } else if (still) { const r = missing()[0]; if (r) thumb(r); else DECK.warm(5, document.body.clientHeight); }
+  if (still && !loading) NET.warm($('net'));      // it does nothing when the net is ready
+  setTimeout(warm, helper ? 120 : playing ? 300 : 90);
 })();
 // The button shows a small loose pile of the last finds, the newest on top.
 const PILE = [[8, 8, 0], [1, 5, -24], [15, 3, 31], [4, 15, 48], [14, 14, -40], [8, 0, 12]];   // place and turn: the newest first
@@ -877,7 +893,6 @@ function render() {
   for (const b of bubbles) { const g = b.r * (1 + b.t * 1.6) / z * 2; const big = b.wob >= 1 ? 1.4 : 1; if (b.t > 0) quad(b.x / z * (1 + b.t * 3), b.y / z * (1 + b.t * 3), g * big, g * b.flat * big, NOCELL, Math.min(1, b.t), 1, 1, Math.min(1, b.t * 14) * (1 - step(.78, 1, b.t)) * (1 - me.low * .5), b.a + Math.sin(b.t * 12 + b.p) * .38, 6, b.p, b.wob); }
   if (count) flush(); gl.disable(gl.BLEND); edgeRead();
 }
-let loading = 1;
 // The clock of the phone counts in whole milliseconds, so even frames look uneven (16, 17, 17 ...) and the sea would shake a little at speed. Use the usual time of a frame, and pay back the difference slowly.
 const beat = { ms: 16.7, owe: 0, odd: 0 };
 const pace = raw => {
@@ -886,6 +901,7 @@ const pace = raw => {
   beat.odd = 0; beat.ms += (raw - beat.ms) * .04; beat.owe += raw - beat.ms; const pay = clamp(beat.owe * .08, -.4, .4); beat.owe -= pay; return clamp((beat.ms + pay) / 1000, .001, .05);
 };
 function frame(now) {
+  if (loading === 3) NET.warm($('net'));      // behind the loading screen
   if (loading && ++loading > 6) { loading = 0; const l = $('load'); l.classList.add('off'); setTimeout(() => l.remove(), 1300); }   // the sea is ready: the loading screen fades out
   const raw = now - last; last = now; const dt = pace(raw); if (stale) { stale = false; resize(); } if (!dialogOpen()) { update(dt); render(); }
   // Slow device: draw a smaller picture. The time is measured above a reef, where the work is hardest. The size changes only when no reef is on the screen

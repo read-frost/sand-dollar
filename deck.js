@@ -1,14 +1,15 @@
 // The deck: a grey, sun-bleached wooden railing over dry sand, seen from above. All your finds lie on it to dry, in groups, and you swipe along it.
 // open(canvas, groups, light, close) shows it. groups: [{ kind, list: [{ r, rad, pic, dry, shell }] }], dry: 0 = wet, 1 = dry and bleached. warm(ms) prepares the wood while nothing else happens.
 const DECK = (() => {
-  const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), soft = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); }, mk = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  // This part makes the wood, the sand and the wet spots. It takes nothing from outside, so it can also run beside the game, on another thread (see helper in game.js).
+  const MAKER = mk => {
+  const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), soft = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
   const hash = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
   // smooth noise from a table; it repeats after 256 steps
   const T = new Float32Array(65536); { let s = 7; for (let i = 0; i < 65536; i++) T[i] = (s = s * 16807 % 2147483647) / 2147483647; }
   const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), p = (j & 255) << 8, q = (j + 1 & 255) << 8, m = i & 255, n = i + 1 & 255; return (T[p | m] * (1 - u) + T[p | n] * u) * (1 - v) + (T[q | m] * (1 - u) + T[q | n] * u) * v; };
   const LONG = 1180, FINE = 1.6, GAP = 5, THICK = 13;   // length of one board, picture points for each pixel, gap between the boards, and how much you see of the side of a board
-  let wood = null, sand = null;
-
+  const PW = 260, PH = 170, PR = 32;
   // ---------- old wood ----------
   // Rain takes away the soft part of the wood, so the hard lines of the grain stand up, pale grey, with dark cracks between them.
   function* saw(bh) {
@@ -65,11 +66,32 @@ const DECK = (() => {
     for (let n = 0; n < 12; n++) { const [x, y] = low(), l = 6 + 10 * rnd(), col = pick(['#5a4028', '#45321f', '#7a5c34']), q = [rnd() - .5, rnd() - .5, rnd() - .5].map(v => v * 9), tw = Array.from({ length: 4 }, () => [rnd() * 2 - 1, rnd() < .5 ? -1 : 1, 2.5 + 4 * rnd()]); put(x, y, 40, rnd() * TAU, d => { g.strokeStyle = g.fillStyle = d ? SHADE : col; g.lineWidth = 1.1; g.beginPath(); g.moveTo(-l, q[0]); g.quadraticCurveTo(0, q[1], l, q[2]); for (const [u, v, w] of tw) { g.moveTo(u * l, q[1] * .4); g.lineTo(u * l + w * .7, q[1] * .4 + v * w); } g.stroke(); }); }      // small shreds of seaweed
     for (let n = 0; n < 88; n++) { const [x, y] = rnd() < .75 ? low() : [rnd() * S, rnd() * S], l = 11 + 13 * rnd(), b = (rnd() - .5) * 7, two = rnd() < .55 ? .10 + rnd() * .22 : 0, col = pick(['#8a5a34', '#9c6d42', '#7a4c2c', '#a98055', '#6b4530']); put(x, y, 30, rnd() * TAU, d => { g.strokeStyle = d ? SHADE : col; g.lineWidth = d ? 1.7 : 1.25; g.beginPath(); for (const e of two ? [-two / 2, two / 2] : [0]) { g.moveTo(-l, 0); g.quadraticCurveTo(0, b + e * l, l * Math.cos(e), l * Math.sin(e) * 2); } g.stroke(); if (!d) { g.strokeStyle = 'rgba(255,226,180,.28)'; g.lineWidth = .5; g.stroke(); } if (two) { g.lineWidth = 2.2; g.strokeStyle = d ? SHADE : '#4e3222'; g.beginPath(); g.moveTo(-l, 0); g.lineTo(-l + 2.4, 0); g.stroke(); } }); }      // pine needles, often two together
     for (let n = 0; n < 5; n++) { const x = rnd() * S, y = rnd() * S, l = 18 + 26 * rnd(), b = (rnd() - .5) * 26, col = pick(['#a08c6c', '#b5a585', '#94855f']); put(x, y, 60, rnd() * TAU, d => { g.strokeStyle = d ? SHADE : col; g.lineWidth = d ? 2.6 : 1.9; g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, b, l, 0); g.stroke(); }); }      // grass
-    sand = c; wood = { bh, pics: out };
+    return { bh, pics: out, sand: c };
   }
+  function puddle(n) {
+    const c = mk(PW, PH), k = c.getContext('2d'), im = k.createImageData(PW, PH), d = im.data, s = n * 37 + 5, drops = [], rnd = i => hash(s * 3.3 + i * 1.7);
+    for (let i = 0, m = 13 + rnd(0) * 9; i < m; i++) { const a = rnd(i + 20) * TAU, q = PR * (1.35 + 1.5 * rnd(i + 50) ** 1.6), r = 1 + 4.2 * rnd(i + 80) ** 2.4; drops.push([Math.cos(a) * q * 1.35, Math.sin(a) * q * .92, r, .55 + .45 * rnd(i + 110)]); }
+    { const a = rnd(3) * TAU; for (let i = 0; i < 6; i++) drops.push([Math.cos(a) * PR * (1.5 + i * .30) * 1.2 + 4 * rnd(i + 140), Math.sin(a) * PR * (1.5 + i * .30) * .8 + 4 * rnd(i + 150), 3.4 - i * .45, .9 - i * .08]); }      // a line of drops, from the hand that put it there
+    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+      const X = x - PW / 2, Y = y - PH / 2, grain = vn(x / 46 + s, y / 1.7 + s) - .5, lobe = vn(x / 26 + s, y / 17 + 60) - .5, fine = vn(x / 7 + s, y / 2.6 + 120) - .5, q = Math.hypot(X / 1.16, Y) / PR;
+      let a = soft(1.34, 1.02, q + lobe * .62 + grain * .55 + fine * .12) * (.80 + .20 * soft(.5, 1.05, q)) * (.86 + .28 * (grain + .5));
+      for (const [u, v, r, z] of drops) { const e = Math.abs(X - u), f = Math.abs(Y - v); if (e > r * 3.4 + 3 || f > r * 1.8 + 2) continue; a = Math.max(a, z * soft(1.25, .72, Math.hypot(e / 1.45, f) / r + grain * .75 + fine * .3)); }
+      const p = (y * PW + x) * 4; d[p] = 142; d[p + 1] = 131; d[p + 2] = 119; d[p + 3] = 255 * clamp(a);
+    }
+    k.putImageData(im, 0, 0); return c;
+  }
+  return { TAU, clamp, soft, hash, vn, LONG, FINE, GAP, THICK, PW, PH, PR, saw, puddle };
+  };
+  const { TAU, clamp, soft, hash, vn, LONG, FINE, GAP, THICK, PW, PH, PR, saw, puddle } = MAKER(mk);
+  let wood = null, sand = null;
   let work = null, forH = 0;
   const layout = h => { const rail = Math.round(clamp(h * (h > 600 ? .50 : .60), 170, 470)); return { rail, bh: (rail - GAP) / 2, rows: h > 600 ? 4 : 2 }; };
-  function warm(ms, h = innerHeight) { const { bh } = layout(h); if (wood && wood.bh === bh) return true; if (!work || forH !== bh) { work = saw(bh); forH = bh; } const t = performance.now(); while (performance.now() - t < ms) if (work.next().done) { work = null; return true; } return false; }
+const wants = h => { const { bh } = layout(h); return wood && wood.bh === bh ? 0 : bh; };      // the height of the boards that are missing, or 0
+  function finished(o) { wood = o; sand = o.sand; if (o.wet) puddles = o.wet; work = null; tiles.clear(); }      // finished work from the helper
+  function warm(ms, h = innerHeight) {
+    const bh = wants(h), t = performance.now(); if (!bh) { if (ms < 1e3) { puddles = puddles || []; if (puddles.length < 5) puddles.push(puddle(puddles.length)); } return true; } if (!work || forH !== bh) { work = saw(bh); forH = bh; }
+    while (performance.now() - t < ms) { const o = work.next(); if (o.done) { finished(o.value); return true; } } return false;
+  }
 
   // ---------- the picture ----------
   let cv, g, on = false, w, h, dpr, L, light, groups = [], cells = [], at = 0, v = 0, end = 0, press = null, last = 0, shown = 0, calm = false, close_, inset = 0, keys = 0, still = 0, bar = 0;
@@ -163,19 +185,7 @@ const DECK = (() => {
   }
   // ---------- water in the wood ----------
   // A wet find leaves a damp patch that goes along the grain, and drops around it. All of it is one dark layer, so patches that meet do not become darker. It dries with the finds.
-  const PW = 260, PH = 170, PR = 32, TILE = 480, FIN = 1.25; let puddles = null, tiles = new Map();
-  function puddle(n) {
-    const c = mk(PW, PH), k = c.getContext('2d'), im = k.createImageData(PW, PH), d = im.data, s = n * 37 + 5, drops = [], rnd = i => hash(s * 3.3 + i * 1.7);
-    for (let i = 0, m = 13 + rnd(0) * 9; i < m; i++) { const a = rnd(i + 20) * TAU, q = PR * (1.35 + 1.5 * rnd(i + 50) ** 1.6), r = 1 + 4.2 * rnd(i + 80) ** 2.4; drops.push([Math.cos(a) * q * 1.35, Math.sin(a) * q * .92, r, .55 + .45 * rnd(i + 110)]); }
-    { const a = rnd(3) * TAU; for (let i = 0; i < 6; i++) drops.push([Math.cos(a) * PR * (1.5 + i * .30) * 1.2 + 4 * rnd(i + 140), Math.sin(a) * PR * (1.5 + i * .30) * .8 + 4 * rnd(i + 150), 3.4 - i * .45, .9 - i * .08]); }      // a line of drops, from the hand that put it there
-    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
-      const X = x - PW / 2, Y = y - PH / 2, grain = vn(x / 46 + s, y / 1.7 + s) - .5, lobe = vn(x / 26 + s, y / 17 + 60) - .5, fine = vn(x / 7 + s, y / 2.6 + 120) - .5, q = Math.hypot(X / 1.16, Y) / PR;
-      let a = soft(1.34, 1.02, q + lobe * .62 + grain * .55 + fine * .12) * (.80 + .20 * soft(.5, 1.05, q)) * (.86 + .28 * (grain + .5));
-      for (const [u, v, r, z] of drops) { const e = Math.abs(X - u), f = Math.abs(Y - v); if (e > r * 3.4 + 3 || f > r * 1.8 + 2) continue; a = Math.max(a, z * soft(1.25, .72, Math.hypot(e / 1.45, f) / r + grain * .75 + fine * .3)); }
-      const p = (y * PW + x) * 4; d[p] = 142; d[p + 1] = 131; d[p + 2] = 119; d[p + 3] = 255 * clamp(a);
-    }
-    k.putImageData(im, 0, 0); return c;
-  }
+  const TILE = 480, FIN = 1.25; let puddles = null, tiles = new Map();
   // Water that goes over the front edge and down the side of the board
   function drip(k, x, y0, y1, s, a) {
     for (let i = 0, n = 1 + hash(s) * 1.7 | 0; i < n; i++) {
@@ -186,7 +196,7 @@ const DECK = (() => {
   function damp(n) {
     if (tiles.has(n)) return tiles.get(n); const x0 = n * TILE, near = cells.filter(c => c.o.dry < .8 && c.x > x0 - 150 && c.x < x0 + TILE + 150); let t = null;
     if (near.length) {
-      puddles = puddles || [0, 1, 2, 3, 4].map(puddle); t = mk(TILE * FIN, L.rail * FIN); const k = t.getContext('2d'); k.scale(FIN, FIN);
+      puddles = puddles || []; while (puddles.length < 5) puddles.push(puddle(puddles.length)); t = mk(TILE * FIN, L.rail * FIN); const k = t.getContext('2d'); k.scale(FIN, FIN);
       for (const b of [0, 1]) {
         const top = b * (L.bh + GAP); k.save(); k.beginPath(); k.rect(0, top + 2, TILE, L.bh - 3); k.clip();
         for (const c of near) { const y = c.y - L.y; if ((y > L.bh + GAP / 2 ? 1 : 0) !== b) continue; const s = c.o.r.s % 9973, wet = soft(.80, .10, c.o.dry), q = c.R / PR * (.78 + .22 * wet) * (.92 + .22 * hash(s + 4)), x = c.x - x0, foot = top + L.bh - THICK;
@@ -259,7 +269,7 @@ const DECK = (() => {
   function size() { inset = Math.max(0, parseFloat(getComputedStyle(cv.parentNode.querySelector('.close')).top) - 16) || 0; w = cv.clientWidth || innerWidth; h = cv.clientHeight || innerHeight; dpr = Math.min(devicePixelRatio || 1, 2); cv.width = w * dpr | 0; cv.height = h * dpr | 0; warm(1e9, h); L = layout(h); L.y = Math.round((h - L.rail) * .52); }
   addEventListener('resize', () => { if (on) { LOOK.stop(); cv.parentNode.classList.remove('look'); const k = at / (end || 1); const off = cells.filter(c => c.gone).map(c => c.o.r); size(); arrange(); at = k * end; press = null; for (const c of cells) if (off.includes(c.o.r)) { c.gone = true; c.G.less++; const y = L.y + L.rail + c.R; c.free = { to: 'sand', x: at * FAR + c.R + hash(c.o.r.s) * (w - 2 * c.R), y, go: y, s: SMALL }; } } });
   return {
-    warm, get state() { return { at, v, end, cells, groups, L, on }; },
+    warm, wants, take: finished, maker: MAKER, get state() { return { at, v, end, cells, groups, L, on }; },
     // It opens at the group with the newest find.
     // away(r, true): the find is on the sand; false: it is on the wood again
     open(canvas, list, sun, away) {

@@ -27,7 +27,7 @@ function vnoise(x, y, per, s) {
 }
 
 // ---------- canvas helpers ----------
-function mk(w, h = w) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function mk(w, h = w) { if (typeof document === 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function centred(s) { const c = mk(s), x = c.getContext('2d'); x.translate(s / 2, s / 2); x.lineCap = x.lineJoin = 'round'; return x; }
 function dot(x, px, py, r, fill) { x.fillStyle = fill; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill(); }
 function silhouette(src, colour) {
