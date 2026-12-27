@@ -649,10 +649,10 @@ function edgeRead() {   // directly after the picture is ready
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, edge.pbo); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, edge.px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     const c = [0, 0, 0], n = EW * EH; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) c[k] += edge.px[i * 4 + k] / n; edge.to = c; if (!edge.sea) edge.sea = c;
   } else if (time > edge.at || edge.at > time + 1) {
-    edge.at = time + .1; const high = Math.min(RH, Math.max(8, RH * 60 / innerHeight | 0));
+    edge.at = time + .22; const high = Math.min(RH, Math.max(8, RH * 60 / innerHeight | 0));
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, edge.fbo); gl.blitFramebuffer(0, RH - high, RW, RH, 0, 0, EW, EH, gl.COLOR_BUFFER_BIT, gl.LINEAR);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, edge.fbo); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, edge.pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, edge.px.length, gl.STREAM_READ); gl.readPixels(0, 0, EW, EH, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); edge.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
-    if (edge.sea) { edge.sea = edge.sea.map((v, i) => lerp(v, edge.to[i], .45)); edgeColour(edge.sea); }   // small steps, so it does not flicker
+    if (edge.sea) { edge.sea = edge.sea.map((v, i) => lerp(v, edge.to[i], .7)); edgeColour(edge.sea); }   // small steps, so it does not flicker
   }
 }
 function edgeColour(to) {
@@ -707,16 +707,16 @@ function update(dt) {
   const ff = Math.hypot(fx, fy), rest = swim && performance.now() - swim.t > 260; if (held) swim.still = ff < 12 ? (swim.still || 0) + dt : 0;
   for (let i = 0; i < steps; i++) {
     if (held) {
-      const v = swim.v, l = Math.hypot(v[0], v[1]), way = l > 1 && ff > 12 ? (fx * v[0] + fy * v[1]) / (l * ff) : 1, g = Math.exp(-(swim.still > .25 ? 2.4 : GLIDE) * h); v[0] *= g; v[1] *= g;
+      const v = swim.v, l = Math.hypot(v[0], v[1]), way = l > 1 && ff > 12 ? (fx * v[0] + fy * v[1]) / (l * ff) : 1, g = Math.exp(-(swim.still > .16 ? 2.4 : GLIDE) * h); v[0] *= g; v[1] *= g;
       if (way < 0) { const ux = fx / ff, uy = fy / ff, on = (v[0] * ux + v[1] * uy) * (1 - Math.exp(-5.2 * step(0, .35, -way) * h)); v[0] -= ux * on; v[1] -= uy * on; }      // only the part of the glide that goes against the finger is slowed
-      [me.cx, me.cy] = join(v, fx - swim.dx * FLOW * .72, fy - swim.dy * FLOW);
+      { const x = fx - swim.dx * FLOW * .72, y = fy - swim.dy * FLOW, l = Math.hypot(x, y), T = topSpeed() * .72, k = l > 1 ? T * Math.tanh(l / T) / l : 1; [me.cx, me.cy] = join(v, x * k, y * k); }      // a very fast finger does not throw you: the water gives way
     }
     else if (ax || ay) { const fade = Math.exp(-GLIDE * 1.3 * h); if (ax) me.cx += (ax * sp * .72 - me.cx) * ease(1.7, h); else me.cx *= fade; if (ay) me.cy += (ay * sp - me.cy) * ease(2.6, h); else me.cy *= fade; }
     else { const g = Math.exp(-(rest ? 2.4 : GLIDE) * h); me.cx *= g; me.cy *= g; if (twist.on) { const g = Math.exp(-4 * h); me.cx *= g; me.cy *= g; } }      // glide; a finger that rests on the water slows you softly
     // The push itself starts and ends softly, so a turn in the opposite direction has no jolt.
     me.qx += ((me.cx - me.px) * SX * SX - 2 * SX * me.qx) * h; me.qy += ((me.cy - me.py) * SOFT * SOFT - 2 * SOFT * me.qy) * h; me.px += me.qx * h; me.py += me.qy * h;
     if (held) { const r = Math.hypot(swim.dx, swim.dy); if (r > .01) { const k = Math.max(0, 1 + (swim.dx * me.px + swim.dy * me.py) * h / (r * r)); swim.dx *= k; swim.dy *= k; }      // what is left of the stroke. A glide to the side of the stroke is not a mistake: nothing pulls it back
-      const v = swim.v; if (Math.hypot(me.px, me.py) > Math.hypot(v[0], v[1])) { const e = ease(9, h); v[0] += (me.px - v[0]) * e; v[1] += (me.py - v[1]) * e; } } else if (swim) { swim.v[0] = me.cx; swim.v[1] = me.cy; }
+      const v = swim.v; if (Math.hypot(me.px, me.py) > Math.hypot(v[0], v[1])) { const e = ease(34, h); v[0] += (me.px - v[0]) * e; v[1] += (me.py - v[1]) * e; } } else if (swim) { swim.v[0] = me.cx; swim.v[1] = me.cy; }
     gx += me.px * h; gy += me.py * h;
   }
   { const w = swellAt(me.x, me.y) * lerp(9, 5, me.d), by = w - swell.me; swell.me = w; me.x = wrap(me.x + swell.x * by); me.y = wrap(me.y + swell.y * by); }   // the swell moves you too
@@ -878,9 +878,16 @@ function render() {
   if (count) flush(); gl.disable(gl.BLEND); edgeRead();
 }
 let loading = 1;
+// The clock of the phone counts in whole milliseconds, so even frames look uneven (16, 17, 17 ...) and the sea would shake a little at speed. Use the usual time of a frame, and pay back the difference slowly.
+const beat = { ms: 16.7, owe: 0, odd: 0 };
+const pace = raw => {
+  if (Math.abs(raw - beat.ms) > beat.ms * .3) { if (++beat.odd > 8 && raw > 4 && raw < 60) beat.ms += (raw - beat.ms) * .3; beat.owe = 0;      // one late frame changes nothing; many mean that the screen has another speed
+    return clamp(raw / 1000, .001, .05); }
+  beat.odd = 0; beat.ms += (raw - beat.ms) * .04; beat.owe += raw - beat.ms; const pay = clamp(beat.owe * .08, -.4, .4); beat.owe -= pay; return clamp((beat.ms + pay) / 1000, .001, .05);
+};
 function frame(now) {
   if (loading && ++loading > 6) { loading = 0; const l = $('load'); l.classList.add('off'); setTimeout(() => l.remove(), 1300); }   // the sea is ready: the loading screen fades out
-  const raw = now - last; last = now; const dt = clamp(raw / 1000, .001, .05); if (stale) { stale = false; resize(); } if (!dialogOpen()) { update(dt); render(); }
+  const raw = now - last; last = now; const dt = pace(raw); if (stale) { stale = false; resize(); } if (!dialogOpen()) { update(dt); render(); }
   // Slow device: draw a smaller picture. The time is measured above a reef, where the work is hardest. The size changes only when no reef is on the screen
   // or when your finds cover it, because you would see the fine texture of the rock jump. The size is kept for the next time.
   const wide = Math.hypot(cw, ch) / zoom() / 2, reefNear = reefs.some(q => Math.hypot(near(q.x, me.x), near(q.y, me.y)) < q.r * 1.7 + wide);
