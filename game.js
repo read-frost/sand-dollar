@@ -809,7 +809,7 @@ function update(dt) {
   }
 }
 
-const THIN = { branch: .26, finger: .6, fan: .16 };      // finds that are thin everywhere: how much of their edge the sand covers
+const THIN = { branch: .46, finger: .80, fan: .32 };      // finds that are thin everywhere: how much of their edge the sand covers
 function render() {
   // The picture must hold a little more than the screen, because a deep place at the edge is pulled in
   let more = 1; for (let i = 0; i < 24; i++) { const e = i % 6 / 3 - 1, s = i / 6 | 0, [a, b] = toSea(cw / 2 * (1 + (s < 2 ? e : s * 2 - 5)), ch / 2 * (1 + (s < 2 ? s * 2 - 1 : -e))), [x, y] = toScreen(a - me.x, b - me.y); more = Math.max(more, Math.abs(x) * 2 * zoom() / cw, Math.abs(y) * 2 * zoom() / ch); } more = more > 1.001 ? more * 1.012 : 1;
@@ -836,10 +836,11 @@ function render() {
     if (sh) { tallness(0, 1, bend); extra = Math.min(.42, (.4 + Math.max(0, z - ground) * .085) / f.L); quad((f.sx + SUN[0] * o) * kg, (f.sy + SUN[1] * o) * kg, hw, hh, c, -late, roll, c[4], sh, f.a, 9, f.ph, wave); } else { tallness(f.L, z, bend); extra = flap; quad(f.sx * k, f.sy * k, hw * k, hh * k, c, late, lean, c[4], 1, f.a, 9, f.ph, wave); } extra = 0; };
   const drawAll = list => { const on = list.filter(f => see(f, f.L * .6 + 40) && surge(f, 10)).sort((a, b) => a.z - b.z); for (const f of on) drawFish(f, f.n, f.z, f.roll, f.bend, f.wave, f.flap, .36); for (const f of on) drawFish(f, f.n, f.z, f.roll, f.bend, f.wave, f.flap); };
   const drawFinds = opened => { for (const f of finds) {
-    if (f.fall || f.up > .04 !== opened || !see(f, 80)) continue; const kk = lift(f.h), up = f.up; f.sx *= kk; f.sy *= kk; tallness(0, f.h, 2); const s = f.r * S * (1 + up * .06), wig = (1 - up) * up * .35;   // it turns a little as it comes out, then lies still
-    quad(f.sx + 1.5, f.sy + 2, f.r * 1.22, f.r * 1.22, NOCELL, .32, .25, .2, .08 + .12 * up, 0, 5, .55, 0);
-    shadow(f.sx, f.sy, s, s, f.cell, THIN[f.kind] ? .62 : .36, wig, 1, up, 1, 1.1, 1.5, f.dust);
-    quad(f.sx, f.sy, s, s, f.cell, 1, THIN[f.kind] || 1, f.dust, 1, wig, 1, up, 1);
+    if (f.fall || f.up > .04 !== opened || !see(f, 80)) continue; const kk = lift(f.h), up = f.up, out = THIN[f.kind] ? up * 1.02 - .32 : up;      // out: how far it is out of the sand; one end of a thin coral stays deeper
+    f.sx *= kk; f.sy *= kk; tallness(0, f.h, 2); const s = f.r * S * (1 + up * .06), wig = (1 - up) * up * .35;   // it turns a little as it comes out, then lies still
+    if (!THIN[f.kind]) quad(f.sx + 1.5, f.sy + 2, f.r * 1.22, f.r * 1.22, NOCELL, .32, .25, .2, .08 + .12 * up, 0, 5, .55, 0);
+    shadow(f.sx, f.sy, s, s, f.cell, THIN[f.kind] ? .66 : .36, wig, 1, out, 1, THIN[f.kind] ? 1.5 : 1.1, THIN[f.kind] ? .5 : 1.5, f.dust);      // a thin coral has only the shadow of its own shape
+    quad(f.sx, f.sy, s, s, f.cell, 1, THIN[f.kind] || 1, f.dust, 1, wig, 1, out, 1);
   } };
   drawFinds(false);
   for (const p of flats) { if (!see(p, p.r + 60)) continue; const old = p.n === 'dead'; if (old && !p.held && !calm) { p.sx += Math.sin(time * .16 + p.ph) * 13; p.sy += Math.cos(time * .13 + p.ph * 2) * 13; } const kb = lift(p.b), sw = p.n === 'starfish' ? 0 : swellAt(p.x, p.y) * (p.held ? 4 : old ? 15 : p.n === 'weed' ? 7 * p.w : p.n === 'loose' ? 4 : p.n === 'rubble' ? .4 : p.n === 'scrap' ? 6 : p.r * .11), rot = old && !p.held && !calm ? p.rot + Math.sin(time * .19 + p.ph * 3) * .5 : p.rot, bx = swell.x * sw, by = swell.y * sw, k = lift(p.b + p.h * 1.25), r = p.r * lerp(1, k, .5); tallness(p.b, p.b + p.h, 2);
