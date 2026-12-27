@@ -61,10 +61,13 @@ for (let i = 0; i < 6000 && bars.length < 8; i++) {
   if (q.pts.every(([x, y]) => reefs.every(o => Math.hypot(near(o.x, x), near(o.y, y)) > o.r * 1.9 + 190) && bars.every(o => o.pts.every(([u, v]) => Math.hypot(near(u, x), near(v, y)) > 880)))) bars.push(q);
 }
 // The nearest bar. d: distance from its line (above 0 on the high side), k: how strong (the ends run out slowly), nx, ny: the way up, wide: how wide the front is. bank() in FS_FLOOR has the same rule.
+// The lines are 880 units apart, so each bar is gone at 436 units from its line, before the next one starts. Without that, the change from one to the other is a zigzag line in the sand.
 function barNear(x, y) {
-  for (const q of bars) { const dx = near(x, q.x), dy = near(y, q.y), s = dy * q.nx - dx * q.ny, e = Math.abs(s) / q.L; if (e > 1) continue; const c = dx * q.nx + dy * q.ny; if (Math.abs(c) > 640) continue;
-    const f = (barAt(q, s + 2) - barAt(q, s - 2)) / 4, l = Math.hypot(1, f), nx = (q.nx + q.ny * f) / l, ny = (q.ny - q.nx * f) / l; return { q, s, d: (c - barAt(q, s)) / l, k: q.s * (1 - step(.15, 1, e)) * (1 - step(430, 630, Math.abs(c))), nx, ny }; }
-  return null;
+  let best = null; for (const q of bars) {
+    const dx = near(x, q.x), dy = near(y, q.y), s = dy * q.nx - dx * q.ny, e = Math.abs(s) / q.L; if (e > 1.1) continue; const c = dx * q.nx + dy * q.ny; if (Math.abs(c) > 640) continue;
+    const f = (barAt(q, s + 2) - barAt(q, s - 2)) / 4, l = Math.hypot(1, f), d = (c - barAt(q, s)) / l, k = q.s * (1 - step(.15, 1, e)) * (1 - step(330, 436, Math.abs(d)));
+    if (!best || k > best.k || k === best.k && Math.abs(d) < Math.abs(best.d)) best = { q, s, d, k, nx: (q.nx + q.ny * f) / l, ny: (q.ny - q.nx * f) / l }; }
+  return best;
 }
 let K, fl;
 const bend0 = (u, v) => fl.warp * (vnoise(u * 5, v * 5, 5, seed + 3) * 15 + vnoise(u * 14, v * 14, 14, seed + 4) * 3.4 + vnoise(u * 40, v * 40, 40, seed + 5) * .9);
