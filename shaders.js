@@ -521,10 +521,11 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
   vec3 lo=min(min(a1,a2),min(a3,a4)),hi=max(max(a1,a2),max(a3,a4)),room=(hi-lo)*.35;c=clamp(c+(c-(a1+a2+a3+a4)*.25)*sharp,min(c,lo-room),max(c,hi+room));}
  // The light falls on the shape below: a high point catches it earlier, and a side that faces the sun gets more of it.
  vec2 sv=vec2(sun.x*rot.x+sun.y*rot.y,sun.x*rot.y-sun.y*rot.x)/view;vec2 hs=texture(H,u).rg;float h=hs.r*110.,slope=(texture(H,u+sv*7.).r*110.-h)/7.;float cl=0.,face=0.,dust=0.,young=0.;if(silty>.5){vec3 a=texture(D,u).rgb;hs=a.rg;dust=a.g;young=min(a.b/max(a.g,.02),1.);}
- if(dust>.004){vec2 side=texture(D,u-sv*26.).rg;float top=clamp(hs.r/max(dust,.16),0.,1.);h=0.;slope=0.;float n=.5+(folds(place+sc)-.5)*mix(.62,.10,smooth_)*smoothstep(.08,.75,dust);
+ if(dust>.004){vec2 side=texture(D,u-sv*26.).rg;float top=clamp(hs.r/max(dust,.16),0.,1.);float n=.5+(folds(place+sc)-.5)*mix(.62,.10,smooth_)*smoothstep(.08,.75,dust);
   if(young>.02){vec2 q=place+sc;q+=(vec2(vn(q/19.+time*.55),vn(q/19.+vec2(40.,9.)-time*.5))-.5)*21.;float f=vn(q/12.)*.50+vn(q.yx/5.6+30.)*.31+vn(q/2.7+60.)*.19;n=mix(n,.5+(f-.5)*3.6,young);}   /* new sand boils up in rough folds; in two seconds they are gone */
   /* high and thin: the folds are gone, one even haze */
-  cl=torn(dust,n);face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(dust,side.g));   // face: more sand here than on the side of the sun, so this side gets the light
+  cl=torn(dust,n);{float hide=1.-smoothstep(0.,.45,cl);h*=hide;slope*=hide;}   /* the shape below goes away softly with the thickness of the cloud, so there is no edge in the light */
+face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(dust,side.g));   // face: more sand here than on the side of the sun, so this side gets the light
   c=mix(c,vec3(.885,.872,.845)*(1.+(n-.5)*mix(.20,.46,young))*mix(vec3(.78,.815,.85),vec3(1.13,1.12,1.10),smoothstep(.04,.62,top)),cl*mix(.72,.95,top));   /* the top is near the light, the lower part is darker */}
  vec2 q=(cam+turned(vec2(u.x-.5,.5-u.y)*view)*(1.-h/eye)+sun*h*.9)*8./W;
  float dp=sl.x,soft=blur+.9*dp;
