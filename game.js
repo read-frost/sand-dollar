@@ -18,7 +18,7 @@ const SWIPE = 0.38, DEEP = 0.66, FLOW = 5, SOFT = 18, GLIDE = 0.75, TOP = 400, S
 // You swim forward better than sideways. SIDE: how far you go sideways, as a part of forward. HEAVY: how quickly a push to the side starts, as a part of forward.
 const SIDE = 0.68, HEAVY = 0.58, aside = (x, y) => lerp(1, .74, x * x / (x * x + y * y || 1));
 const REACH = 0.6;              // how deep you must be to uncover finds
-const DOLLARS = 52, SHELLCOUNT = 22, PLAIN = 8, RUBBLE = 12;   // how many: sand dollars, coloured shells, plain white shells, pieces of white coral (128 at most)
+const DOLLARS = 52, SHELLCOUNT = 22, PLAIN = 8, RUBBLE = 22;   // how many: sand dollars, coloured shells, plain white shells, pieces of white coral (128 at most)
 const FINDS = DOLLARS + SHELLCOUNT + PLAIN + RUBBLE, sort = i => i < DOLLARS ? 0 : i < DOLLARS + SHELLCOUNT ? 1 : i < DOLLARS + SHELLCOUNT + PLAIN ? 2 : 3;   // 0 sand dollar, 1 shell, 2 white shell, 3 coral
 const WHITE = 0.65;              // part of the sand dollars that are clean white
 // Sea floor styles. k: ridge direction and spacing, warp: how wavy, look: amount of dark sand, light, where the dark sand starts. gaps: ridges break up.
@@ -191,12 +191,13 @@ let stale = false; addEventListener('resize', () => stale = true); new ResizeObs
 const finds = [];
 const byReef = (x, y) => { for (const d of [70, 150]) for (let k = 0; k < 8; k++) if (floorAt(x + Math.cos(k * TAU / 8) * d, y + Math.sin(k * TAU / 8) * d)[2] > .3) return true; return false; };
 // Sand dollars and wing shells lie in the wavy sand. The other finds lie in the wavy sand or near a reef: one of four is near a reef, because that sand is about a quarter of the area. So you find them equally often in both.
+// Coral: four of ten beside a reef, three in the smooth sand, three in the wavy sand.
 function spot(i, away, { r, shell }) {
   let x, y, m;
   for (let t = 0; t < 400; t++) {
     x = Math.random() * W; y = Math.random() * W; m = floorAt(x, y);
     if (away && Math.hypot(near(x, me.x), near(y, me.y)) < 1500) continue;
-    if (m[2] > .04 || (!shell ? m[0] < .85 : shell === 4 || i % 4 ? m[0] < .6 : !byReef(x, y))) continue;
+    if (m[2] > .04 || (!shell ? m[0] < .85 : shell === 3 ? [m[0] < .6, m[0] > .3, !byReef(x, y)][[0, 2, 1, 2, 0, 2, 1, 2, 0, 1][i % 10]] : shell === 4 || i % 4 ? m[0] < .6 : !byReef(x, y))) continue;
     if (!shell) {                                 // slide on to the top of the nearest ridge
       const kx = K[0] * TAU / W, ky = K[1] * TAU / W, k2 = kx * kx + ky * ky;
       for (let s = 0; s < 6; s++) { m = floorAt(x, y); let p = (kx * x + ky * y + m[1]) % TAU; if (p > Math.PI) p -= TAU; if (p < -Math.PI) p += TAU; x = wrap(x - p * kx / k2); y = wrap(y - p * ky / k2); }
@@ -223,12 +224,14 @@ function newFind(shell) {
   const white = Math.random() < WHITE; let f;
   if (shell === 1 && Math.random() < .68) shell = 4;
   const mm = shell ? 0 : Math.round(clamp(54 + 13.5 * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(TAU * Math.random()), 22, 104));     // a bell curve: most are of medium size, very small and very large ones are rare
-  do f = describeFind((Math.random() * 4294967295) >>> 0, shell, mm); while (!shell && (f.tone === 'white') !== white);
+  const coral = shell === 3 && pick(Math.random, [['branch', 40], ['finger', 22], ['brain', 12], ['star', 11], ['rose', 9], ['fan', 6]]);
+  do f = describeFind((Math.random() * 4294967295) >>> 0, shell, mm); while (shell ? coral && f.kind !== coral : (f.tone === 'white') !== white);
   return f;
 }
+const BIG = { branch: 1.28, finger: 1.18, fan: 1.55 };      // thin corals are a little larger in the sea, so you can see them
 function placeFind(i, away) { const f = newFind(sort(i)); putFind(i, f, drawFind(f), spot(i, away, f)); }
 function putFind(i, f, pic, { x, y }) {
-  const px = (i % 8) * 256, py = (i / 8 | 0) * 256; f.pic = pic;
+  const px = (i % 8) * 256, py = (i / 8 | 0) * 256; f.pic = pic; f.r *= BIG[f.kind] || 1;
   gl.activeTexture(gl.TEXTURE2); gl.texSubImage2D(gl.TEXTURE_2D, 0, px, py, gl.RGBA, gl.UNSIGNED_BYTE, f.pic);
   return finds[i] = Object.assign(f, { i, x, y, h: ridge(x, y), up: 0, open: false, loose: false, fall: null, dust: .02 + .98 * Math.random() ** 1.7, cell: [(px + 1) / 2048, (py + 1) / 4096, (px + 255) / 2048, (py + 255) / 4096] });
 }
@@ -806,6 +809,7 @@ function update(dt) {
   }
 }
 
+const THIN = { branch: .26, finger: .6, fan: .16 };      // finds that are thin everywhere: how much of their edge the sand covers
 function render() {
   // The picture must hold a little more than the screen, because a deep place at the edge is pulled in
   let more = 1; for (let i = 0; i < 24; i++) { const e = i % 6 / 3 - 1, s = i / 6 | 0, [a, b] = toSea(cw / 2 * (1 + (s < 2 ? e : s * 2 - 5)), ch / 2 * (1 + (s < 2 ? s * 2 - 1 : -e))), [x, y] = toScreen(a - me.x, b - me.y); more = Math.max(more, Math.abs(x) * 2 * zoom() / cw, Math.abs(y) * 2 * zoom() / ch); } more = more > 1.001 ? more * 1.012 : 1;
@@ -834,8 +838,8 @@ function render() {
   const drawFinds = opened => { for (const f of finds) {
     if (f.fall || f.up > .04 !== opened || !see(f, 80)) continue; const kk = lift(f.h), up = f.up; f.sx *= kk; f.sy *= kk; tallness(0, f.h, 2); const s = f.r * S * (1 + up * .06), wig = (1 - up) * up * .35;   // it turns a little as it comes out, then lies still
     quad(f.sx + 1.5, f.sy + 2, f.r * 1.22, f.r * 1.22, NOCELL, .32, .25, .2, .08 + .12 * up, 0, 5, .55, 0);
-    shadow(f.sx, f.sy, s, s, f.cell, .36, wig, 1, up, 1, 1.1, 1.5, f.dust);
-    quad(f.sx, f.sy, s, s, f.cell, 1, 1, f.dust, 1, wig, 1, up, 1);
+    shadow(f.sx, f.sy, s, s, f.cell, THIN[f.kind] ? .62 : .36, wig, 1, up, 1, 1.1, 1.5, f.dust);
+    quad(f.sx, f.sy, s, s, f.cell, 1, THIN[f.kind] || 1, f.dust, 1, wig, 1, up, 1);
   } };
   drawFinds(false);
   for (const p of flats) { if (!see(p, p.r + 60)) continue; const old = p.n === 'dead'; if (old && !p.held && !calm) { p.sx += Math.sin(time * .16 + p.ph) * 13; p.sy += Math.cos(time * .13 + p.ph * 2) * 13; } const kb = lift(p.b), sw = p.n === 'starfish' ? 0 : swellAt(p.x, p.y) * (p.held ? 4 : old ? 15 : p.n === 'weed' ? 7 * p.w : p.n === 'loose' ? 4 : p.n === 'rubble' ? .4 : p.n === 'scrap' ? 6 : p.r * .11), rot = old && !p.held && !calm ? p.rot + Math.sin(time * .19 + p.ph * 3) * .5 : p.rot, bx = swell.x * sw, by = swell.y * sw, k = lift(p.b + p.h * 1.25), r = p.r * lerp(1, k, .5); tallness(p.b, p.b + p.h, 2);

@@ -403,7 +403,7 @@ void main(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
   if(col.r>=0.){
    // loose sand, and a thin soft line of sand along parts of the edge
    float in0=textureLod(B,uv,3.4).a,drift=vn(q*2.6+sh,64.,9u)*.75+vn(q*7.+sh.yx,64.,10u)*.25,edge=mix(.95,.72,dust);
-   float lap=mix(.40,.66,vn(q*2.3+sh.yx,64.,12u))+(g-.5)*.16;
+   float lap=(mix(.40,.66,vn(q*2.3+sh.yx,64.,12u))+(g-.5)*.16)*col.g;   // col.g: less than 1 for thin branches and fans, or the sand would hide all of them
    float sand=max(max(smoothstep(edge,edge+.25,drift+(g-.5)*.22)*.75,1.-smoothstep(lap-.09,lap+.05,in0)),step(mix(.99,.93,dust),g)*.45);
    // soft shadow only next to the sand that covers it, stronger when that sand is on the sunny side
    s.rgb*=mix(vec3(1),vec3(.66,.65,.67),(1.-smoothstep(.02,.20,bury))*clamp(.62+dot(-dir,sun)*.38,.2,1.)*.62);
@@ -411,6 +411,7 @@ void main(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
    s.rgb=mix(s.rgb,sc*s.a,min(sand,.97));
   }
   if(col.r>=0.)s*=mix(.84,.93,smoothstep(.35,1.,textureLod(B,uv,3.).a));   // very thin: a little of the sand shows through, more at the edge
+  if(col.r>=0.)s.rgb=min(s.rgb*mix(1.24,1.,col.g),s.a);   // thin white corals: a little brighter, or they look like the sand
   s*=vis;}
  if(col.r<0.)o=vec4((vec3(.05,.085,.13)*s.a+(kind==1?s.rgb*(1.-s.a)*1.3:vec3(0)))*col.a,s.a*col.a);   /* the shadow of a thin shell has some of its colour */ else{o=vec4(s.rgb*(kind==1?vec3(1):col.rgb),s.a)*col.a;
   float z=hi.y+hi.z*(kind==2?max(0.,1.-w.y*w.y*18.):max(0.,1.-dot(w,w)));tall=vec4(z/110.,0,0,1)*s.a*col.a;}}`;
