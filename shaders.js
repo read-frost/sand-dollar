@@ -433,7 +433,7 @@ const FS_BEAM = `#version 300 es
 precision highp float;in vec2 uv;out vec4 o;uniform sampler2D L,R;uniform vec2 cam,view,rot,air;uniform float W;uniform vec4 wave,fall;uniform vec3 lean;uniform vec4 shafts[84];uniform vec2 swing[84];uniform int many;uniform float time;   /* shafts: place, width, strength. at: how far you swam across and along the rays. lean: where the rays come from when the sun is low, and how low it is */
 // Clouds in the sky: soft shadows that the wind moves over the bottom, in loose groups with clear sky between them. air: your place below the clouds. 0: sun, 1: below a cloud
 float puffs(vec2 p){vec2 i=floor(p),f=fract(p);return texture(R,(i+f*f*(3.-2.*f)+.5)/256.).r;}
-float sky(vec2 p){vec2 c=p+air;c+=(vec2(puffs(c/330.+7.),puffs(c/330.+50.))-.5)*260.;float n=puffs(c/540.)*.57+puffs(c/235.+20.)*.31+puffs(c/98.+90.)*.12,many=puffs(c/1700.+170.);return smoothstep(-.12,.30,n-mix(.66,.46,smoothstep(.2,.8,many)));}
+float sky(vec2 p){vec2 c=(p+air)/1700.;c+=(vec2(puffs(c*5.+7.),puffs(c*5.+50.))-.5)*.153;float n=puffs(c*3.)*.57+puffs(c*7.+20.)*.31+puffs(c*17.+90.)*.12,many=puffs(c+170.);return smoothstep(-.12,.30,n-mix(.66,.46,smoothstep(.2,.8,many)));}   /* whole numbers: all layers repeat after the same distance (M in game.js), so the clouds never jump */
 float depthAt(vec2 p){p*=6.2831853/W;return clamp(.5+dot(sin(vec4(p.x,p.y,p.x-p.y,p.x*2.+p.y)+wave),vec4(.21,.21,.13,.07)*1.05),0.,1.);}
 void main(){vec2 r=vec2(uv.x-.5,.5-uv.y)*view,w=vec2(r.x*rot.x-r.y*rot.y,r.x*rot.y+r.y*rot.x);float L=length(view);vec2 p=(w-lean.xy)/L;float rl=length(p),ray=0.;
  // One model for the whole day. The rays are parallel, and you look down along them. So all of them come together at lean: the place where your own shadow falls.

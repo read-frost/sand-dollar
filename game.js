@@ -231,6 +231,7 @@ function putFind(i, f, pic, { x, y }) {
 }
 // vx, vy: speed in the sea; px, py: speed on the screen; qx, qy: how fast that speed changes; cx, cy: the speed that you are going to
 const me = { x: 0, y: 0, vx: 0, vy: 0, px: 0, py: 0, qx: 0, qy: 0, cx: 0, cy: 0, d: 0, low: 0, head: -.6, air: 1, kick: 0 };
+maze(0, 0);      // the pattern of the brain corals: make it while the game loads, not while you swim
 for (let i = 0; i < FINDS; i++) placeFind(i, false);
 gl.activeTexture(gl.TEXTURE2); gl.generateMipmap(gl.TEXTURE_2D);
 
@@ -358,6 +359,8 @@ const relief = () => lerp(FAR, .14, me.d), away = (x, y) => Math.exp(relief() * 
 // Things above the sand look nearer: this is how much to push them out from the middle of the view.
 const eye = () => EYE * unit / zoom(), lift = h => { const e = eye(); return e / (e - Math.min(h, e * .6)); };
 // The camera turns slowly, so that the direction you swim becomes "up". view.a: its angle. toWorld and toScreen turn an arrow from one to the other.
+// Side strokes, one after the other to the same side, add up to a faster turn. It needs many: nothing changes for the first two, and it is fastest after ten. It fades when you stop, and a stroke to the other side takes it away.
+const whirl = { n: 0, t: -1e4, get k() { return step(2, 10, Math.abs(whirl.n)); }, add(v) { whirl.n = whirl.n * v < 0 ? whirl.n * Math.max(0, 1 - Math.abs(v)) : clamp(whirl.n + v, -11, 11); whirl.t = performance.now(); } };
 const view = { a: 0, c: 1, s: 0, spin: 0, on: true }, TURN = 0.26, soften = a => Math.sign(a) * Math.max(0, Math.abs(a) - .12); // soften: a small angle does not turn the view
          // TURN: fastest turn, in radians each second
 const toWorld = (x, y) => [x * view.c - y * view.s, x * view.s + y * view.c], toScreen = (x, y) => [x * view.c + y * view.s, y * view.c - x * view.s];
@@ -456,6 +459,7 @@ for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => 
     const l = Math.hypot(vx, vy) || 1, along = (s.v0[0] * vx + s.v0[1] * vy) / l, more = Math.max(0, along) * .7 * Math.min(1, l / 60);     // a second swipe the same way adds to the first
     streak = along > 40 && along > .8 * Math.hypot(...s.v0) ? Math.min(STREAK, streak + 1) : 0;         // more swipes the same way raise the top speed, up to a limit
     const top = topSpeed() * aside(vx, vy) * (1 + .15 * streak), v = top * Math.tanh((l + more) / top); [me.cx, me.cy] = stroke(s.v, vx / l * v, vy / l * v);
+    if (l > 40) { if (Math.abs(vx) > Math.abs(vy) * .8) whirl.add(Math.sign(vx) * Math.min(1, l / 110)); else whirl.n *= .6; }
   } else if (e.pointerType !== 'mouse' && t === 'pointerup' && performance.now() - s.t < 450) tap(s.x, s.y, s.f || undefined);
   else if (e.pointerType === 'mouse' && t === 'pointerup' && me.d > REACH && !findAt(s.x, s.y, 8)) poke(s.x, s.y);
 });
@@ -468,6 +472,7 @@ addEventListener('wheel', e => {
   const l = Math.hypot(x, y); if (!l) return; const k = Math.min(l, 160) / l * (Math.abs(y) >= 90 && !x ? .75 : .55) * lerp(.86, .8, me.d); x *= k * SIDE; y *= k;      // a wheel makes few large steps, a trackpad many small ones
   const p = Math.hypot(x, y), along = (me.cx * x + me.cy * y) / p, top = topSpeed() * aside(x, y), more = along > 0 ? Math.max(0, 1 - (along / top) ** 2) : 1.8, side = Math.exp(-p / 260), was = Math.hypot(me.cx, me.cy);
   const ux = x / p, uy = y / p, sx = me.cx - ux * along, sy = me.cy - uy * along, go = along + p * more; me.cx = ux * go + sx * side; me.cy = uy * go + sy * side; { const now = Math.hypot(me.cx, me.cy), k = now < was && now > .01 ? lerp(1, was / now, step(-.55, -.05, along / was)) : 1; me.cx *= k; me.cy *= k; }
+  if (Math.abs(x) > Math.abs(y)) whirl.add(x / 130);
   if (l > 6) roll.t = performance.now();
 }, { passive: false });
 // Dive button: hold it to dive. It does not move you: swipe with another finger.
@@ -717,10 +722,12 @@ function update(dt) {
   { const w = swellAt(me.x, me.y) * lerp(9, 5, me.d), by = w - swell.me; swell.me = w; me.x = wrap(me.x + swell.x * by); me.y = wrap(me.y + swell.y * by); }   // the swell moves you too
   move(gx, gy); if (air.px != null) { const M = 435200; place.x += near(me.x, air.px); place.y += near(me.y, air.py); air.x = (air.x + near(me.x, air.px) - 52 * dt + M) % M; air.y = (air.y + near(me.y, air.py) - 28 * dt + M) % M; } air.px = me.x; air.py = me.y; [me.vx, me.vy] = toWorld(me.px / z, me.py / z);
   { // turn the camera; it waits while your finger is on the water. The direction in the sea does not change, only the view.
-    const quick = lerp(1, 1.7, me.d);          // near the bottom you turn faster
-    const go = Math.hypot(me.px, me.py), off = Math.atan2(me.px, -me.py), want = playing && !swim && performance.now() - roll.t > 160 && !calm && view.on && !twist.on && Math.abs(twist.v) < .06 ? clamp(soften(off) * .65 * quick, -TURN * quick, TURN * quick) * step(30, lerp(170, 105, me.d), go) : 0;
+    if (ax && Math.abs(ax) > Math.abs(ay)) whirl.add(ax * dt * 1.6); if (performance.now() - whirl.t > 1100) whirl.n *= Math.exp(-1.1 * dt);
+    const more = whirl.k, busy = swim || performance.now() - roll.t <= 160, quick = lerp(1, 1.7, me.d) * (1 + 1.7 * more);          // near the bottom you turn faster
+    const go = Math.hypot(me.px, me.py), off = Math.atan2(me.px, -me.py), want = playing && (!busy || more > .02 && Math.sign(off) === Math.sign(whirl.n)) && !calm && view.on && !twist.on && Math.abs(twist.v) < .06 ? clamp(soften(off) * .65 * quick, -TURN * quick, TURN * quick) * step(30, lerp(170, 105, me.d), go) * (busy ? more : 1) : 0;      // with many side strokes the turn goes on while your finger swims
     view.spin += (want - view.spin) * ease((Math.abs(want) < Math.abs(view.spin) ? 3.6 : 2.2) * quick, dt); twistNow(); { const n = Math.ceil(dt / .006), h = dt / n; twist.by = 0; for (let i = 0; i < n; i++) { if (twist.on) twist.v += (clamp(twist.left * 6.5, -3.4, 3.4) - twist.v) * ease(24, h); else twist.v *= Math.exp(-5.2 * h); twist.by += twist.v * h; twist.left -= twist.on ? twist.v * h : 0; } if (Math.abs(twist.v) < .002) twist.v = 0; }
     const t = view.spin * dt + twist.by, c = Math.cos(t), n = Math.sin(t); view.a += t; view.c = Math.cos(view.a); view.s = Math.sin(view.a);
+    if (swim) { const v = swim.v, x = v[0], y = v[1]; v[0] = x * c + y * n; v[1] = y * c - x * n; }
     for (const k of ['p', 'q', 'c']) { const x = me[k + 'x'], y = me[k + 'y']; me[k + 'x'] = x * c + y * n; me[k + 'y'] = y * c - x * n; } }
   const v = Math.hypot(me.vx, me.vy); if (v > 14) { let da = Math.atan2(me.vy, me.vx) - me.head; da = Math.atan2(Math.sin(da), Math.cos(da)); me.head += da * ease(1.8, dt); } me.kick += dt * (2 + Math.min(v, 330) * .03 + (wantDive && me.d < .9 ? 4 : 0));
   // Uncover with the mouse
