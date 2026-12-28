@@ -1,5 +1,5 @@
 // The fish cards: two white plastic cards for divers, full of fish, with one hole for a cord. They are in the bag, beside the finds. Swipe to the side to see them. The dots at the bottom show the page.
-// A fish is a grey shape until you tap it in the sea. Then its picture is on the card, and a pencil ring shows that it is new. Tap a fish on the card to look closer, tap again to see all of the card.
+// A fish is a grey shape until you tap it in the sea. Then its picture is on the card, and a pencil ring shows that it is new.
 // The pictures are in cards.js, which the game loads later.
 // How you hold the phone. x, y: which way the things in the bag would slide, about -1 to 1. The way that you hold it for some seconds is the middle.
 // An iPhone asks you first, and only after a tap. Without the sensor, the swell moves the light a little, and on a computer the mouse does.
@@ -97,7 +97,7 @@ const GUIDE = (() => {
     {sergeant:[298.1,39.2,80.9,"Sergeant Major"], ray:[91.6,483.1,148.9,"Southern Stingray"], barracuda:[147.8,445.3,158.1,"Great Barracuda"], turtle:[58.5,375.5,100.5,"Green Sea Turtle"], blackgrouper:[295.7,450.2,112.9,"Black Grouper"], yellowfin:[210.8,499,100,"Yellowfin Grouper"], graysnapper:[311.6,335.6,81.7,"Gray Snapper"], mutton:[227,250.8,77.6,"Mutton Snapper"], spadefish:[193.5,192.8,74.6,"Atlantic Spadefish"], cero:[291.8,192.3,121.8,"Cero"], bluerunner:[226.7,132.6,90.3,"Blue Runner"], lionfish:[319.4,391.2,66,"Lionfish"], schoolmaster:[307.4,249.5,90.9,"Schoolmaster"], yellowjack:[155.8,95.3,109.7,"Yellow Jack"], dogsnapper:[242.7,301.4,99.8,"Dog Snapper"], margate:[162.7,379.1,111.2,"Margate"], horseeye:[303.1,105.9,98.2,"Horse-eye Jack"], grayangel:[114.8,165.8,85.8,"Gray Angelfish"], lane:[143.3,247.9,91.1,"Lane Snapper"], bluegrunt:[82.6,321.6,74.7,"Bluestriped Grunt"], yellowtail:[57.5,226.6,98,"Yellowtail Snapper"], barjack:[57.2,116.6,97.2,"Bar Jack"], whitegrunt:[149.4,299.5,91.8,"White Grunt"], squirrel:[250.6,376.9,78.8,"Squirrelfish"], frenchgrunt:[53.5,274.5,83.2,"French Grunt"]}
   ], PAGES = PLACE.map(p => [Object.keys(p)]), NAMED = { ray: -.27, turtle: -.05 };      // NAMED: the name is not below the middle
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), $ = i => document.getElementById(i), CW = 360, CH = 540, NEAR = 2.8;      // the size of a card, and how much larger it is when it is near
-  let seen = [], fresh = [], page = 0, cb = {}, img = null, loading = null, press = null, made = false, rolled = 0, rollT = 0, spots = [], zoomed = null, pics = [];
+  let seen = [], fresh = [], page = 0, cb = {}, img = null, loading = null, press = null, made = false, rolled = 0, rollT = 0, spots = [], pics = [];
   const load = () => loading || (loading = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'cards.js?v=90644f62'; s.onload = () => { const i = new Image(); i.onload = () => { img = i; (i.decode ? i.decode().catch(() => 0) : Promise.resolve()).then(ok); }; i.onerror = no; i.src = CARDS.src; }; s.onerror = no; document.head.append(s); }).catch(() => { loading = null; }));
   const find = n => PAGES.findIndex(p => p.some(r => r.includes(n))), hash = n => { let h = 7; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 9973; return h / 9973; };
   const FONT = '"Helvetica Neue",Helvetica,Arial,sans-serif';
@@ -109,7 +109,7 @@ const GUIDE = (() => {
   // quick: small, all at once, so a card is never empty. Else it is made in parts, one in each picture (see work)
   function draw(i, quick) { const j = build(i, quick); while (!j.next().done); }
   function* build(i, quick) {
-    const c = document.createElement('canvas'), S = quick ? 2 : Math.min((devicePixelRatio || 1) * 1.9, 3.4); c.width = CW * S | 0; c.height = CH * S | 0;
+    const c = document.createElement('canvas'), S = quick ? 2 : matchMedia('(pointer: coarse)').matches ? 2.4 : 3; c.width = CW * S | 0; c.height = CH * S | 0;
     const g = c.getContext('2d'); g.setTransform(S, 0, 0, S, 0, 0); g.clearRect(0, 0, CW, CH); g.imageSmoothingQuality = 'high'; const list = spots[i] ||= plan(PLACE[i]);
     // the title, and a sand dollar as the mark of the maker
     g.fillStyle = '#17242c'; g.textAlign = 'center'; g.font = `italic 700 20px ${FONT}`; g.fillText('Reef Life', 160, 44); g.fillText('of the Caribbean', 160, 65); g.font = `700 9px ${FONT}`; g.fillText('CARD ' + 'AB'[i], 36, 69);
@@ -122,21 +122,15 @@ const GUIDE = (() => {
   const quiet = ms => quietAt = Math.max(quietAt, performance.now() + ms);
   function work() { if (press || performance.now() < quietAt) return; if (!job) { const i = [page - 1, page, page - 2].find(i => PAGES[i] && made_[i] !== keyOf(i)); if (i === undefined) return; job = { i, key: keyOf(i), run: build(i) }; } if (job.run.next().done) { made_[job.i] = job.key; job = null; } }
   // Each picture while the bag is open: the card leans as you tilt the phone, its thick edge and its shadow move, and the light goes over it.
-  // part: the part of the card that the light picture covers, in units of the card. When a fish is near, it covers only what you see, so it stays sharp
-  const ALL = [-12, -12, CW + 24, CH + 24]; let clock = 0, part = ALL, partT = 0;
+  // the light picture of a card is a little wider than the card, in units of the card
+  const ALL = [-12, -12, CW + 24, CH + 24]; let clock = 0;
   function tick(dt) {
     clock += dt; if (!made) return; work(); const p = parseFloat($('cards').style.getPropertyValue('--p')) || 0; [...$('cards').children].forEach((s, i) => { const away = Math.abs(i + 1 - p), was = s.shown_; s.shown_ = away < .98 || page === i + 1 || was && clock - was < .5 ? (away < .98 || page === i + 1 ? clock : was) : 0; if (!s.shown_) return;
-      const card = s.firstChild, [shade, c] = card.children, mine = page === i + 1, near_ = zoomed && mine; shade.style.transform = `translate(${(-TILT.x * 9).toFixed(1)}px,${(-TILT.y * 9).toFixed(1)}px)`;
-      const w = card.offsetWidth, k = Math.min(devicePixelRatio || 1, 2) * (mine && part.z || 1), q = mine ? part : ALL, W = Math.round(q[2] / CW * w * k), H = Math.round(q[3] / CW * w * k); if (c.width !== W || c.height !== H || c.q !== q) { c.q = q; c.width = W; c.height = H; c.style.cssText = `left:${q[0] / CW * 100}%;top:${q[1] / CH * 100}%;width:${q[2] / CW * 100}%;height:${q[3] / CH * 100}%`; }
-      if (!SHINE.draw(i, c, q, clock, 12 / w * CW, near_ ? .09 : .17, [innerWidth * (.5 + i + 1 - p) - TILT.x * 24, card.offsetTop + w * .75 - TILT.y * 24, w / CW])) { job = null; go(page); } });
+      const card = s.firstChild, [shade, c] = card.children; shade.style.transform = `translate(${(-TILT.x * 9).toFixed(1)}px,${(-TILT.y * 9).toFixed(1)}px)`;
+      const w = card.offsetWidth, k = Math.min(devicePixelRatio || 1, 2), q = ALL, W = Math.round(q[2] / CW * w * k), H = Math.round(q[3] / CW * w * k); if (c.width !== W || c.height !== H || c.q !== q) { c.q = q; c.width = W; c.height = H; c.style.cssText = `left:${q[0] / CW * 100}%;top:${q[1] / CH * 100}%;width:${q[2] / CW * 100}%;height:${q[3] / CH * 100}%`; }
+      if (!SHINE.draw(i, c, q, clock, 12 / w * CW, .17, [innerWidth * (.5 + i + 1 - p) - TILT.x * 24, card.offsetTop + w * .75 - TILT.y * 24, w / CW])) { job = null; go(page); } });
   }
   // Bring the card near, with fish n in the middle; without n: show all of it
-  function near(i, n) {
-    const card = $('cards').children[i] && $('cards').children[i].querySelector('.card'); if (!card) return; const f = n && spots[i] && spots[i].find(f => f.n === n); zoomed = f ? n : null; if (i === page - 1) clearTimeout(partT); if (!f) { card.style.transform = ''; const all = () => part = ALL; if (part.z) partT = setTimeout(all, 620); else all(); return; }
-    const w = card.offsetWidth, h = card.offsetHeight, kx = w / CW, W = innerWidth, H = document.body.clientHeight, box = card.offsetParent; let z = NEAR; z = Math.min(z, W / (f.w * kx * 1.28)); const mx = Math.max(0, (w * z - W) / 2 + 16), my = Math.max(0, (h * z - H * .74) / 2 + 16), x = clamp((w / 2 - f.x * kx) * z, -mx, mx), y = clamp((h / 2 - (f.y + 6) * kx) * z, -my, my);
-    card.style.transform = `translate(${x}px,${y}px) scale(${z})`;
-    { const u = kx * z, a = Math.max(-12, CW / 2 - (x + W / 2) / u - 8), b = Math.max(-12, CH / 2 - (y + H * .56) / u - 14), e = Math.min(CW + 12, CW / 2 - (x - W / 2) / u + 8), f = Math.min(CH + 12, CH / 2 - (y - H * .56) / u + 14); part = [a, b, e - a, f - b]; part.z = z; }
-  }
   function make() {
     made = true; $('cards').replaceChildren(...PAGES.map(() => { const s = document.createElement('section'); s.innerHTML = '<div class="card"><i class="shade"></i><canvas></canvas></div>'; return s; }));
     $('dots').replaceChildren(...[0, ...PAGES].map(() => document.createElement('i'))); const c = $('cards');
@@ -145,26 +139,26 @@ const GUIDE = (() => {
     c.onpointerup = c.onpointercancel = e => {
       if (!press || press.id !== e.pointerId) return; const s = press, dx = e.clientX - s.x, dy = e.clientY - s.y, v = 1000 / Math.max(1, e.timeStamp - s.t), up = e.type === 'pointerup'; press = null;
       if (s.way === 'side') return side(dx, up ? dx * v : 0, true); if (s.way) return up && (dy > 150 || dy > 24 && dy * v > 380) ? cb.close() : cb.pull(0, false);
-      if (!up) return; const card = s.on.closest('.card'); if (!card) return cb.close(); if (zoomed) return near(page - 1); const r = card.getBoundingClientRect(), x = (s.x - r.left) / r.width * CW, y = (s.y - r.top) / r.height * CH; let best = null, bd = 34; for (const f of spots[page - 1] || []) { const d = Math.hypot(Math.max(0, Math.abs(x - f.x) - f.w / 2), Math.max(0, Math.abs(y - f.y - 5) - f.h / 2 - 8)); if (d < bd) { bd = d; best = f; } } if (best) near(page - 1, best.n);
+      if (!up) return; const card = s.on.closest('.card'); if (!card) return cb.close(); 
     };
   }
   const place = (p, held) => { $('shelf').classList.toggle('slide', !!held); $('cards').style.setProperty('--p', p); cb.slide(p, held); };
   function go(p) {
-    const was = page; page = clamp(p, 0, PAGES.length); place(page); [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i === page)); [...$('cards').children].forEach((s, i) => { s.inert = i !== page - 1; s.setAttribute('aria-label', 'Fish card. You met: ' + (seen.filter(n => find(n) === i).map(n => NAMES[n]).join(', ') || 'no fish')); if (page !== was) near(i); });
+    const was = page; page = clamp(p, 0, PAGES.length); place(page); [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i === page)); [...$('cards').children].forEach((s, i) => { s.inert = i !== page - 1; s.setAttribute('aria-label', 'Fish card. You met: ' + (seen.filter(n => find(n) === i).map(n => NAMES[n]).join(', ') || 'no fish')); });
     // first with grey shapes, then again with the colours when the pictures are there. 2: with colours
 for (const i of [page - 1, page, page - 2]) if (PAGES[i] && !SHINE.has(i)) { made_[i] = ''; draw(i, true); } if (page !== was) quiet(480); if (!img) load();
   }
   // Your finger moves the pages. dx: how far, v: the speed at the end
   function side(dx, v = 0, end) { const w = innerWidth || 1, p = page - dx / w; if (!end) return place(p < 0 ? p * .3 : p > PAGES.length ? PAGES.length + (p - PAGES.length) * .3 : p, true); go(page + (dx < -w * .28 || v < -350 && dx < -16 ? 1 : dx > w * .28 || v > 350 && dx > 16 ? -1 : 0)); }
   return {
-    load, side, go, get page() { return page; }, get pages() { return PAGES; }, get ready() { return !!img; }, get zoomed() { return zoomed; }, get spots() { return spots; }, has: n => n in NAMES,
-    back() { if (!page || !zoomed) return false; near(page - 1); return true; },
+    load, side, go, get page() { return page; }, get pages() { return PAGES; }, get ready() { return !!img; }, get spots() { return spots; }, has: n => n in NAMES,
+
     // the picture of one fish, for the moment when you tap it
     picture(n, w) { const [a, b] = SHAPES[n], c = document.createElement('canvas'); c.width = w; c.height = w * b / a; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; if (img) g.drawImage(img, ...CARDS.at[n], 0, 0, c.width, c.height); else { g.translate(c.width / 2, c.height / 2); shape(g, n, w); } return c; },
     // behind the loading screen: a quick picture of each card, so the bag has nothing to make when it opens
     warm(list) { seen = list; PAGES.forEach((_, i) => { if (!SHINE.has(i)) { made_[i] = ''; draw(i, true); } }); },
-    tick, open(list, news, name, back) { seen = list; fresh = news; cb = back; press = null; job = null; quiet(750); if (!made) make(); page = name ? find(name) + 1 : 0; for (let k = 0; k < PAGES.length; k++) near(k); go(page); },
-    resize() { if (page) { near(page - 1); made_[page - 1] = ''; } },
+    tick, open(list, news, name, back) { seen = list; fresh = news; cb = back; press = null; job = null; quiet(750); if (!made) make(); page = name ? find(name) + 1 : 0; go(page); },
+    resize() { if (page) { made_[page - 1] = ''; } },
     wheel(e) { if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) return; const t = performance.now(); if (t - rollT > 160) rolled = 0; rollT = t; if (rolled === 1e9) return; rolled += e.deltaX; if (Math.abs(rolled) > 40) { go(page + Math.sign(rolled)); rolled = 1e9; } }
   };
 })();
