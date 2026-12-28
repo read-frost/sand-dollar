@@ -442,7 +442,7 @@ void draw_(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
    float mid_=in_*(1.-rim);vec3 hv=normalize(sunIn+vec3(0,0,1)),m1=normalize(vec3(lq*.80+tr*.22,.75)),m2=normalize(vec3(-lq*.70+tr.yx*.25,.80));
    float s1=max(dot(m1,hv),0.),s2=max(dot(m2,hv),0.),fl=.60+.40*sin(time*36.+k.y*7.+lq.x*7.);
    // flat like a drop of mercury: bright and dark patches of the sky and the water, with soft folds that run over it
-   vec2 fo=lq*vec2(2.7,3.3)+tr*.20+k.y*5.;float e1=rn(fo+vec2(t1*6.5,-t1*4.8)),e2=rn(fo*2.1+vec2(e1*1.6,-t1*9.)),sil=smoothstep(.30,.72,e1*.62+e2*.38+.10*dot(lq,sd));
+   float nz=sqrt(1.-.92*min(d1*d1,1.));vec2 fo=lq*vec2(2.3,2.8)/(.30+.70*nz)+tr*.20*nz+k.y*5.;float e1=rn(fo+vec2(t1*6.5,-t1*4.8)),e2=rn(fo*2.1+vec2(e1*1.6,-t1*9.)),sil=smoothstep(.30,.72,e1*.62+e2*.38+.10*dot(lq,sd));
    light+=mid_*(sil*.62+.07+smoothstep(.60,.80,e2)*sil*.30*fl+pow(s2,160.)*.35*(1.4-fl));dark+=mid_*(.62-.20*sil);   /* the sky and the surface above, not a shadow */
 
    light+=in_*smoothstep(2.2*edge_,0.,abs(win-1.))*fin*1.2*(.10+.38*smoothstep(.35,.8,rn(n*2.+k.y+t1*.4)));                                        // bright line where the mirror stops
@@ -455,7 +455,8 @@ void draw_(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
    for(int i=0;i<5;i++){float f=float(i),N=7.5*pow(1.43,f),an=f*2.4+k.y,ca=cos(an),sa=sin(an);vec2 g=mat2(ca,sa,-sa,ca)*(q+bend*(.6+.2*f))*N+f*17.3+k.y*13.+vec2(sin(t1*1.7+f),cos(t1*1.3+f*2.))*.35,id=floor(g),z=fract(g)-.5;   // 5 sizes, each turned and bent in its own way, so no rows show
      float a=rn(id*3.3+.5),b=rn(id*3.3+vec2(71.5,20.5)),c=rn(id*3.3+vec2(9.5,133.5)),rr=.10+.24*c*c;vec2 at=(fract(vec2(a,b)*7.31)-.5)*(1.-2.*rr);float dd=length(z-at)/rr,A=aa*N/rr;
      float on=step(fract(c*5.7+a*3.1),zone*(.34+.05*f)),bd=(1.-smoothstep(1.-A,1.+A,dd))*on/(1.+.5*A);dark+=bd*smoothstep(.45,.9,dd)*.20;light+=bd*(smoothstep(.62,.98,dd)*.34+smoothstep(.45,.05,length((z-at)/rr-sd*.42))*.85+.05);}
-   light=min(light,1.);dark=min(dark,.75);float al=clamp(light+dark*(1.-light),0.,1.);float sky_=mid_*(.80+.12*dot(lq,sd));vec3 sky=mix(vec3(.16,.40,.47),vec3(.60,.86,.93)*(1.+.10*dot(lq,sd)),clamp(sky_+rim*.45,0.,1.));o=vec4(vec3(.97,1.,1.)*light+sky*dark*(1.-light),al)*col.a;return;}
+   light=min(light,1.);dark=min(dark,.75);float al=clamp(light+dark*(1.-light),0.,1.);light+=in_*exp(-dot(lq-sd*.40,lq-sd*.40)*17.)*.75;light=min(light*mix(1.,clamp(.72+.52*dot(lq,sd)+.22*nz,.4,1.2),in_),1.);al=clamp(light+dark*(1.-light),0.,1.);float sky_=mid_*(.80+.12*dot(lq,sd));   /* a dome: one bright spot to the sun, the other side falls away from the light */
+vec3 sky=mix(vec3(.16,.40,.47),vec3(.60,.86,.93)*clamp(.80+.26*nz+.34*dot(lq,sd),.45,1.12),clamp(sky_+rim*.45,0.,1.));o=vec4(vec3(.97,1.,1.)*light+sky*dark*(1.-light),al)*col.a;return;}
   float th=atan(q.y,q.x),big=clamp(k.z*1.25,0.,1.),R1=.86*(1.+k.z*(.07*sin(th*2.+k.y+time*20.)+.03*sin(th*3.-k.y*2.+time*26.)+.0*sin(th*5.+k.y*4.-time*31.))),x=r/R1,aa=fwidth(x);if(x>1.+aa)discard;
   vec2 u=q/R1,dir=u/max(x,.001),rp=u*2.3+k.y*3.7;float t1=time*3.2;
   vec2 rip=vec2(rn(rp+vec2(t1,0.))-.5,rn(rp+vec2(31.,-t1))-.5)*big*.62+vec2(rn(rp*2.3+vec2(0.,t1*1.6))-.5,rn(rp*2.3+vec2(-t1*1.4,17.))-.5)*big*.26;
@@ -467,9 +468,9 @@ void draw_(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
   float cres=smoothstep(.55,.80,sn)*(1.-smoothstep(.84,.93,sn))*smoothstep(.30,.95,-face)*(.75+.5*rn(vec2(th*4.+k.y,t1*1.4)));
   float fl=.58+.42*sin(time*28.+k.y*9.);vec2 tr=vec2(sin(u.y*8.+time*28.+k.y),sin(u.x*8.6-time*33.+k.y))*.16*(.35+big);float g4=pow(max(dot(normalize(vec3(m*.8+tr,nz)),h),0.),mix(150.,40.,small));   // a reflection that dances
   float light=g1*(.7+.9*fl)+g4*1.0*fl+cres*.16+line*(.34+.62*max(face,0.)),dark=ring*(.34-.12*max(-face,0.))*(1.-.6*small);
-  float e1=rn(u*3.1+tr*2.+k.y*5.+vec2(t1*3.4,-t1*2.6)),sil=smoothstep(.30,.68,e1+.10*dot(u,sd)),flat_=1.-smoothstep(.72,.90,sn);light+=flat_*(sil*.52+.06);dark+=flat_*(.56-.20*sil)*(1.-.4*small);   // the same silver skin
+  float e1=rn(u*2.6/(.30+.70*nz)+tr*2.*nz+k.y*5.+vec2(t1*3.4,-t1*2.6)),sil=smoothstep(.30,.68,e1+.10*dot(u,sd)),flat_=1.-smoothstep(.72,.90,sn);light+=flat_*(sil*.52*clamp(.72+.55*dot(u,sd)+.2*nz,.3,1.2)+.06)+exp(-dot(u-sd*.38,u-sd*.38)*15.)*.55;dark+=flat_*(.56-.20*sil)*(1.-.4*small);   // the same silver skin
   float cover=1.-smoothstep(1.-aa,1.+aa*.2,x);light=min(light,1.);float al=clamp(light+dark*(1.-light),0.,1.);
-  o=vec4(vec3(.97,1.,1.)*light+mix(vec3(.16,.38,.45),vec3(.60,.86,.93),flat_)*dark*(1.-light),al)*cover*col.a;return;}
+  o=vec4(vec3(.97,1.,1.)*light+mix(vec3(.16,.38,.45),vec3(.60,.86,.93)*clamp(.78+.26*nz+.34*dot(u,sd),.45,1.12),flat_)*dark*(1.-light),al)*cover*col.a;return;}
 
  vec2 w=q;
  if(kind==2){float f=smoothstep(.5,-1.,q.x);w.y+=sin(q.x*3.4+k.y)*(.03+.15*f*f)*(1.-2.*k.z);}
@@ -713,15 +714,15 @@ float torn(float a,float n){float t=clamp(a*1.05+(n-.5)*1.9*a*(1.25-a),0.,1.);re
 // The camera turns: rot = cosine and sine of its angle.
 vec2 turned(vec2 v){return vec2(v.x*rot.x-v.y*rot.y,v.x*rot.y+v.y*rot.x);}
 // The animals (F: colour, FH: height) are new in each picture. What is higher than they are hides them.
-void fish_(inout vec3 c,inout float h,inout float slope,vec2 w,vec2 b){if(shoal<.5)return;vec4 f=texture(F,w);bool on=sharp<.01&&dot(b,b)>4e-7;if(on)f=(f+texture(F,w+b*.4)+texture(F,w-b*.4))/3.;if(f.a<.004)return;
- float z=texture(FH,w).r;if(on)z=(z+texture(FH,w+b*.4).r+texture(FH,w-b*.4).r)/3.;if(sharp>.01){vec2 t=1./vec2(textureSize(F,0));f.rgb=clamp(f.rgb+(f.rgb-(texture(F,w+vec2(t.x,0)).rgb+texture(F,w-vec2(t.x,0)).rgb+texture(F,w+vec2(0,t.y)).rgb+texture(F,w-vec2(0,t.y)).rgb)*.25)*sharp*.7,0.,f.a);}
+void fish_(inout vec3 c,inout float h,inout float slope,vec2 w,vec2 b){if(shoal<.5)return;bool on=sharp<.01&&dot(b,b)>4e-7;if(on)w+=b*(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.33;vec4 f=texture(F,w);if(on)f=(f+texture(F,w+b*.33)+texture(F,w-b*.33))/3.;if(f.a<.004)return;
+ float z=texture(FH,w).r;if(on)z=(z+texture(FH,w+b*.33).r+texture(FH,w-b*.33).r)/3.;if(sharp>.01){vec2 t=1./vec2(textureSize(F,0));f.rgb=clamp(f.rgb+(f.rgb-(texture(F,w+vec2(t.x,0)).rgb+texture(F,w-vec2(t.x,0)).rgb+texture(F,w+vec2(0,t.y)).rgb+texture(F,w-vec2(0,t.y)).rgb)*.25)*sharp*.7,0.,f.a);}
  z*=110./f.a;f*=1.-smoothstep(z+.3,z+2.,h);c=c*(1.-f.a)+f.rgb;h=mix(h,z,f.a);slope*=1.-f.a;}
 void main(){vec2 e=uv-.5;float r2=dot(e,e);
  vec2 sc=sc_,p=cam+sc;vec3 sl=sl_;vec2 u=clamp(fu+wob,.001,.999);
  vec4 S1=texture(S,u);vec3 c=S1.rgb;
  if(sharp>.01){vec2 t=1./vec2(textureSize(S,0));vec3 a1=texture(S,u+vec2(t.x,0)).rgb,a2=texture(S,u-vec2(t.x,0)).rgb,a3=texture(S,u+vec2(0,t.y)).rgb,a4=texture(S,u-vec2(0,t.y)).rgb;   // small details get more contrast, but never brighter or darker than the points beside them
   vec3 lo=min(min(a1,a2),min(a3,a4)),hi=max(max(a1,a2),max(a3,a4)),room=(hi-lo)*.35;c=clamp(c+(c-(a1+a2+a3+a4)*.25)*sharp,min(c,lo-room),max(c,hi+room));}
- vec2 q_=(u-.5)*view,b_=mb.xy-(vec2(-q_.y,q_.x)*mb.z+q_*mb.w)/view;{if(sharp<.01&&dot(b_,b_)>4e-7)c=(c+texture(S,u+b_*.25).rgb+texture(S,u-b_*.25).rgb+texture(S,u+b_*.5).rgb+texture(S,u-b_*.5).rgb)*.2;}   /* sharp is 0 while the blur is on: one of the two is enough. Motion blur: the way that this point moves over the screen: xy: you swim, z: you turn, w: you dive */
+ vec2 q_=(u-.5)*view,b_=mb.xy-(vec2(-q_.y,q_.x)*mb.z+q_*mb.w)/view;{if(sharp<.01&&dot(b_,b_)>4e-7){float j=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.2;c=(texture(S,u+b_*j).rgb+texture(S,u+b_*(j+.2)).rgb+texture(S,u+b_*(j-.2)).rgb+texture(S,u+b_*(j+.4)).rgb+texture(S,u+b_*(j-.4)).rgb)*.2;}}   /* sharp is 0 while the blur is on: one of the two is enough. Motion blur: the way that this point moves over the screen: xy: you swim, z: you turn, w: you dive */
  // The light falls on the shape below: a high point catches it earlier, and a side that faces the sun gets more of it.
  vec2 sv=vec2(sun.x*rot.x+sun.y*rot.y,sun.x*rot.y-sun.y*rot.x)/view;vec2 hs=vec2(0);float h=S1.a*110.,slope=(texture(S,u+sv*7.).a*110.-h)/7.;
  if(shady>.5)c=mix(c,vec3(.05,.085,.13),texture(SH,clamp(fu+wob,.001,.999)).a);
