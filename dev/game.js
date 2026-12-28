@@ -18,7 +18,7 @@ const SWIPE = 0.38, DEEP = 0.66, FLOW = 5, SOFT = 18, GLIDE = 0.75, TOP = 400, S
 // You swim forward better than sideways. SIDE: how far you go sideways, as a part of forward. HEAVY: how quickly a push to the side starts, as a part of forward.
 const SIDE = 0.68, HEAVY = 0.58, aside = (x, y) => lerp(1, .74, x * x / (x * x + y * y || 1));
 const REACH = 0.6;              // how deep you must be to uncover finds
-const DOLLARS = 52, SHELLCOUNT = 22, PLAIN = 8, RUBBLE = 22;   // how many: sand dollars, coloured shells, plain white shells, pieces of white coral (128 at most)
+const DOLLARS = 52, SHELLCOUNT = 22, PLAIN = 8, RUBBLE = 42;   // how many: sand dollars, coloured shells, plain white shells, pieces of white coral (128 at most)
 const FINDS = DOLLARS + SHELLCOUNT + PLAIN + RUBBLE, sort = i => i < DOLLARS ? 0 : i < DOLLARS + SHELLCOUNT ? 1 : i < DOLLARS + SHELLCOUNT + PLAIN ? 2 : 3;   // 0 sand dollar, 1 shell, 2 white shell, 3 coral
 const WHITE = 0.65;              // part of the sand dollars that are clean white
 // Sea floor styles. k: ridge direction and spacing, warp: how wavy, look: amount of dark sand, light, where the dark sand starts. gaps: ridges break up.
@@ -177,7 +177,7 @@ function quad(x, y, hw, hh, cell, r, g, b, a, rot, kind, p, atlas) {
 const NOCELL = [0, 0, 1, 1];
 
 // The picture of the rubble between the reefs: old broken branches of coral that lie over each other, and small splinters. It repeats every 533 units. rgb: colour, a: height
-{ const N = 1024, U = N / (6400 / 12), H = new Float32Array(N * N), T_ = new Uint8Array(N * N), px = new Uint8Array(N * N * 4); let s_ = 77; const r = () => (s_ = (s_ * 16807) % 2147483647) / 2147483647, INK = [[.83, .82, .74], [.79, .79, .70], [.86, .85, .78], [.70, .72, .57]], inks = [];
+{ const N = 1024, U = N / (6400 / 12), H = new Float32Array(N * N), T_ = new Uint8Array(N * N), px = new Uint8Array(N * N * 4); let s_ = 77; const r = () => (s_ = (s_ * 16807) % 2147483647) / 2147483647, INK = [[.64, .61, .45], [.58, .58, .42], [.68, .64, .47], [.50, .53, .35]], inks = [];
   const bone = (ax, ay, bx, by, ra, rb, z0, z1, ink) => { const m = Math.max(ra, rb) + 1, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1; for (let y = Math.floor(Math.min(ay, by) - m); y <= Math.max(ay, by) + m; y++) for (let x = Math.floor(Math.min(ax, bx) - m); x <= Math.max(ax, bx) + m; x++) { const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), ex = x - ax - dx * t, ey = y - ay - dy * t, R = ra + (rb - ra) * t, q = 1 - (ex * ex + ey * ey) / (R * R); if (q <= 0) continue; const h = z0 + (z1 - z0) * t + Math.sqrt(q) * R * .85, o = ((y % N + N) % N) * N + (x % N + N) % N; if (h > H[o]) { H[o] = h; T_[o] = ink; } } };
   const branch = (x, y, a, len, w, z, ink, deep) => { const n = 3 + r() * 2 | 0, cu = (r() - .5) * .7, lean = (r() - .5) * 3; let fork = deep ? 0 : r() < .62 ? 1 + (r() < .4) : 0; for (let i = 0; i < n; i++) { const X = x + Math.cos(a) * len / n, Y = y + Math.sin(a) * len / n, w2 = w * (.86 + r() * .12); bone(x, y, X, Y, w, w2, z + lean * i / n, z + lean * (i + 1) / n, ink); if (fork && i && r() < .6) { fork--; branch(X, Y, a + (r() < .5 ? -1 : 1) * (.6 + r() * .5), len * (.25 + r() * .3), w2 * .82, z + lean * i / n, ink, 1); } x = X; y = Y; w = w2; a += cu + (r() - .5) * .45; } };
   for (let i = 0; i < 235; i++) { const k = .92 + r() * .14; inks.push(INK[r() < .88 ? r() * 3 | 0 : 3].map(c => c * k)); }
@@ -287,13 +287,15 @@ const finds = [];
 const clear_ = (x, y) => { const l = layAt(x, y); return l[0] > .05 || l[1] > .05; };      // below a plate you do not see a find
 const byReef = (x, y) => { for (const d of [70, 150]) for (let k = 0; k < 8; k++) if (floorAt(x + Math.cos(k * TAU / 8) * d, y + Math.sin(k * TAU / 8) * d)[2] > .3) return true; return false; };
 // Sand dollars and wing shells lie in the wavy sand. The other finds lie in the wavy sand or near a reef: one of four is near a reef, because that sand is about a quarter of the area. So you find them equally often in both.
-// Coral: four of ten beside a reef, three in the smooth sand, three in the wavy sand.
+// Coral: six of ten in the rubble between the reefs, two beside a reef, one in the smooth sand, one in the wavy sand.
 function spot(i, away, { r, shell }, most = 400) {
   let x, y, m;
   for (let t = 0; t < most; t++) {
-    x = Math.random() * W; y = Math.random() * W; m = floorAt(x, y); if (clear_(x, y)) continue;
+    x = Math.random() * W; y = Math.random() * W; const rubble = shell === 3 && i % 10 < 6 && t < most * .7;
+    if (rubble) { for (let k = 0; k < 60 && layAt(x, y)[1] > -.35; k++) { x = Math.random() * W; y = Math.random() * W; } if (layAt(x, y)[1] > -.35) continue; }
+    m = floorAt(x, y); if (clear_(x, y)) continue;
     if (away && Math.hypot(near(x, me.x), near(y, me.y)) < 1500) continue;
-    if (m[2] > .04 || (!shell ? m[0] < .85 : shell === 3 ? [m[0] < .6, m[0] > .3, !byReef(x, y)][[0, 2, 1, 2, 0, 2, 1, 2, 0, 1][i % 10]] : shell === 4 || i % 4 ? m[0] < .6 : !byReef(x, y))) continue;
+    if (m[2] > .04 || (!shell ? m[0] < .85 : shell === 3 ? !rubble && [m[0] < .6, m[0] > .3, !byReef(x, y)][[2, 2, 2, 2, 2, 2, 2, 2, 1, 0][i % 10]] : shell === 4 || i % 4 ? m[0] < .6 : !byReef(x, y))) continue;
     if (!shell) {                                 // slide on to the top of the nearest ridge
       const kx = K[0] * TAU / W, ky = K[1] * TAU / W, k2 = kx * kx + ky * ky;
       for (let s = 0; s < 6; s++) { m = floorAt(x, y); let p = (kx * x + ky * y + m[1]) % TAU; if (p > Math.PI) p -= TAU; if (p < -Math.PI) p += TAU; x = wrap(x - p * kx / k2); y = wrap(y - p * ky / k2); }
@@ -329,7 +331,7 @@ function placeFind(i, away) { const f = newFind(sort(i)); putFind(i, f, drawFind
 function putFind(i, f, pic, { x, y }) {
   const px = (i % 8) * 256, py = (i / 8 | 0) * 256; f.pic = pic; f.r *= BIG[f.kind] || 1;
   gl.activeTexture(gl.TEXTURE2); gl.texSubImage2D(gl.TEXTURE_2D, 0, px, py, gl.RGBA, gl.UNSIGNED_BYTE, f.pic);
-  return finds[i] = Object.assign(f, { i, x, y, h: ridge(x, y), up: 0, open: false, loose: false, fall: null, dust: .02 + .98 * Math.random() ** 1.7, cell: [(px + 1) / 2048, (py + 1) / 4096, (px + 255) / 2048, (py + 255) / 4096] });
+  return finds[i] = Object.assign(f, { i, x, y, h: ridge(x, y), up: 0, open: false, loose: false, fall: null, dust: (.02 + .98 * Math.random() ** 1.7) * (f.shell === 3 && layAt(x, y)[1] < -.2 ? .45 : 1), cell: [(px + 1) / 2048, (py + 1) / 4096, (px + 255) / 2048, (py + 255) / 4096] });
 }
 // vx, vy: speed in the sea; px, py: speed on the screen; qx, qy: how fast that speed changes; cx, cy: the speed that you are going to
 const me = { x: 0, y: 0, vx: 0, vy: 0, px: 0, py: 0, qx: 0, qy: 0, cx: 0, cy: 0, d: 0, low: 0, head: -.6, air: 1, kick: 0 };
@@ -354,7 +356,7 @@ const gridVao = gl.createVertexArray();
   gl.bindVertexArray(gridVao); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.bindVertexArray(null);
   gl.activeTexture(gl.TEXTURE5); gl.texStorage2D(gl.TEXTURE_2D, 9, gl.R8, LS, LS); gl.bindFramebuffer(gl.FRAMEBUFFER, lightFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, lightTex, 0); }
 const cuda = { x: 0, y: 0, a: 0, v: 0, ph: 0, wave: .16, z: 62, L: 90 * 1.27 * 1.15 * 1.28, slim: .7, r: 92, roll: 0, turn: 0, rest: 0, dart: 0, way: 0, up: 110, goal: 150, stay: 12, dull: 1 }, STARE = 270, CLOSE = 165;   // STARE: how far away it waits; CLOSE: how near you can come
-for (let i = 0; i < 2; i++) swimmers.push({ n: 'turtle', x: R() * W, y: R() * W, a: R() * TAU, v: 38, ph: R() * 9, z: 80, r: 54 + R() });
+swimmers.push({ n: 'turtle', x: R() * W, y: R() * W, a: R() * TAU, v: 34, ph: R() * 9, z: 80, r: 39 + R() });      // only one, and small: it is rare
 
 const changeFloor = () => location.reload();
 me.x = wrap(here.x); me.y = wrap(here.y); me.head = save.here[2]; fishes.tend(true);
@@ -494,6 +496,7 @@ const plume = (x, y, much) => {
 const fishAt = (x, y) => {
   const [a, b] = toWorld((x - cw / 2) / zoom(), (y - ch / 2) / zoom()), m = 12 / zoom(); let best = null, bd = 1;
   for (const f of [...schools.flatMap(g => g.fish), cuda]) { const n = f === cuda ? 'barracuda' : f.n; if (!GUIDE.has(n)) continue; const k = lift(Math.min(f.z || 0, eye() * .5)), dx = a - near(f.x, me.x) * k, dy = b - near(f.y, me.y) * k, u = dx * Math.cos(f.a) + dy * Math.sin(f.a), v = dy * Math.cos(f.a) - dx * Math.sin(f.a), d = Math.hypot(u / (f.L * k * .5 + m), v / (f.L * k * .17 + m)); if (d < bd) { bd = d; best = n; } }
+  for (const f of swimmers) { const k = lift(Math.min(f.z || 0, eye() * .5)), d = Math.hypot(a - near(f.x, me.x) * k, b - near(f.y, me.y) * k) / (f.r * k * .9 + m); if (d < bd) { bd = d; best = f.n; } }
   return best;
 };
 // You tap a fish: its picture pops up, and at the same time the finds on the button fade into a fish card. The picture shoots into the card. Then the card fades back to the finds, or to the bag.
@@ -942,7 +945,7 @@ function render() {
     f.sx *= kk; f.sy *= kk; tallness(0, f.h, 2); const s = f.r * S * (1 + up * .06), wig = (1 - up) * up * .35;   // it turns a little as it comes out, then lies still
     if (!THIN[f.kind]) quad(f.sx + 1.5, f.sy + 2, f.r * 1.22, f.r * 1.22, NOCELL, .32, .25, .2, .08 + .12 * up, 0, 5, .55, 0);
     shadow(f.sx, f.sy, s, s, f.cell, THIN[f.kind] ? .66 : .36, wig, 1, out, 1, THIN[f.kind] ? 1.5 : 1.1, THIN[f.kind] ? .5 : 1.5, f.dust);      // a thin coral has only the shadow of its own shape
-    quad(f.sx, f.sy, s, s, f.cell, 1, THIN[f.kind] || 1, f.dust, 1, wig, 1, out, 1);
+    quad(f.sx, f.sy, s, s, f.cell, f.shell === 3 ? 2 : 1, THIN[f.kind] || 1, f.dust, 1, wig, 1, out, 1);
   } };
   drawFinds(false);
   for (const p of flats) { if (!see(p, p.r + 60)) continue; const old = p.n === 'dead'; if (old && !p.held && !calm) { p.sx += Math.sin(time * .16 + p.ph) * 13; p.sy += Math.cos(time * .13 + p.ph * 2) * 13; } const kb = lift(p.b), sw = p.n === 'starfish' ? 0 : swellAt(p.x, p.y) * (p.held ? 4 : old ? 15 : p.n === 'weed' ? 7 * p.w : p.n === 'loose' ? 4 : p.n === 'rubble' ? .4 : p.n === 'scrap' ? 6 : p.r * .11), rot = old && !p.held && !calm ? p.rot + Math.sin(time * .19 + p.ph * 3) * .5 : p.rot, bx = swell.x * sw, by = swell.y * sw, k = lift(p.b + p.h * 1.25), r = p.r * lerp(1, k, .5); tallness(p.b, p.b + p.h, 2);
@@ -1054,7 +1057,7 @@ setTimeout(() => GUIDE.load(), 4000);      // the pictures of the fish cards
   addEventListener('error', e => tell(e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error)); addEventListener('unhandledrejection', e => tell('promise: ' + (e.reason?.message || e.reason), '', e.reason));
   for (const [n, w] of [['sea maker', maker], ['find maker', helper]]) w?.addEventListener('error', e => tell(n + ': ' + e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error));
   // AUTO, the gentle one: exactly the work of normal play, one picture in each frame, never a new size. It leaves out one part at a time, rests between the steps, and stops by itself when a picture is very late
-  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v9  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
+  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v11  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
     const end = why => { auto = null; off.clear(); keep.off.forEach(n => off.add(n)); me.d = keep.d; report = out.join('\n') + '\n' + why; gaps = []; show(); };
     const note = s => { try { localStorage.setItem(KEY_, JSON.stringify({ auto: out.concat('> ' + s) })); } catch (_) { } report = out.concat('> ' + s).join('\n'); show(); };
     const step = () => { i++; sum = []; skip = window.FEW ? 5 : 20; off.clear(); if (i >= steps.length) { if (auto.d) return end('done'); auto.d = .7; i = 0; skip = window.FEW ? 8 : 60; } if (PARTS.some(p => p[1] === steps[i]) || steps[i] === 'shadows') off.add(steps[i]); note((auto.d ? 'dive ' : 'top ') + steps[i]); };
@@ -1070,7 +1073,7 @@ setTimeout(() => GUIDE.load(), 4000);      // the pictures of the fish cards
   for (const n of ['shadows', ...PARTS.map(p => p[1])]) key(n, () => !off.has(n), () => { off.has(n) ? off.delete(n) : off.add(n); gaps = []; });
   function show() { b.style.background = open_ ? '#1d7f97' : '#04212b88'; box.style.display = open_ ? 'block' : 'none'; if (!open_) return; keys.style.display = auto ? 'none' : 'flex'; for (const [k, on] of all) k.style.background = on() ? '#1d7f97' : '#0000';
     const g = gaps.slice().sort((a, c) => a - c), at = q => g.length ? g[Math.min(g.length - 1, g.length * q | 0)].toFixed(0) : '-', avg = g.length ? g.reduce((a, c) => a + c, 0) / g.length : 0;
-    text.textContent = `VERSION 9\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${err ? '\n' + err : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
+    text.textContent = `VERSION 11\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${err ? '\n' + err : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
   list.onclick = () => { { report = ''; show(); } };
   b.onclick = () => { open_ = !open_; show(); }; for (const e of ['pointerdown', 'touchstart', 'wheel']) for (const x of [b, box]) x.addEventListener(e, v => v.stopPropagation(), { passive: true });
   document.body.append(b, box);
@@ -1081,8 +1084,8 @@ setTimeout(() => GUIDE.load(), 4000);      // the pictures of the fish cards
   const bye = () => { try { localStorage.removeItem(KEY_); } catch (_) { } }; addEventListener('pagehide', bye); document.addEventListener('visibilitychange', () => document.hidden && bye());
   show();
   // The phone can keep an old page for some minutes. So ask for the newest one, past its memory, and change to it
-  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '9' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
+  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '11' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
 }
 
-window.sea = { corals_: () => corals3, draw_: (h, o) => { half = h; odd = o; render(); }, shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
+window.sea = { layAt, corals_: () => corals3, draw_: (h, o) => { half = h; odd = o; render(); }, shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
 })();

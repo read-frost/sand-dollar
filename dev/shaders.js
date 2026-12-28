@@ -166,9 +166,11 @@ void main(){
   vec4 b0=bitsAt(p,s0,3.125,much*.75,off,71.,2),b1=bitsAt(p,s1,3.125,much*.85,off,11.,0),b2=bitsAt(p,s2,12.5,much,off,53.,1),b3=bitsAt(p,s3,6.25,much*.8,off,37.,0);
   c=mix(c,b0.rgb,b0.a);c=mix(c,b2.rgb,b2.a);c=mix(c,b1.rgb,b1.a);c=mix(c,b3.rgb,b3.a);}}
  {float rub=-textureLod(LAYS,p/W,0.).g;if(rub>.01){   // between the reefs: rubble. The sand covers the low pieces, and in some places all of them
-  float open_=vt(p*.04+vec2(31,77))*.5+vt(p*.08+vec2(9,120))*.3+slow(p,0.).w*.35,much=smoothstep(.0,.5,rub)*smoothstep(.36,.74,open_+(n2-.5)*.12),l=max(0.,log2(px*1.92)-.35);float which=vt(vec2(p.x+p.y,p.y-p.x)*.04+vec2(71,3))-.5;bool two=which>0.;
-  if(much>.02){vec4 b=textureLod(RUBB,two?vec2(p.x+p.y,p.x-p.y)*9./W+.37:p*12./W,l);float sand=mix(1.02,.04,sqrt(much))+.8*smoothstep(.055,.0,abs(which))+(n3-.5)*.10*g3,on=smoothstep(-.03,.05,b.a-sand);
-   float lit=rubH(p+sunv*.9,two,l)-rubH(p-sunv*.9,two,l),hs=max(rubH(p-sunv*2.6,two,l),rubH(p-sunv*4.6,two,l)-.12),sh=smoothstep(.05,.34,hs-max(b.a,sand))*step(sand,hs+.02);
+  float open_=vt(p*.04+vec2(31,77))*.5+vt(p*.08+vec2(9,120))*.3+slow(p,0.).w*.35,much=smoothstep(.0,.42,rub)*smoothstep(.24,.62,open_+(n2-.5)*.12),l=max(0.,log2(px*1.92)-.35);float which=vt(vec2(p.x+p.y,p.y-p.x)*.04+vec2(71,3))-.5;bool two=which>0.;
+  if(much>.02){vec4 b=textureLod(RUBB,two?vec2(p.x+p.y,p.x-p.y)*9./W+.37:p*12./W,l);
+   if(abs(which)<.12){vec4 o=textureLod(RUBB,two?p*12./W:vec2(p.x+p.y,p.x-p.y)*9./W+.37,l);o.a-=abs(which)*9.;if(o.a>b.a){b=o;two=!two;}}   /* where the two copies meet, the higher stone lies on top: no stone is cut */
+   float sand=mix(1.02,.0,sqrt(much))+(n3-.5)*.10*g3,up=b.a-sand,on=smoothstep(-.03,.24,up+(n4-.5)*.26*g4+(n3-.5)*.10*g3);b.rgb=mix(c,b.rgb,smoothstep(-.02,.34,up+(n4-.5)*.20*g4)*.75+.25);   /* the sand goes up on a stone little by little, grain by grain */
+   float lit=rubH(p+sunv*.9,two,l)-rubH(p-sunv*.9,two,l),hs=max(rubH(p-sunv*2.6,two,l),rubH(p-sunv*4.6,two,l)-.12),sh=smoothstep(.05,.40,hs-max(b.a,sand))*smoothstep(-.02,.14,hs-sand);lit*=smoothstep(.0,.25,up);
    c*=mix(vec3(1),vec3(.86,.85,.78),much*.6);c=mix(c,b.rgb*1.12*clamp(1.+lit*1.7,.5,1.4)*(1.+(n4-.5)*.18*g4),on);c*=mix(vec3(1),vec3(.55,.60,.67),sh*.75);}}}
  // little sand volcanoes from ghost shrimp
  if(sm>.01){vec2 mq=p/160.,mi=floor(mq);if(h1(mi,W/160.,21u)<.4){
@@ -476,6 +478,7 @@ void main(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
   }
   if(col.r>=0.)s*=mix(.84,.93,smoothstep(.35,1.,textureLod(B,uv,3.).a));   // very thin: a little of the sand shows through, more at the edge
   if(col.r>=0.)s.rgb=min(s.rgb*mix(1.24,1.,col.g),s.a);   // thin white corals: a little brighter, or they look like the sand
+  if(col.r>1.5)s.rgb=min(s.rgb*vec3(1.30,1.20,1.06),s.a);   // broken coral that you can take: clean white, so you see it between the olive stones
   s*=vis;}
  if(col.r<0.)o=vec4((vec3(.05,.085,.13)*s.a+(kind==1?s.rgb*(1.-s.a)*1.3:vec3(0)))*col.a,s.a*col.a);   /* the shadow of a thin shell has some of its colour */ else{o=vec4(s.rgb*(kind==1?vec3(1):col.rgb),s.a)*col.a;
   float z=hi.y+hi.z*(kind==2?max(0.,1.-w.y*w.y*18.):max(0.,1.-dot(w,w)));tall=vec4(z/110.,0,0,1)*s.a*col.a;}}`;
