@@ -1,7 +1,9 @@
 (async () => {
-const pic = {}; await Promise.all(Object.keys(PIX).map(async k => { const i = new Image(); i.src = PIX[k]; await i.decode(); pic[k] = i; }));   // coral and fish pictures
+// The start must not need much memory at one time, or a phone stops the page. So each large picture is opened alone, goes to the graphics chip, and is closed again (drop)
+const START = window.START || { fails: 0, at() { }, done() { } }, pause = () => new Promise(ok => setTimeout(ok));      // START: see index.html. pause: the phone can draw the loading screen and clean up
+const take = async k => { START.at('open ' + k); const i = new Image(); i.src = PIX[k]; delete PIX[k]; await i.decode(); return i; }, drop = i => { i.removeAttribute('src'); };
 const $ = id => document.getElementById(id), canvas = $('sea'), dotEl = $('dot');
-const START = window.START || { lvl: 3, fails: 0, at() { }, done() { } }; START.at('pictures ready'); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) TILT.early(document.getElementById('load'));      // see index.html
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) TILT.early(document.getElementById('load'));      // see index.html
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
 if (!gl) { $('nogl').hidden = false; $('load').remove(); throw new Error('WebGL 2 is not available'); }
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -80,7 +82,7 @@ const progLater = (vs, fs, ok) => {
   const look = () => { if (gl.isContextLost()) return; if (par && !gl.getProgramParameter(p, par.COMPLETION_STATUS_KHR)) return setTimeout(look, 60); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return; hs.forEach(h => gl.deleteShader(h));
     const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const nme = gl.getActiveUniform(p, i).name; u[nme] = gl.getUniformLocation(p, nme); } ok({ p, u }); }; setTimeout(look, 60);
 };
-let progs_ = 0; const old_ = (lvl, now, was) => START.lvl < lvl && was() || now;      // the parts that the steps of START turn on: 1 the bag, 2 the change between models and five bands, 3 the shadows and the swell in the water
+let progs_ = 0;
 const prog = (vs, fs) => {
   START.at('program ' + ++progs_);
   const p = gl.createProgram();
@@ -91,7 +93,7 @@ const prog = (vs, fs) => {
 };
 const pFloor = prog(VS_FAR, FS_FLOOR), pSpr = prog(VS_SPR, FS_SPR), only = {},      // only: small programs for one kind of thing: fish, bits, bubbles. They are much faster than the one that can draw everything
   // They are made after the start, one at a time and in the background (see later). Until then the large program does the work
-  pDust = prog(VS_SPR, FS_DUST), pLight = prog(VS_LIGHT, FS_LIGHT), pWater = prog(old_(3, VS_WATER, () => window.WAS?.vsWater), old_(3, FS_WATER, () => window.WAS?.fsWater)), pBeam = prog(VS_FULL, FS_BEAM);
+  pDust = prog(VS_SPR, FS_DUST), pLight = prog(VS_LIGHT, FS_LIGHT), pWater = prog(VS_WATER, FS_WATER), pBeam = prog(VS_FULL, FS_BEAM);
 const tex = (unit, min, mode) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [['MIN_FILTER', min], ['MAG_FILTER', gl.LINEAR], ['WRAP_S', mode], ['WRAP_T', mode]]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], v); return t; };
 tex(0, gl.LINEAR, gl.REPEAT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, N, N, 0, gl.RGBA, gl.FLOAT, map);
 { const r = rngFrom(77), d = new Uint8Array(256 * 256 * 4); for (let i = 0; i < d.length; i++) d[i] = r() * 256; tex(4, gl.LINEAR, gl.REPEAT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); }   // random numbers for the floor
@@ -115,19 +117,20 @@ let gritMean = 0;
 const life = buildLife(), C = life.cells;
 tex(1, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, life.atlas); gl.generateMipmap(gl.TEXTURE_2D);
 // Fish: skin (9), bump map and shine (10), body shapes (11). Corals: bump map (12). The parts of a bump map come as gray pictures; one small drawing puts them together.
-tex(9, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic.fish); gl.generateMipmap(gl.TEXTURE_2D);
-{ const p = prog(VS_FULL, FS_JOIN), fb = gl.createFramebuffer(), va = gl.createVertexArray(); gl.bindVertexArray(va); gl.useProgram(p.p); gl.disable(gl.BLEND);
-  for (const [unit, w, h, ...from] of [[10, 4096, 2048, pic.fishX, pic.fishY, pic.fishS]]) {
-    const t = from.map((im, i) => { const t = tex(13 + i, gl.NEAREST, gl.CLAMP_TO_EDGE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, im); gl.uniform1i(p.u['abc'[i]], 13 + i); return t; });
-    const o = tex(unit, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE); gl.texStorage2D(gl.TEXTURE_2D, 9, gl.RGBA8, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o, 0); gl.viewport(0, 0, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.generateMipmap(gl.TEXTURE_2D); t.forEach(x => gl.deleteTexture(x)); }
-  gl.deleteFramebuffer(fb); gl.deleteProgram(p.p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+life.atlas.width = life.atlas.height = 1; await pause();
+{ const im = await take('fish'); tex(9, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); gl.flush(); drop(im); await pause(); }
+{ const t = []; for (const [i, k] of ['fishX', 'fishY', 'fishS'].entries()) { const im = await take(k); t.push(tex(13 + i, gl.NEAREST, gl.CLAMP_TO_EDGE)); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, im); gl.flush(); drop(im); await pause(); }
+  const p = prog(VS_FULL, FS_JOIN), fb = gl.createFramebuffer(), va = gl.createVertexArray(), w = 4096, h = 2048; gl.bindVertexArray(va); gl.useProgram(p.p); gl.disable(gl.BLEND); [...'abc'].forEach((n, i) => gl.uniform1i(p.u[n], 13 + i));
+  const o = tex(10, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE); gl.texStorage2D(gl.TEXTURE_2D, 9, gl.RGBA8, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o, 0); gl.viewport(0, 0, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.generateMipmap(gl.TEXTURE_2D); t.forEach(x => gl.deleteTexture(x));
+  gl.deleteFramebuffer(fb); gl.deleteProgram(p.p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null); gl.flush(); await pause(); }
 { // skins of the corals: 16 layers. 14: colour and cut-out. 15: bump map
-  const c = mk(512, 512), g = c.getContext('2d', { willReadFrequently: true }), read = (im, i) => { g.clearRect(0, 0, 512, 512); g.drawImage(im, -(i % 4) * 512, -(i >> 2) * 512); return g.getImageData(0, 0, 512, 512).data; };
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); const any = gl.getExtension('EXT_texture_filter_anisotropic');
-  for (const [unit, fmt, f] of [[14, gl.RGBA8, i => { const a = read(pic.skin, i), b = i === 12 || i === 13 ? read(pic.skinA, i) : null, o = new Uint8Array(a); for (let k = 3; k < o.length; k += 4) o[k] = b ? b[k - 3] : 255; return [gl.RGBA, o]; }], [15, gl.RG8, i => { const a = new Uint8Array(read(pic.skinX, i)), b = read(pic.skinY, i), o = new Uint8Array(a.length / 2); for (let k = 0; k < o.length; k += 2) { o[k] = a[k * 2]; o[k + 1] = b[k * 2]; } return [gl.RG, o]; }]]) {
-    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture()); for (const [k, v] of [['MIN_FILTER', gl.LINEAR_MIPMAP_LINEAR], ['MAG_FILTER', gl.LINEAR], ['WRAP_S', gl.REPEAT], ['WRAP_T', gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl['TEXTURE_' + k], v);
-    if (any) gl.texParameterf(gl.TEXTURE_2D_ARRAY, any.TEXTURE_MAX_ANISOTROPY_EXT, 2); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, fmt, 512, 512, 16); for (let i = 0; i < 16; i++) { const [k, o] = f(i); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, 512, 512, 1, k, gl.UNSIGNED_BYTE, o); } gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); for (const k in pic) delete pic[k]; for (const k in PIX) delete PIX[k]; }
+  const c = mk(512, 512), g = c.getContext('2d', { willReadFrequently: true }), read = (im, i) => { g.clearRect(0, 0, 512, 512); g.drawImage(im, -(i % 4) * 512, -(i >> 2) * 512); return g.getImageData(0, 0, 512, 512).data; }, any = gl.getExtension('EXT_texture_filter_anisotropic');
+  const layers = (unit, fmt, k, f) => { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture()); for (const [k, v] of [['MIN_FILTER', gl.LINEAR_MIPMAP_LINEAR], ['MAG_FILTER', gl.LINEAR], ['WRAP_S', gl.REPEAT], ['WRAP_T', gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl['TEXTURE_' + k], v);
+    if (any) gl.texParameterf(gl.TEXTURE_2D_ARRAY, any.TEXTURE_MAX_ANISOTROPY_EXT, 2); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, fmt, 512, 512, 16); for (let i = 0; i < 16; i++) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, 512, 512, 1, k, gl.UNSIGNED_BYTE, f(i)); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.flush(); };
+  let im = await take('skinA'); const cut = { 12: read(im, 12), 13: read(im, 13) }; drop(im); im = await take('skin');
+  layers(14, gl.RGBA8, gl.RGBA, i => { const o = new Uint8Array(read(im, i)), b = cut[i]; for (let k = 3; k < o.length; k += 4) o[k] = b ? b[k - 3] : 255; return o; }); drop(im); await pause();
+  im = await take('skinY'); const up = Array.from({ length: 16 }, (_, i) => { const b = read(im, i), o = new Uint8Array(b.length / 4); for (let k = 0; k < o.length; k++) o[k] = b[k * 4]; return o; }); drop(im); im = await take('skinX');
+  layers(15, gl.RG8, gl.RG, i => { const a = read(im, i), b = up[i], o = new Uint8Array(a.length / 2); for (let k = 0; k < b.length; k++) { o[k * 2] = a[k * 4]; o[k * 2 + 1] = b[k]; } return o; }); drop(im); c.width = c.height = 1; await pause(); }
 // models of the corals: all of them in one buffer
 { // the wide noise of the sea floor (FS_SLOW)
   const fine = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'), p = prog(VS_FULL, FS_SLOW), t = gl.createTexture(), fb = gl.createFramebuffer(), A = gl.TEXTURE_2D_ARRAY; gl.activeTexture(gl.TEXTURE10); gl.bindTexture(A, t); gl.texStorage3D(A, 1, fine ? gl.RGBA16F : gl.RGBA8, 1024, 1024, 3);
@@ -203,7 +206,7 @@ const NOCELL = [0, 0, 1, 1];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const o = y * N + x, h = H[o], c = inks[T_[o]]; let ao = 0; for (const [i, j] of [[5, 0], [-5, 0], [0, 5], [0, -5], [9, 9], [-9, 9], [9, -9], [-9, -9]]) ao += Math.max(0, Math.min(1, (at(x + i, y + j) - h) / (3.2 * U))); const pit = r(), dot_ = h > 1.2 * U ? pits[o] : 0, k = (1 - .62 * ao / 8 * 1.5) * (.92 + .12 * pit) * (1 - .30 * dot_); for (let i = 0; i < 3; i++) px[o * 4 + i] = Math.max(0, Math.min(255, c[i] * k * 255)); px[o * 4 + 3] = h / top * 255; }
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); tex(24, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.generateMipmap(gl.TEXTURE_2D); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); }
 const PHONE = matchMedia('(pointer: coarse)').matches;
-const PHONE_ = matchMedia('(pointer: coarse)').matches, NB = PHONE_ ? START.lvl < 2 ? 4 : 5 : 1, TALL = PHONE_ ? START.lvl < 2 ? 4 : 4.4 : 1;      // NB: the reef is drawn in so many bands, one below the other
+const PHONE_ = matchMedia('(pointer: coarse)').matches, NB = PHONE_ ? 5 : 1, TALL = PHONE_ ? 4.4 : 1;      // NB: the reef is drawn in so many bands, one below the other
 const fishTex = [27, 28].map(u => tex(u, gl.LINEAR, gl.CLAMP_TO_EDGE)), fishFbo = gl.createFramebuffer();      // the animals: colour and height
 const shadeTex = tex(29, gl.LINEAR, gl.CLAMP_TO_EDGE), shadeFbo = gl.createFramebuffer(), swayTex = tex(30, gl.LINEAR, gl.CLAMP_TO_EDGE), swayFbo = gl.createFramebuffer(),      // small pictures: the shadows of the animals, and how much each place moves with the swell
   reefFbo = Array.from({ length: NB }, () => gl.createFramebuffer()), reefTex = [25, 26].map(u => { const t = gl.createTexture(); return t; });      // the finished reef: colour, and height + how much it covers. Each has one layer for each band of the screen
@@ -938,7 +941,7 @@ function render() {
     // dot: a cell of a simpler model can be this wide in the sea. Then you do not see the difference
     for (const p of list) { if (cast && p.h < 7) continue; const l = p.m.lods, wide = LAYER[p.n] === 12 || LAYER[p.n] === 13 ? 1.2 : p.n === 'whip' ? .45 : p.n === 'tuft' || p.n === 'grass' ? .6 : 1; let k = l.length - 1; while (k && l[k].cell * p.m.m * p.s > dot * wide * (k === p.lod ? 1.12 : 1)) k--;
       if (!cast && p.shown_ === frameNo) k = Math.min(p.lod, l.length - 1);      // it is in both halves of this picture: the same model
-      else if (!cast) { const far = p.r * big < (p.far ? 32 : 27) && LAYER[p.n] !== 12 && LAYER[p.n] !== 13, seen_ = p.shown_ > frameNo - 4; if (seen_ && p.lod !== undefined && (k !== p.lod || far !== p.far)) { if (left > 0 && p.from == null) { left--; if (half && START.lvl > 1) { p.from = p.lod; p.fromFar = p.far; p.since = fadeNow; } p.lod = k; p.far = far; } else k = Math.min(p.lod, l.length - 1); } else { p.lod = k; p.far = far; p.from = null; } p.shown_ = frameNo; } const put = (k, far, age) => { if (far && !cast) k = Math.max(k, l.length - (p.r * big < 15 ? 1 : 2)); const o = l[k], key = age ? (far ? o.farFade ||= { ...o } : o.fade ||= { ...o }) : far && !cast ? o.far ||= { ...o } : o, g = groups.get(key); if (g) { g.push(p); g.ages.push(age); } else { const n = [p]; n.ages = [age]; n.far = far; n.fade = age > 0; groups.set(key, n); } };      // wide: thin stems need more points than round corals. age: see FADE in shaders.js
+      else if (!cast) { const far = p.r * big < (p.far ? 32 : 27) && LAYER[p.n] !== 12 && LAYER[p.n] !== 13, seen_ = p.shown_ > frameNo - 4; if (seen_ && p.lod !== undefined && (k !== p.lod || far !== p.far)) { if (left > 0 && p.from == null) { left--; if (half) { p.from = p.lod; p.fromFar = p.far; p.since = fadeNow; } p.lod = k; p.far = far; } else k = Math.min(p.lod, l.length - 1); } else { p.lod = k; p.far = far; p.from = null; } p.shown_ = frameNo; } const put = (k, far, age) => { if (far && !cast) k = Math.max(k, l.length - (p.r * big < 15 ? 1 : 2)); const o = l[k], key = age ? (far ? o.farFade ||= { ...o } : o.fade ||= { ...o }) : far && !cast ? o.far ||= { ...o } : o, g = groups.get(key); if (g) { g.push(p); g.ages.push(age); } else { const n = [p]; n.ages = [age]; n.far = far; n.fade = age > 0; groups.set(key, n); } };      // wide: thin stems need more points than round corals. age: see FADE in shaders.js
       const f = cast || p.from == null ? 1 : fadeNow - p.since; if (f >= 1) { if (!cast) p.from = null; put(k, p.far, 0); } else { put(p.from, p.fromFar, 1.001 + f); if (f > 0) put(k, p.far, Math.max(.001, f)); } }   // under: corals below an overhang need a test for each pixel, as the nets do
     let n = 0; const out = []; for (const [lod, g] of groups) { const m = g[0].m, L = LAYER[g[0].n], net = L === 12 || L === 13; if (n + g.length > ROWN) break; out.push({ m, lod, fade: g.fade, far: !cast && g.far, near_: net || g.some(p => p.r * RW / vw > 46), net, first: n, n: g.length });
       for (const [j_, p] of g.entries()) { const age = g.ages[j_], k = n++ * 28, sw = p.bend ? swellAt(p.x, p.y) * p.bend : 0, d = rows; d[k] = cast ? near(p.x, o.x) : p.sx; d[k + 1] = cast ? near(p.y, o.y) : p.sy; d[k + 2] = p.b; d[k + 3] = p.s; d[k + 4] = swell.x * sw; d[k + 5] = swell.y * sw; d[k + 6] = calm ? p.ph : (time * .8 + p.ph) % (TAU * 100); d[k + 7] = p.bend * .16;
@@ -1011,9 +1014,9 @@ function render() {
   drawFinds(true);   // an uncovered find is above the seaweed
   low_ = 1; flush(); low_ = 0;   // things on the floor are always below the corals
   // 3. What swims. It can be hidden below a branch.
-  if (START.lvl < 3) drawFishes(true); flush();
+  flush();
   // How much each place moves with the swell: a soft spot at each plant. The water moves these places in the pictures between two drawings, so the plants swing without steps
-  if (START.lvl > 2) {
+  {
   gl.bindFramebuffer(gl.FRAMEBUFFER, swayFbo); gl.viewport(0, 0, QW, QH); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.blendEquation(gl.MAX);
   { const spot = (p, h, r, m, foot, tall) => { const k = lift(h), w = swellAt(p.x, p.y) * m; quad(p.sx * k + swell.x * w, p.sy * k + swell.y * w, r, r, NOCELL, Math.min(1, m / 32), foot / 110, tall / 110, 1, 0, 5, .55, 0); };
     if (!calm && half) { for (const p of shown) if (p.bend > .5 && inView(p)) spot(p, p.b + p.h * .7, p.r * 1.35 + 3, p.bend, p.b, Math.max(2, p.h)); for (const p of flats) if (p.n !== 'starfish' && see(p, p.r)) { const m = swayOf(p); if (m > .5) spot(p, p.b + p.h, p.r * 1.35 + 3, m, 0, Math.max(1, p.b + p.h * .6)); } } }
@@ -1032,7 +1035,7 @@ function render() {
   drawFishes(false); const shoal = count > 0; if (shoal) { gl.bindFramebuffer(gl.FRAMEBUFFER, fishFbo); gl.viewport(0, 0, RW, RH); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); low_ = -1; flush(); low_ = 0; }
   // A cloud rises while it gets thinner: it comes nearer to you, spreads, and its shadow moves away from it. loft: the mean height of the clouds
   // The shadows of the animals: small and soft, and also new in each picture
-  count = 0; if (START.lvl > 2) drawFishes(true); const shady = count > 0; if (shady) { gl.bindFramebuffer(gl.FRAMEBUFFER, shadeFbo); gl.viewport(0, 0, QW, QH); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); low_ = -1; flush(); low_ = 0; }
+  count = 0; drawFishes(true); const shady = count > 0; if (shady) { gl.bindFramebuffer(gl.FRAMEBUFFER, shadeFbo); gl.viewport(0, 0, QW, QH); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); low_ = -1; flush(); low_ = 0; }
   gl.enable(gl.BLEND); count = 0; let up = 0, mass = 0;
   for (const b of silt) b.high = b.t < 0 ? 0 : 6 + eye() * b.top * (1 - (1 - Math.min(1, b.t * 1.25)) ** 2);   // each puff rises to its own height, quickly at first
   silt.sort((a, b) => a.high - b.high);   // the high ones cover the low ones
@@ -1083,7 +1086,7 @@ let touched = 0; for (const e of ['pointerdown', 'pointermove', 'touchstart', 't
 function later() {
   const jobs = [], small = k => ok => (START.at('small program ' + k), progLater)(VS_SPR, FS_SPR.replace('int kind=int(k.x+.5)', 'const int kind=' + k), o => { only[k] = o; later.made?.(k, o.p); ok(); });
   if (!START.fails) jobs.push(small(9), small(5), small(6));
-  if (START.lvl > 1) jobs.push(ok => { START.at('rock program'); progLater(VS_ROCK, FS_ROCK3.replace('#version 300 es', '#version 300 es\n#define FADE'), o => { pRockFade = o; later.made?.('rock', o.p); ok(); }); });
+  jobs.push(ok => { START.at('rock program'); progLater(VS_ROCK, FS_ROCK3.replace('#version 300 es', '#version 300 es\n#define FADE'), o => { pRockFade = o; later.made?.('rock', o.p); ok(); }); });
   jobs.push(ok => { START.at('cards'); if (!dialogOpen()) GUIDE.warm(save.fish || []); ok(); }, ok => { START.at('end'); setTimeout(() => { START.done(); ok(); }, 2500); });
   const next = () => { const j = jobs[0]; if (!j) return; if (document.hidden || dialogOpen() || jobs.length === 2 && Math.hypot(me.px, me.py) > 30) return setTimeout(next, 500); jobs.shift(); j(() => setTimeout(next, 700)); }; next();
 }
@@ -1127,14 +1130,14 @@ setTimeout(() => GUIDE.load(), 9000);      // the pictures of the fish cards
   for (const k of ['drawElements', 'drawArrays', 'drawArraysInstanced', 'drawElementsInstanced']) { const f = gl[k].bind(gl); gl[k] = (...a) => { if (cast ? off.has('shadows') : off.has(cur)) return; calls++; tris += (k === 'drawArrays' || k === 'drawArraysInstanced' ? a[2] : a[1]) / 3 * (k === 'drawArraysInstanced' ? a[3] : k === 'drawElementsInstanced' ? a[4] : 1); f(...a); }; }
   const real = render; render = () => {
     if (auto) { me.px = me.py = 0; me.d = auto.d; touched = performance.now(); wish = 0; }
-    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); clock.t0 = clock.t; } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); const st = (clock.steps ||= {})[many + '' + stepNo] ||= [0, 0]; st[0] += performance.now() - clock.t0; st[1]++; if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v26 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(12)}${v.toFixed(1)}`).join('\n') + `\n  all         ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}\neach step (with waiting)\n  ${Object.entries(o.steps).sort().map(([, v]) => (v[0] / v[1]).toFixed(0)).join(' ')}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
+    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); clock.t0 = clock.t; } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); const st = (clock.steps ||= {})[many + '' + stepNo] ||= [0, 0]; st[0] += performance.now() - clock.t0; st[1]++; if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v27 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(12)}${v.toFixed(1)}`).join('\n') + `\n  all         ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}\neach step (with waiting)\n  ${Object.entries(o.steps).sort().map(([, v]) => (v[0] / v[1]).toFixed(0)).join(' ')}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
     const gap = t - lastT; lastT = t; if (auto) return auto.beat(gap); if (gap < 400 && !resting) { gaps.push(gap); if (gaps.length > 240) gaps.shift(); }
   };
   canvas.addEventListener('webglcontextlost', () => { lost++; show(); }); const tell = (m, at, e) => { err = (String(m) + '\n' + at + '\n' + String(e?.stack || '').split('\n').slice(0, 4).join('\n')).replace(/https?:\/\/[^\s]*\//g, '').slice(0, 420); show(); };
   addEventListener('error', e => tell(e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error)); addEventListener('unhandledrejection', e => tell('promise: ' + (e.reason?.message || e.reason), '', e.reason));
   for (const [n, w] of [['sea maker', maker], ['find maker', helper]]) w?.addEventListener('error', e => tell(n + ': ' + e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error));
   // AUTO, the gentle one: exactly the work of normal play, one picture in each frame, never a new size. It leaves out one part at a time, rests between the steps, and stops by itself when a picture is very late
-  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v26  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
+  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v27  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
     const end = why => { auto = null; off.clear(); keep.off.forEach(n => off.add(n)); me.d = keep.d; report = out.join('\n') + '\n' + why; gaps = []; show(); };
     const note = s => { try { localStorage.setItem(KEY_, JSON.stringify({ auto: out.concat('> ' + s) })); } catch (_) { } report = out.concat('> ' + s).join('\n'); show(); };
     const step = () => { i++; sum = []; skip = window.FEW ? 5 : 20; off.clear(); if (i >= steps.length) { if (auto.d) return end('done'); auto.d = .7; i = 0; skip = window.FEW ? 8 : 60; } if (PARTS.some(p => p[1] === steps[i]) || steps[i] === 'shadows') off.add(steps[i]); note((auto.d ? 'dive ' : 'top ') + steps[i]); };
@@ -1151,7 +1154,7 @@ setTimeout(() => GUIDE.load(), 9000);      // the pictures of the fish cards
   for (const n of ['shadows', ...PARTS.map(p => p[1])]) key(n, () => !off.has(n), () => { off.has(n) ? off.delete(n) : off.add(n); gaps = []; });
   function show() { b.style.background = open_ ? '#1d7f97' : '#04212b88'; box.style.display = open_ ? 'block' : 'none'; if (!open_) return; keys.style.display = auto ? 'none' : 'flex'; for (const [k, on] of all) k.style.background = on() ? '#1d7f97' : '#0000';
     const g = gaps.slice().sort((a, c) => a - c), at = q => g.length ? g[Math.min(g.length - 1, g.length * q | 0)].toFixed(0) : '-', avg = g.length ? g.reduce((a, c) => a + c, 0) / g.length : 0;
-    text.textContent = `VERSION 26\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\n${!half ? 1 : many ? NB : 2} steps, late ${gaps.length ? Math.round(gaps.filter(g => g > 21).length / gaps.length * 100) : 0}%\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}\nSTEP ${START.lvl} of 3${START.info?.stop ? ', crash in ' + START.info.stop : ''}${err ? '\n' + err : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
+    text.textContent = `VERSION 27\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\n${!half ? 1 : many ? NB : 2} steps, late ${gaps.length ? Math.round(gaps.filter(g => g > 21).length / gaps.length * 100) : 0}%\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${START.fails ? '\nLIGHT START, ' + START.fails + ' stopped. Last stop: ' + START.info.stop : ''}${err ? '\n' + err : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
   list.onclick = () => { { report = ''; show(); } };
   b.onclick = () => { open_ = !open_; show(); }; for (const e of ['pointerdown', 'touchstart', 'wheel']) for (const x of [b, box]) x.addEventListener(e, v => v.stopPropagation(), { passive: true });
   document.body.append(b, box);
@@ -1162,7 +1165,7 @@ setTimeout(() => GUIDE.load(), 9000);      // the pictures of the fish cards
   const bye = () => { try { localStorage.removeItem(KEY_); } catch (_) { } }; addEventListener('pagehide', bye); document.addEventListener('visibilitychange', () => document.hidden && bye());
   show();
   // The phone can keep an old page for some minutes. So ask for the newest one, past its memory, and change to it
-  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '26' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
+  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '27' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
 }
 
 window.sea = { layAt, corals_: () => corals3, draw_: (h, o) => { half = h; odd = o; render(); }, shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
