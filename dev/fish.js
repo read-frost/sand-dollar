@@ -82,9 +82,9 @@ function hang(f, x, y, a, dt) {   // stay in one place and look one way
 }
 const puff = (f, n, col) => { if (bits.length < 90) for (let i = 0; i < n; i++) { const a = f.a + Math.PI * (Math.random() - .5) * 2, v = 6 + Math.random() * 20, r = f.L * .47; bits.push({ x: f.x + Math.cos(f.a) * r, y: f.y + Math.sin(f.a) * r, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 2 + Math.random() * 5, t: 0, T: .8 + Math.random() * 1.1 }); } };
 // You dive: the fish near you swim away. They wait at a distance, look at you, and come back little by little. A few are curious and come nearer.
-const RING = f => 95 + f.L * .3 + 190 * f.wary;
+const RING = f => 85 + f.L * .3 + 125 * f.wary;
 let was = 0, looks = 0;
-function alarm(f, g, time, far) { f.wary = 1; f.hold = time + 1.8 + 3 * f.s; f.fx = me.x; f.fy = me.y; f.look = 0; f.scare = time + far / 520; f.way = Math.atan2(near(f.y, me.y), near(f.x, me.x)) + (Math.random() + Math.random() - 1) * .8; f.soft = 1; }
+function alarm(f, g, time, far) { f.wary = 1; f.hold = time + .4 + .8 * f.s; f.fx = me.x; f.fy = me.y; f.look = 0; f.scare = time + far / 520; f.way = Math.atan2(near(f.y, me.y), near(f.x, me.x)) + (Math.random() + Math.random() - 1) * .8; f.soft = 1; }
 const CURIOUS = /angel|trigger|hogfish|spanishhog|nassau|graysby|sergeant|schoolmaster|yellowtail|barjack|margate|mutton/;
 function curious(f, g, i, time, md, dt) {      // it comes, looks at you for some seconds, and goes
   const quiet = Math.hypot(me.vx, me.vy) < 90, at = 62 + f.L * .55 + 16 * f.s;
@@ -96,7 +96,8 @@ function curious(f, g, i, time, md, dt) {      // it comes, looks at you for som
 }
 function update(dt, time) {
   const danger = me.d > .45 ? step(.45, .9, me.d) : 0, dived = danger > 0 && !was; was = danger; if (me.d < .3) { for (const g of groups) for (const f of g.fish) if (f.look) { f.look = 0; f.next = time + 5; } } looks = 0; for (const g of groups) for (const f of g.fish) if (f.look) looks++;
-  if (dived) for (const g of groups) if (g.mode !== 'cruise' && g.mode !== 'hide' && !g.below) for (const f of g.fish) { const d = Math.hypot(near(f.x, me.x), near(f.y, me.y)); if (d < 300) alarm(f, g, time, d); }
+  const calm_ = lerp(.38, 1, step(50, 130, Math.hypot(me.vx, me.vy)));      // when you are still, they come much nearer before they are afraid
+  if (dived) for (const g of groups) if (g.mode !== 'cruise' && g.mode !== 'hide' && !g.below) for (const f of g.fish) { const d = Math.hypot(near(f.x, me.x), near(f.y, me.y)); if (d < 230) alarm(f, g, time, d); }
   for (const g of groups) {
     const gd = Math.hypot(near(g.x, me.x), near(g.y, me.y)); g.t -= dt;
     if (g.mode === 'cruise') {
@@ -121,16 +122,16 @@ function update(dt, time) {
     }
     const lead = g.fish[0];
     g.fish.forEach((f, i) => {
-      const mx = near(f.x, me.x), my = near(f.y, me.y), md = Math.hypot(mx, my); let want = g.speed * (.85 + .3 * f.s), biting = 0, roll = 0; f.t -= dt; if (f.wary > 0 && time > f.hold) f.wary = Math.max(0, f.wary - dt / (11 + 7 * f.s));
+      const mx = near(f.x, me.x), my = near(f.y, me.y), md = Math.hypot(mx, my); let want = g.speed * (.85 + .3 * f.s), biting = 0, roll = 0; f.t -= dt; if (f.wary > 0 && time > f.hold) f.wary = Math.max(0, f.wary - dt / (4 + 2 * f.s));
       // You come near: the first fish starts, and the alarm goes through the school. Each one shoots away in its own direction; later they come together again.
-      if (danger && !f.look && md < (g.fish.length > 2 ? g.shy * 1.35 : g.shy) + f.L * .3) { if (g.fish.length > 2 && !(time < g.calm)) { g.calm = time + 4.5; for (const h of g.fish) { h.soft = 0; h.wary = Math.max(h.wary, .55); h.hold = time + 2; h.fx = me.x; h.fy = me.y; h.scare = time + Math.hypot(near(h.x, f.x), near(h.y, f.y)) / 800; h.way = Math.atan2(near(h.y, me.y), near(h.x, me.x)) + (Math.random() + Math.random() - 1) * 1.5; } } else if (!f.scare) f.fear = Math.max(f.fear, 1); }
-      if (f.scare && time > f.scare) { f.scare = 0; f.fear = f.soft ? 1.0 + .4 * f.s : 1.7 + Math.random() * .7; } if (f.fear <= .35) f.way = null; f.fear = Math.max(0, f.fear - dt * .8);
+      if (danger && !f.look && md < (g.fish.length > 2 ? g.shy * 1.35 : g.shy) * calm_ + f.L * .3) { if (g.fish.length > 2 && !(time < g.calm)) { g.calm = time + 4.5; for (const h of g.fish) { h.soft = 0; h.wary = Math.max(h.wary, .55); h.hold = time + .8; h.fx = me.x; h.fy = me.y; h.scare = time + Math.hypot(near(h.x, f.x), near(h.y, f.y)) / 800; h.way = Math.atan2(near(h.y, me.y), near(h.x, me.x)) + (Math.random() + Math.random() - 1) * 1.5; } } else if (!f.scare) f.fear = Math.max(f.fear, 1); }
+      if (f.scare && time > f.scare) { f.scare = 0; f.fear = f.soft ? .66 + .2 * f.s : 1.7 + Math.random() * .7; } if (f.fear <= .35) f.way = null; f.fear = Math.max(0, f.fear - dt * .8);
       if (f.fear > .35) {      // you came too near: a quick start, then calm again
-        const out = f.way ?? Math.atan2(my, mx) + (f.s - .5) * .9; swim(f, f.x + Math.cos(out) * 90, f.y + Math.sin(out) * 90, clamp(130 + f.L * 1.4, 150, 360) * Math.min(1, f.fear) * (g.mode === 'cruise' ? 1.25 : 1) * (g.mode === 'hide' ? .5 : 1), dt, 5.5);
+        const out = f.way ?? Math.atan2(my, mx) + (f.s - .5) * .9; swim(f, f.x + Math.cos(out) * 90, f.y + Math.sin(out) * 90, clamp(130 + f.L * 1.4, 150, 360) * Math.min(1, f.fear) * (g.mode === 'cruise' ? 1.25 : 1) * (g.mode === 'hide' ? .5 : f.soft ? .85 : 1), dt, 5.5);
         if (g.mode === 'rest') { f.gx = f.x; f.gy = f.y; } f.t = Math.max(f.t, .5);
       } else if (curious(f, g, i, time, md, dt)) {
       } else if (f.wary > .04 && g.mode !== 'cruise' && g.mode !== 'hide' && !g.below && Math.hypot(near(f.x, f.fx), near(f.y, f.fy)) < RING(f) + 90 && Math.hypot(near(g.x, f.fx), near(g.y, f.fy)) < RING(f) + (g.wide || 60)) {      // it waits, and the circle gets smaller
-        const a = Math.atan2(near(f.y, f.fy), near(f.x, f.fx)) + Math.sin(time * .21 + f.s * 40) * .10, r = RING(f) * (.86 + .28 * f.s), x = wrap(f.fx + Math.cos(a) * r), y = wrap(f.fy + Math.sin(a) * r), l = Math.hypot(near(x, f.x), near(y, f.y)); if (l > f.L * .7) swim(f, x, y, clamp(l * .6, 12, want), dt, 1.8); else hang(f, x, y, a + Math.PI + (f.s - .5) * 1.5, dt); f.bite = 0; f.gx = f.x; f.gy = f.y;
+        const a = Math.atan2(near(f.y, f.fy), near(f.x, f.fx)) + Math.sin(time * .21 + f.s * 40) * .10, r = RING(f) * (.86 + .28 * f.s), x = wrap(f.fx + Math.cos(a) * r), y = wrap(f.fy + Math.sin(a) * r), l = Math.hypot(near(x, f.x), near(y, f.y)); if (l > f.L * .7) swim(f, x, y, clamp(l * .9, 16, want * 1.2), dt, 1.8); else hang(f, x, y, a + Math.PI + (f.s - .5) * 1.5, dt); f.bite = 0; f.gx = f.x; f.gy = f.y;
       } else if (g.mode === 'cruise') {
         const c = Math.cos(g.a), s = Math.sin(g.a), wx = f.ox + Math.sin(time * .5 + f.ph * .1 + i) * 9, wy = f.oy + Math.cos(time * .43 + i * 1.7) * 9, tx = wrap(g.x + wx * c - wy * s), ty = wrap(g.y + wx * s + wy * c), back = near(tx, f.x) * c + near(ty, f.y) * s;
         swim(f, tx + c * 130, ty + s * 130, clamp(g.sp + back * .8, g.sp * .55, g.sp * 1.7), dt, 2.6);
