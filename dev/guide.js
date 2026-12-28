@@ -22,9 +22,6 @@ const SHINE = (() => {
   // The light net of the sea, on the bag and the card. at: a place on the glass, in CSS pixels. 0: normal sunlight, above 0: a bright line, below 0: between the lines
   const NET_ = `uniform sampler2D L;const float soft_=3.1;float net_(vec2 p){float k=(textureLod(L,p/1700.,soft_).r*.78+textureLod(L,vec2(p.y,-p.x)/950.+.37,soft_+.4).r*.22)*5.;return (min(k,1.)-1.)*.8+1.7*(1.-exp(-max(k-1.,0.)/1.7));}
 `;
-  const SHEET = `#version 300 es
-precision highp float;in vec2 uv;out vec4 o;uniform vec2 size,off;uniform float lit;${NET_}
-void main(){float k=net_(vec2(uv.x,1.-uv.y)*size+off);o=vec4(0.,0.,0.,lit>.5?clamp((k+.10)*.95,0.,1.):clamp(-k*.42,0.,.4));}`;
   const VS = '#version 300 es\nout vec2 uv;void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);uv=p*.5+.5;gl_Position=vec4(p,0,1);}', FS = `#version 300 es
 precision highp float;in vec2 uv;out vec4 o;uniform sampler2D I;uniform vec4 rect;uniform vec2 tilt;uniform float lean,px,time,seed,round_;uniform vec3 sea;
 ${NET_}float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -60,25 +57,24 @@ void main(){vec2 at=rect.xy+vec2(uv.x,1.-uv.y)*rect.zw-vec2(180.,270.);
  float p=clamp(spec*(1.-haze*4.)+glint+haze*near_+smoothstep(.55,.85,dot(g,vec2(-.585,-.811)))*.5,0.,1.);vec4 t=texture(I,q/vec2(360.,540.));vec3 c=mix(vec3(1.),vec3(.945,.965,.96),dot(q,vec2(.25,.55))/390.)*(1.-t.a)+t.rgb;{float k=net_(sea.xy+(m+g*26.)*sea.z);c*=1.+(k<0.?k*.15:k*.05);p=min(1.,p+max(k,0.)*(.035+.10*on+.05*near_));}   /* the light net. White plastic cannot get much brighter, so it is a little darker between the lines */
  c=c*(1.-dark)*(1.-p)+p*vec3(1.,.995,.975);
  o=vec4(c,1.)*cover+wall*(1.-cover);}`;
-  let c = null, G = null, u = null, texs = [], card = null, light = null, sheet_ = null, copy = null;
+  let c = null, G = null, u = null, texs = [], card = null, light = null;
   const start = () => { c = document.createElement('canvas'); G = c.getContext('webgl2', { premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true }); if (!G) return false; const p = G.createProgram(); for (const [t, s] of [[G.VERTEX_SHADER, VS], [G.FRAGMENT_SHADER, FS]]) { const x = G.createShader(t); G.shaderSource(x, s); G.compileShader(x); if (!G.getShaderParameter(x, G.COMPILE_STATUS)) throw new Error(G.getShaderInfoLog(x)); G.attachShader(p, x); }
-    G.linkProgram(p); G.useProgram(p); card = p; u = new Proxy({}, { get: (o, n) => n in o ? o[n] : o[n] = G.getUniformLocation(p, n) }); texs = []; G.uniform1i(u.L, 1); lamps(); return true; };
+    G.linkProgram(p); G.useProgram(p); card = p; u = new Proxy({}, { get: (o, n) => n in o ? o[n] : o[n] = G.getUniformLocation(p, n) }); texs = []; G.uniform1i(u.L, 1); light = lampFor(G); return true; };
   // The light net is made here in the same way as in the sea (FS_LIGHT in shaders.js): a grid of light that the waves bend together. Small, because it is soft
   const LN = 256, GN = 64; let waves = null;
-  const lamps = () => { const make = (v, f) => { const p = G.createProgram(); for (const [t, q] of [[G.VERTEX_SHADER, v], [G.FRAGMENT_SHADER, f]]) { const x = G.createShader(t); G.shaderSource(x, q); G.compileShader(x); if (!G.getShaderParameter(x, G.COMPILE_STATUS)) throw new Error(G.getShaderInfoLog(x)); G.attachShader(p, x); } G.linkProgram(p); return p; };
+  const lampFor = G => { const make = (v, f) => { const p = G.createProgram(); for (const [t, q] of [[G.VERTEX_SHADER, v], [G.FRAGMENT_SHADER, f]]) { const x = G.createShader(t); G.shaderSource(x, q); G.compileShader(x); if (!G.getShaderParameter(x, G.COMPILE_STATUS)) throw new Error(G.getShaderInfoLog(x)); G.attachShader(p, x); } G.linkProgram(p); return p; };
     const t = G.createTexture(), fb = G.createFramebuffer(), va = G.createVertexArray(), d = new Uint16Array(GN * GN * 6); let o = 0; for (let y = 0; y < GN; y++) for (let x = 0; x < GN; x++) { const a = y * (GN + 1) + x, b = a + GN + 1; d.set([a, a + 1, b, b, a + 1, b + 1], o); o += 6; }
     G.activeTexture(G.TEXTURE1); G.bindTexture(G.TEXTURE_2D, t); G.texStorage2D(G.TEXTURE_2D, 7, G.R8, LN, LN); G.texParameteri(G.TEXTURE_2D, G.TEXTURE_MIN_FILTER, G.LINEAR_MIPMAP_LINEAR); G.bindFramebuffer(G.FRAMEBUFFER, fb); G.framebufferTexture2D(G.FRAMEBUFFER, G.COLOR_ATTACHMENT0, G.TEXTURE_2D, t, 0); G.clearColor(.2, 0, 0, 1); G.clear(G.COLOR_BUFFER_BIT); G.generateMipmap(G.TEXTURE_2D); G.bindFramebuffer(G.FRAMEBUFFER, null); G.activeTexture(G.TEXTURE0);
     G.bindVertexArray(va); G.bindBuffer(G.ELEMENT_ARRAY_BUFFER, G.createBuffer()); G.bufferData(G.ELEMENT_ARRAY_BUFFER, d, G.STATIC_DRAW); G.bindVertexArray(null);
-    const p = make(VS_LIGHT, FS_LIGHT), q = make(VS, SHEET), at = (p, n) => G.getUniformLocation(p, n); light = { p, fb, va, wave: at(p, 'wave'), grid: at(p, 'grid') }; sheet_ = { p: q, L: at(q, 'L'), size: at(q, 'size'), off: at(q, 'off'), lit: at(q, 'lit') }; };
+    const p = make(VS_LIGHT, FS_LIGHT), at = n => G.getUniformLocation(p, n), wave = at('wave'), grid = at('grid');
+    // the net at one time. then: the program that draws next
+    return (time, then) => { if (!waves) return; G.useProgram(p); G.bindFramebuffer(G.FRAMEBUFFER, fb); G.viewport(0, 0, LN, LN); G.clearColor(0, 0, 0, 0); G.clear(G.COLOR_BUFFER_BIT); G.enable(G.BLEND); G.blendFunc(G.ONE, G.ONE); G.uniform4fv(wave, waves(time)); G.uniform1f(grid, GN); G.bindVertexArray(va); G.drawElements(G.TRIANGLES, GN * GN * 6, G.UNSIGNED_SHORT, 0); G.bindVertexArray(null); G.disable(G.BLEND); G.bindFramebuffer(G.FRAMEBUFFER, null); G.activeTexture(G.TEXTURE1); G.generateMipmap(G.TEXTURE_2D); G.activeTexture(G.TEXTURE0); G.useProgram(then); }; };
   return {
     // One time in each picture: the light net moves on. w: gives the waves of the sea for a time
     set waves(w) { waves = w; },
-    light(time) { if (G && G.isContextLost()) G = null; if (!waves || !G && !start()) return; G.useProgram(light.p); G.bindFramebuffer(G.FRAMEBUFFER, light.fb); G.viewport(0, 0, LN, LN); G.clearColor(0, 0, 0, 0); G.clear(G.COLOR_BUFFER_BIT); G.enable(G.BLEND); G.blendFunc(G.ONE, G.ONE); G.uniform4fv(light.wave, waves(time)); G.uniform1f(light.grid, GN); G.bindVertexArray(light.va); G.drawElements(G.TRIANGLES, GN * GN * 6, G.UNSIGNED_SHORT, 0); G.bindVertexArray(null); G.disable(G.BLEND); G.bindFramebuffer(G.FRAMEBUFFER, null); G.activeTexture(G.TEXTURE1); G.generateMipmap(G.TEXTURE_2D); G.activeTexture(G.TEXTURE0); G.useProgram(card); },
-    // The light on the bag and the finds. It makes their own colours brighter, as real light does: up to three times on a bright line, and a little darker between the lines. W, H: the size of the canvas; w, h: the same in CSS pixels
-    sheet(g, W, H, w, h, soft) { if (!G || !waves || G.isContextLost()) return; const a = Math.ceil(w / 2), b = Math.ceil(h / 2); if (!soft) { if (c.width < a * 2) c.width = a * 2; if (c.height < b) c.height = b; G.useProgram(sheet_.p); G.uniform1i(sheet_.L, 1); G.uniform2f(sheet_.size, w, h); G.uniform2f(sheet_.off, -TILT.x * 16, -TILT.y * 16); for (const k of [0, 1]) { G.uniform1f(sheet_.lit, k); G.viewport(a * k, c.height - b, a, b); G.drawArrays(G.TRIANGLES, 0, 3); } G.useProgram(card); }      // soft: the second time in the same picture, for the finds. They are almost white, so they need only a little light
-      if (!copy) copy = document.createElement('canvas').getContext('2d'); if (copy.canvas.width !== W || copy.canvas.height !== H) { copy.canvas.width = W; copy.canvas.height = H; }
-      copy.globalCompositeOperation = 'copy'; copy.drawImage(g.canvas, 0, 0); copy.globalCompositeOperation = 'destination-in'; copy.drawImage(c, a, 0, a, b, 0, 0, W, H);      // copy: the bag, only where the light is
-      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = soft ? .45 : .6; g.globalCompositeOperation = 'source-atop'; g.drawImage(c, 0, 0, a, b, 0, 0, W, H); g.globalCompositeOperation = 'lighter'; g.globalAlpha = soft ? .16 : .55; g.drawImage(copy.canvas, 0, 0); if (!soft) g.drawImage(copy.canvas, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; },
+    light(time) { if (G && G.isContextLost()) G = null; if (!waves || !G && !start()) return; light(time, card); },
+    lampFor, NET: NET_,      // for the bag, which has a program of its own
+    has: i => !!(G && !G.isContextLost() && texs[i]),
     // the print of card i. Where there is ink, the surface is higher
     print(i, from) { if (G && G.isContextLost()) G = null; if (!G && !start()) return; if (!texs[i]) texs[i] = G.createTexture(); G.bindTexture(G.TEXTURE_2D, texs[i]); G.pixelStorei(G.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); G.texImage2D(G.TEXTURE_2D, 0, G.RGBA, G.RGBA, G.UNSIGNED_BYTE, from); G.generateMipmap(G.TEXTURE_2D); for (const [a, b] of [[G.TEXTURE_MIN_FILTER, G.LINEAR_MIPMAP_LINEAR], [G.TEXTURE_WRAP_S, G.CLAMP_TO_EDGE], [G.TEXTURE_WRAP_T, G.CLAMP_TO_EDGE]]) G.texParameteri(G.TEXTURE_2D, a, b); },
     draw(i, to, rect, time, corner, lean, sea) { if (!G || G.isContextLost()) return false; if (!texs[i]) return true; if (c.width !== to.width || c.height !== to.height) { c.width = to.width; c.height = to.height; } G.viewport(0, 0, c.width, c.height); G.bindTexture(G.TEXTURE_2D, texs[i]); G.uniform4f(u.rect, ...rect); G.uniform2f(u.tilt, TILT.x, TILT.y); G.uniform1f(u.px, rect[2] / c.width); G.uniform1f(u.time, time); G.uniform1f(u.seed, i * 13 + 4); G.uniform1f(u.round_, corner); G.uniform1f(u.lean, lean); G.uniform3f(u.sea, ...sea); G.drawArrays(G.TRIANGLES, 0, 3); const g = to.getContext('2d'); g.globalCompositeOperation = 'copy'; g.drawImage(c, 0, 0); return true; }
@@ -105,23 +101,29 @@ const GUIDE = (() => {
   function pencil(g, x, y, a, b, seed, to = 1) { g.save(); g.strokeStyle = '#2d3a44'; g.lineCap = 'round'; for (let pass = 0; pass < 2; pass++) { g.globalAlpha = pass ? .35 : .72; g.lineWidth = pass ? 1.5 : .9; g.beginPath(); for (let i = 0, n = 60 * to; i <= n; i++) { const t = -2.2 + i / 60 * 6.9, r = 1 + .045 * Math.sin(t * 2 + seed * 9) + .03 * (i / 60) + pass * .008; g.lineTo(x + Math.cos(t) * a * r, y + Math.sin(t) * b * r); } g.stroke(); } g.restore(); }
   // The grey shape of a fish, w wide, with its middle at 0,0
   const paths = {}; function shape(g, n, w) { const [a, b, p] = SHAPES[n], k = w / a; g.save(); g.scale(k, k); g.translate(-a / 2, -b / 2); g.fillStyle = '#b4bec1'; g.fill(paths[n] ||= new Path2D(p)); g.restore(); }
-  function draw(i) {
-    const c = document.createElement('canvas'), S = Math.min((devicePixelRatio || 1) * 1.9, 5.6); c.width = CW * S | 0; c.height = CH * S | 0;
+  // quick: small, all at once, so a card is never empty. Else it is made in parts, one in each picture (see work)
+  function draw(i, quick) { const j = build(i, quick); while (!j.next().done); }
+  function* build(i, quick) {
+    const c = document.createElement('canvas'), S = quick ? 2 : Math.min((devicePixelRatio || 1) * 1.9, 5.6); c.width = CW * S | 0; c.height = CH * S | 0;
     const g = c.getContext('2d'); g.setTransform(S, 0, 0, S, 0, 0); g.clearRect(0, 0, CW, CH); g.imageSmoothingQuality = 'high'; const list = spots[i] ||= plan(PLACE[i]);
     // the title, and a sand dollar as the mark of the maker
     g.fillStyle = '#17242c'; g.textAlign = 'center'; g.font = `italic 700 20px ${FONT}`; g.fillText('Reef Life', 160, 44); g.fillText('of the Caribbean', 160, 65); g.font = `700 9px ${FONT}`; g.fillText('CARD ' + 'AB'[i], 36, 69);
     g.save(); g.translate(36, 37); g.fillStyle = '#1d5c7c'; g.beginPath(); g.arc(0, 0, 21, 0, 7); g.fill(); g.fillStyle = '#f7faf8'; g.beginPath(); for (let a = 0; a < 63; a++) { const t = a / 10, r = 15.5 + .7 * Math.cos(t * 5); g.lineTo(Math.sin(t) * r, -Math.cos(t) * r); } g.fill(); g.fillStyle = '#1d5c7c'; for (let k = 0; k < 5; k++) { g.save(); g.rotate(k * Math.PI * .4); g.beginPath(); g.ellipse(0, -6, 1.6, 4.4, 0, 0, 7); g.lineWidth = .7; g.strokeStyle = '#1d5c7c'; g.stroke(); g.rotate(Math.PI * .2); g.beginPath(); g.ellipse(0, -11.6, .8, 2.3, 0, 0, 7); g.fill(); g.restore(); } g.restore();
-    for (const f of list) { g.save(); g.translate(f.x, f.y); g.rotate(f.turn); if (img && seen.includes(f.n)) g.drawImage(img, ...CARDS.at[f.n], -f.w / 2, -f.h / 2, f.w, f.h); else shape(g, f.n, f.w); g.restore(); g.fillStyle = seen.includes(f.n) ? '#17242c' : '#7d898e'; g.font = `700 7.6px ${FONT}`; g.textAlign = 'center'; f.lines.forEach((t, k) => g.fillText(t, clamp(f.named, 8 + g.measureText(t).width / 2, CW - 8 - g.measureText(t).width / 2), f.y + f.h / 2 + 7.5 + k * 8.2)); }
-    for (const f of list) if (fresh.includes(f.n)) pencil(g, f.x, f.y + f.lines.length * 4, Math.min(f.w * .60 + 3, 100), f.h * .5 + 9 + f.lines.length * 4, hash(f.n)); SHINE.print(i, c); c.width = c.height = 1;      // the phone gets this memory back
+    yield; let many = 0; for (const f of list) { if (!quick && many++ % 3 === 2) yield; g.save(); g.translate(f.x, f.y); g.rotate(f.turn); if (img && seen.includes(f.n)) g.drawImage(img, ...CARDS.at[f.n], -f.w / 2, -f.h / 2, f.w, f.h); else shape(g, f.n, f.w); g.restore(); g.fillStyle = seen.includes(f.n) ? '#17242c' : '#7d898e'; g.font = `700 7.6px ${FONT}`; g.textAlign = 'center'; f.lines.forEach((t, k) => g.fillText(t, clamp(f.named, 8 + g.measureText(t).width / 2, CW - 8 - g.measureText(t).width / 2), f.y + f.h / 2 + 7.5 + k * 8.2)); }
+    for (const f of list) if (fresh.includes(f.n)) pencil(g, f.x, f.y + f.lines.length * 4, Math.min(f.w * .60 + 3, 100), f.h * .5 + 9 + f.lines.length * 4, hash(f.n)); yield; SHINE.print(i, c); c.width = c.height = 1;      // the phone gets this memory back
   }
+  // The cards are made while the bag stands still: a card with the same fish stays as it is, so nothing is made two times
+  const made_ = {}, keyOf = i => (img ? 'c' : 'g') + seen.filter(n => find(n) === i).sort() + '|' + fresh.filter(n => find(n) === i) + '|' + (devicePixelRatio || 1); let job = null, quietAt = 0;
+  const quiet = ms => quietAt = Math.max(quietAt, performance.now() + ms);
+  function work() { if (press || performance.now() < quietAt) return; if (!job) { const i = [page - 1, page, page - 2].find(i => PAGES[i] && made_[i] !== keyOf(i)); if (i === undefined) return; job = { i, key: keyOf(i), run: build(i) }; } if (job.run.next().done) { made_[job.i] = job.key; job = null; } }
   // Each picture while the bag is open: the card leans as you tilt the phone, its thick edge and its shadow move, and the light goes over it.
   // part: the part of the card that the light picture covers, in units of the card. When a fish is near, it covers only what you see, so it stays sharp
   const ALL = [-12, -12, CW + 24, CH + 24]; let clock = 0, part = ALL, partT = 0;
   function tick(dt) {
-    clock += dt; if (!made) return; const p = parseFloat($('cards').style.getPropertyValue('--p')) || 0; [...$('cards').children].forEach((s, i) => { const away = Math.abs(i + 1 - p), was = s.shown_; s.shown_ = away < .98 || page === i + 1 || was && clock - was < .5 ? (away < .98 || page === i + 1 ? clock : was) : 0; if (!s.shown_) return;
+    clock += dt; if (!made) return; work(); const p = parseFloat($('cards').style.getPropertyValue('--p')) || 0; [...$('cards').children].forEach((s, i) => { const away = Math.abs(i + 1 - p), was = s.shown_; s.shown_ = away < .98 || page === i + 1 || was && clock - was < .5 ? (away < .98 || page === i + 1 ? clock : was) : 0; if (!s.shown_) return;
       const card = s.firstChild, [shade, c] = card.children, mine = page === i + 1, near_ = zoomed && mine; shade.style.transform = `translate(${(-TILT.x * 9).toFixed(1)}px,${(-TILT.y * 9).toFixed(1)}px)`;
       const w = card.offsetWidth, k = Math.min(devicePixelRatio || 1, 2) * (mine && part.z || 1), q = mine ? part : ALL, W = Math.round(q[2] / CW * w * k), H = Math.round(q[3] / CW * w * k); if (c.width !== W || c.height !== H || c.q !== q) { c.q = q; c.width = W; c.height = H; c.style.cssText = `left:${q[0] / CW * 100}%;top:${q[1] / CH * 100}%;width:${q[2] / CW * 100}%;height:${q[3] / CH * 100}%`; }
-      if (!SHINE.draw(i, c, q, clock, 12 / w * CW, near_ ? .09 : .17, [innerWidth * (.5 + i + 1 - p) - TILT.x * 24, card.offsetTop + w * .75 - TILT.y * 24, w / CW])) { pics = []; go(page); } });
+      if (!SHINE.draw(i, c, q, clock, 12 / w * CW, near_ ? .09 : .17, [innerWidth * (.5 + i + 1 - p) - TILT.x * 24, card.offsetTop + w * .75 - TILT.y * 24, w / CW])) { job = null; go(page); } });
   }
   // Bring the card near, with fish n in the middle; without n: show all of it
   function near(i, n) {
@@ -145,7 +147,7 @@ const GUIDE = (() => {
   function go(p) {
     const was = page; page = clamp(p, 0, PAGES.length); place(page); [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i === page)); [...$('cards').children].forEach((s, i) => { s.inert = i !== page - 1; s.setAttribute('aria-label', 'Fish card. You met: ' + (seen.filter(n => find(n) === i).map(n => NAMES[n]).join(', ') || 'no fish')); if (page !== was) near(i); });
     // first with grey shapes, then again with the colours when the pictures are there. 2: with colours
-    const show = () => { for (const i of [page - 1, page, page - 2]) if (PAGES[i] && (pics[i] || 0) < (img ? 2 : 1)) { pics[i] = img ? 2 : 1; draw(i); } }; show(); if (!img) load().then(() => $('shelf').open && show());
+for (const i of [page - 1, page, page - 2]) if (PAGES[i] && !SHINE.has(i)) { made_[i] = ''; draw(i, true); } if (page !== was) quiet(480); if (!img) load();
   }
   // Your finger moves the pages. dx: how far, v: the speed at the end
   function side(dx, v = 0, end) { const w = innerWidth || 1, p = page - dx / w; if (!end) return place(p < 0 ? p * .3 : p > PAGES.length ? PAGES.length + (p - PAGES.length) * .3 : p, true); go(page + (dx < -w * .28 || v < -350 && dx < -16 ? 1 : dx > w * .28 || v > 350 && dx > 16 ? -1 : 0)); }
@@ -154,8 +156,10 @@ const GUIDE = (() => {
     back() { if (!page || !zoomed) return false; near(page - 1); return true; },
     // the picture of one fish, for the moment when you tap it
     picture(n, w) { const [a, b] = SHAPES[n], c = document.createElement('canvas'); c.width = w; c.height = w * b / a; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; if (img) g.drawImage(img, ...CARDS.at[n], 0, 0, c.width, c.height); else { g.translate(c.width / 2, c.height / 2); shape(g, n, w); } return c; },
-    tick, open(list, news, name, back) { seen = list; fresh = news; cb = back; press = null; pics = []; if (!made) make(); page = name ? find(name) + 1 : 0; for (let k = 0; k < PAGES.length; k++) near(k); go(page); },
-    resize() { if (page) { near(page - 1); draw(page - 1); } },
+    // behind the loading screen: a quick picture of each card, so the bag has nothing to make when it opens
+    warm(list) { seen = list; PAGES.forEach((_, i) => { if (!SHINE.has(i)) { made_[i] = ''; draw(i, true); } }); },
+    tick, open(list, news, name, back) { seen = list; fresh = news; cb = back; press = null; job = null; quiet(750); if (!made) make(); page = name ? find(name) + 1 : 0; for (let k = 0; k < PAGES.length; k++) near(k); go(page); },
+    resize() { if (page) { near(page - 1); made_[page - 1] = ''; } },
     wheel(e) { if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) return; const t = performance.now(); if (t - rollT > 160) rolled = 0; rollT = t; if (rolled === 1e9) return; rolled += e.deltaX; if (Math.abs(rolled) > 40) { go(page + Math.sign(rolled)); rolled = 1e9; } }
   };
 })();
