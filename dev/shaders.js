@@ -539,19 +539,25 @@ vec3 c=p*scale.x,m=n;if(stand.x>0.){c.x-=stand.z;c.xz=vec2(c.x*stand.y-c.z*stand
  vec2 s=vec2(g.x*rot.x+g.y*rot.y,g.y*rot.x-g.x*rot.y);world=vec3(s,z);
  if(sunview>.5){vec2 q=(s+scast*z)/sview*2.;gl_Position=vec4(q.x,-q.y,1.-2.*z/150.,1);return;}
  float w=(eye-z)/eye,mm=max(1.-150./eye,.3),B=-2./(1./mm-1.);gl_Position=vec4(s.x/view.x*2.,-s.y/view.y*2.,(1.-B)*w+B,w);}`;
+// The noise of a dissolve: soft spots of two sizes, fixed to the sea floor. world: a point of the reef. Both models use the spot of the floor that lies behind the point, so what one of them loses the other one fills, without a gap
+const MELT = `uniform float eye;uniform vec2 spot;
+float mh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float mv(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mh(i),mh(i+vec2(1,0)),f.x),mix(mh(i+vec2(0,1)),mh(i+vec2(1,1)),f.x),f.y);}
+float melt(vec3 w){vec2 g=w.xy*eye/(eye-w.z);g=mod(vec2(g.x*rot.x-g.y*rot.y,g.x*rot.y+g.y*rot.x)+spot,6400.);float n=mv(g/5.2)*.55+mv(g/1.9+40.)*.30+mh(floor(g/.55))*.15;return clamp((n-.5)*1.55+.5,.004,.996);}`;
 const FS_CORAL = `#version 300 es
 precision highp float;precision highp sampler2DArray;in vec3 at,nor;in vec2 uv,pale_;in vec3 world;layout(location=0)out vec4 o;layout(location=1)out vec4 tall;
 uniform sampler2DArray SKIN,BUMP;uniform vec3 toSun;uniform vec2 rot;uniform float sunview;flat in vec4 a_,b_,c_;flat in vec3 d_,e_;vec4 what;vec3 tint,tip,spin,scale;float cm;
 ${SHADOW}
 flat in float foot;
+${MELT}
 #ifndef NET
 #define NET 0
 #endif
 #ifndef FAR
 #define FAR 0
 #endif
-// A coral that changes to another model: both are drawn for a short time with the NET program, each on its own part of the pixels, so together they fill the form. a_.z: 1 = cut out, 10 + v = the same in a change, 20 + v = a solid coral in a change. v: 0 to 1 = the new one grows, 1 to 2 = the old one goes
-void fade(){if(sunview>.5||a_.z<=1.5)return;float v=a_.z>15.?a_.z-20.:a_.z-10.,n=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));if(v<=1.?n>=v:n<v-1.)discard;}
+// A coral that changes to another model: both are drawn for a short time with a program with FADE, each on its own part of the pixels, so together they fill the form. a_.z: 1 = cut out, 10 + v = the same in a change, 20 + v = a solid coral in a change. v: 0 to 1 = the new one grows, 1 to 2 = the old one goes
+void fade(){if(sunview>.5||a_.z<=1.5)return;float v=a_.z>15.?a_.z-20.:a_.z-10.,n=melt(world);if(v<=1.?n>=v:n<v-1.)discard;}
 // FAR 1: for corals that are small on the screen: one side of the skin, no bumps, one read of the shadow
 // Broken old coral has what.w from 1 to 2: its own colour is gone (the tint gives bleached or olive), and sand lies on its top. d: how much sand
 vec3 ruin(vec3 c,float d){return vec3(.20+dot(c,vec3(.45,.45,.25))*.62);}
@@ -562,6 +568,9 @@ float sun1(vec2 s,float z){vec2 c=suv(s,z,sfix,sview,scast),d=suv(s,z,sfixB,smB.
 // what: layer, size of the tile in cm, 1 = cut out, old dead parts. The skin comes from three sides, so it does not stretch.
 #if FAR
 void main(){
+#ifdef FADE
+ fade();
+#endif
 if(sunview>.5)return;what=a_;tint=b_.xyz;cm=b_.w;tip=c_.xyz;spin=d_;scale=e_;vec3 n=normalize(nor),q=at*cm/what.y,m=abs(vec3(nor.x*spin.x+nor.y*spin.y,nor.y*spin.x-nor.x*spin.y,nor.z));bool cap=what.x>10.5&&what.x<11.5;vec3 c;
  if(cap){c=texture(SKIN,vec3(uv,11.)).rgb;c=mix(vec3(.30,.29,.17),c,smoothstep(.0,.2,pale_.x));}
  else{float l=max(0.,log2(length(fwidth(q))*.7*512.));c=textureLod(SKIN,vec3(m.z>max(m.x,m.y)*.8?q.xy:m.x>m.y?q.yz:q.xz,what.x),l).rgb;
@@ -571,7 +580,7 @@ if(sunview>.5)return;what=a_;tint=b_.xyz;cm=b_.w;tip=c_.xyz;spin=d_;scale=e_;vec
  o=vec4(col*(vec3(.72,.76,.80)*(.62+.38*ao)*(.86+.14*n.z)+vec3(1.10,1.04,.95)*sun*sh*1.02+vec3(.16,.14,.11)*(1.-ao)*ao),1.);tall=vec4(clamp(world.z/110.,0.,1.),1,0,1);}
 #else
 void main(){
-#if NET
+#if NET || defined(FADE)
  fade();
 #endif
  what=a_;if(NET==0||a_.z>15.)what.z=0.;tint=b_.xyz;cm=b_.w;tip=c_.xyz;spin=d_;scale=e_;int L=int(what.x+.5);float edge=1.;float cut=what.z;vec4 c;vec2 b=vec2(0);vec3 N=normalize(nor),n=N;
@@ -628,12 +637,14 @@ void main(){if(part==0){o=vec4(high(uv));return;}ivec2 c=ivec2(gl_FragCoord.xy);
 const FS_ROCK3 = `#version 300 es
 precision highp float;precision highp sampler2DArray;in vec3 here,nor,world;in vec4 mat;layout(location=0)out vec4 o;layout(location=1)out vec4 tall;uniform sampler2DArray SKIN,BUMP;uniform sampler2D ROCKS,CRAG;uniform vec2 org;uniform vec3 toSun,pale;uniform float sunview;
 #ifdef FADE
+uniform vec2 rot;
+${MELT}
 uniform float part_;   // the two meshes in a dive: 0 to 1 = the fine one grows, 1 to 2 = the simple one goes. Each has its own part of the pixels
 #endif
 ${SHADOW}
 void main(){if(sunview>.5)return;
 #ifdef FADE
- {float g=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));if(part_<=1.?g>=part_:g<part_-1.)discard;}
+ {float g=melt(world);if(part_<=1.?g>=part_:g<part_-1.)discard;}
 #endif
  vec3 n=normalize(nor+vec3(0.,0.,.02)),a=pow(abs(n),vec3(7.));a/=a.x+a.y+a.z;a=max(a-.27,0.);a/=a.x+a.y+a.z;
  float toe=1.-smoothstep(3.,17.,here.z);   /* the last bit of rock before the sand */
@@ -670,19 +681,26 @@ precision highp float;in vec2 q;in vec4 col;out vec4 o;void main(){float al=max(
 // The water: a grid of 20 x 40 squares over the screen. Its points find the place on the bottom that they show (perspective), because that changes slowly from pixel to pixel.
 // fall: x how much more the picture holds than the screen, y strength, z depth below you
 const VS_WATER = `#version 300 es
-precision highp float;out vec2 uv,sc_,wob,fu;out vec3 sl_;out float side_;out vec2 swung;uniform float then;uniform sampler2D map;uniform vec2 cam1,view1,rot1,sun;uniform float W,d,time,still;uniform vec4 fall;const float T=6.2831853;
+precision highp float;out vec2 uv,sc_,wob,fu;out vec3 sl_;out float side_;out vec4 swung;uniform vec2 then;uniform sampler2D map;uniform vec2 cam1,view1,rot1,sun;uniform float W,d,time,still;uniform vec4 fall;const float T=6.2831853;
 // How deep the water is at a place: 0 shallow, 1 deep. The same rule as depthAt() in game.js. slopeAt: x: depth, yz: how fast it gets deeper to the right and down
 float depthAt(vec2 p){return textureLod(map,p/W,0.).a;}
 vec3 slopeAt(vec2 p){const vec2 e=vec2(110.,0.);vec4 a=vec4(depthAt(p+e),depthAt(p-e),depthAt(p+e.yx),depthAt(p-e.yx));return vec3(depthAt(p),(a.xz-a.yw)/220.);}
 float swellIn(float a,float t){float q=t*T/4.4-a;return sin(q+.35*sin(q))*(.78+.22*sin(t*.37));}   // the same as swellAt() in game.js
 void main(){uv=vec2(float(gl_VertexID&1)+float(gl_InstanceID%20),float(gl_VertexID>>1)+float(gl_InstanceID/20))/vec2(20.,40.);gl_Position=vec4(uv*2.-1.,0.,1.);
  vec2 e=uv-.5,v=vec2(e.x,-e.y)*view1/fall.x,s0=vec2(v.x*rot1.x-v.y*rot1.y,v.x*rot1.y+v.y*rot1.x),p=cam1+s0;p=cam1+s0*exp(fall.y*(depthAt(p)-fall.z));sl_=slopeAt(p);sc_=s0*exp(fall.y*(sl_.x-fall.z));p=cam1+sc_;fu=vec2(sc_.x*rot1.x+sc_.y*rot1.y,sc_.y*rot1.x-sc_.x*rot1.y)/view1;fu=vec2(.5+fu.x,.5-fu.y);
- {float a=(p.x*2.+p.y)*T/W;swung=vec2(.82,-.57)*(swellIn(a,time)-swellIn(a,then))*still;}   // how far the swell has moved since the picture S was made
+ {float a=(p.x*2.+p.y)*T/W;swung=vec4(.82,-.57,.82,-.57)*(vec4(swellIn(a,time))-vec4(vec2(swellIn(a,then.x)),vec2(swellIn(a,then.y))))*still;}   // how far the swell has moved since the picture S was made
  wob=vec2(sin(p.y*T*30./W+time*1.1)+sin((p.x+p.y)*T*17./W-time*.8),cos(p.x*T*26./W-time)+sin((p.x-p.y)*T*21./W+time*.7))*mix(.0011,.0006,d)*still;   // the water bends the picture a little
  // the slope itself: a side that looks to the sun is lighter, a side that looks away is darker
  vec3 n=normalize(vec3(sl_.yz*mix(290.,190.,d),1.));side_=clamp(1.+(dot(n,normalize(vec3(-normalize(sun)*.71,.71)))/.7071-1.)*mix(1.,.7,d),.62,mix(1.22,1.05,d));}`;
 const FS_WATER = `#version 300 es
-precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;in vec2 swung;out vec4 o;uniform sampler2D S,L,H,B,R,D,F,FH,SH,SW;uniform float eye0,shady,swings,shoal,eye,blur,sharp;uniform vec4 mb;uniform vec2 frame;uniform vec4 you;uniform vec2 rot1;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot,gone;   /* the camera of the picture S. It can be one frame old; gone: how far you have swum since */
+precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;in vec4 swung;out vec4 o;uniform sampler2D S,S0,H0,L,H,B,R,D,F,FH,SH,SW;uniform float turn,shady,swings,shoal,eye,blur,sharp;uniform vec4 mb;uniform vec4 you;uniform vec2 rot1;uniform float loft,smooth_;uniform vec2 sun,place;
+// There are two pictures of the bottom: the new one (S, H) and the one before it (S0, H0). Noise takes the old one away in each frame, point by point, so no change in the reef comes at one moment. turn: how much of the new one shows; 2 = there is only the new one
+// pa: camera of a picture, and how far you have swum since; pb: size and turn of its view; pe: its eye. The first is of the new picture
+uniform vec4 pa[2],pb[2];uniform vec2 pe;bool old=false;vec2 cam,view,rot,gone,frame;float eye0;
+vec4 S_(vec2 u){return old?textureLod(S0,u,0.):textureLod(S,u,0.);}
+vec4 H_(vec2 u){return old?textureLod(H0,u,0.):textureLod(H,u,0.);}
+vec2 use(bool k){old=k;int i=k?1:0;cam=pa[i].xy;gone=pa[i].zw;view=frame=pb[i].xy;rot=pb[i].zw;eye0=k?pe.y:pe.x;vec2 sc=sc_+gone,f=vec2(sc.x*rot.x+sc.y*rot.y,sc.y*rot.x-sc.x*rot.y)/view;return vec2(.5+f.x,.5-f.y);}
+bool out_(vec2 f){f=abs(f-.5);return max(f.x,f.y)>.497;}
 uniform float W,d,time,low,still,silty;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;   /* day: colour of the sunlight, and how low the sun is */
 const float T=6.2831853;
 // Clouds of sand: the sand in the water (H.g) is smooth. One pattern of swirls, which goes through all of it, gives it folds and torn edges.
@@ -696,17 +714,18 @@ void fish_(inout vec3 c,inout float h,inout float slope,vec2 w,vec2 b){if(shoal<
  float z=texture(FH,w).r;if(on)z=(z+texture(FH,w+b*.4).r+texture(FH,w-b*.4).r)/3.;if(sharp>.01){vec2 t=1./vec2(textureSize(F,0));f.rgb=clamp(f.rgb+(f.rgb-(texture(F,w+vec2(t.x,0)).rgb+texture(F,w-vec2(t.x,0)).rgb+texture(F,w+vec2(0,t.y)).rgb+texture(F,w-vec2(0,t.y)).rgb)*.25)*sharp*.7,0.,f.a);}
  z*=110./f.a;f*=1.-smoothstep(z+.3,z+2.,h);c=c*(1.-f.a)+f.rgb;h=mix(h,z,f.a);slope*=1.-f.a;}
 void main(){vec2 e=uv-.5;float r2=dot(e,e);
- vec2 sc=sc_+gone,p=cam+sc;vec3 sl=sl_;vec2 from=vec2(sc.x*rot.x+sc.y*rot.y,sc.y*rot.x-sc.x*rot.y)/view;from=vec2(.5+from.x,.5-from.y);
+ vec2 from=use(turn<1.&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy*.5),vec2(.06711056,.00583715))))>=turn);if(turn<1.5&&out_(from)){bool k=old;from=use(!k);if(out_(from))from=use(false);}   // where one picture has no more to show, the other one helps
+ vec2 sc=sc_+gone,p=cam+sc;vec3 sl=sl_;
  vec2 u=clamp(from+wob,.001,.999);
- for(int i=0;i<(abs(eye-eye0)>.5?2:1);i++){float h0=texture(H,u).r*110.;vec2 g=(sc_*(eye-h0)/eye+gone)*eye0/(eye0-h0);u=clamp(vec2(.5+(g.x*rot.x+g.y*rot.y)/view.x,.5-(g.y*rot.x-g.x*rot.y)/view.y)+wob,.001,.999);}   // high things are nearer to you, so they pass by faster
- if(swings>.5){vec3 w=texture(SW,u).rgb;if(w.r>.008){vec2 g=swung*w.r*32.;g=vec2(g.x*rot.x+g.y*rot.y,g.x*rot.y-g.y*rot.x)/view;   // r: how far the top moves, g: height of the foot, b: height of the plant. The foot stands still
-  float a=clamp((texture(H,u).r-w.g)/w.b,0.,1.),b=clamp((texture(H,u-g*.6).r-w.g)/w.b,0.,1.);a=max(a,b);u=clamp(u-g*a*a,.001,.999);}}   // plants swing on between two drawings
- vec3 c=texture(S,u).rgb;
- if(sharp>.01){vec2 t=1./vec2(textureSize(S,0));vec3 a1=texture(S,u+vec2(t.x,0)).rgb,a2=texture(S,u-vec2(t.x,0)).rgb,a3=texture(S,u+vec2(0,t.y)).rgb,a4=texture(S,u-vec2(0,t.y)).rgb;   // small details get more contrast, but never brighter or darker than the points beside them
+ for(int i=0;i<(abs(eye-eye0)>.5?2:1);i++){float h0=H_(u).r*110.;vec2 g=(sc_*(eye-h0)/eye+gone)*eye0/(eye0-h0);u=clamp(vec2(.5+(g.x*rot.x+g.y*rot.y)/view.x,.5-(g.y*rot.x-g.x*rot.y)/view.y)+wob,.001,.999);}   // high things are nearer to you, so they pass by faster
+ if(swings>.5){vec3 w=texture(SW,u).rgb;if(w.r>.008){vec2 g=(old?swung.zw:swung.xy)*w.r*32.;g=vec2(g.x*rot.x+g.y*rot.y,g.x*rot.y-g.y*rot.x)/view;   // r: how far the top moves, g: height of the foot, b: height of the plant. The foot stands still
+  float a=clamp((H_(u).r-w.g)/w.b,0.,1.),b=clamp((H_(u-g*.6).r-w.g)/w.b,0.,1.);a=max(a,b);u=clamp(u-g*a*a,.001,.999);}}   // plants swing on between two drawings
+ vec3 c=S_(u).rgb;
+ if(sharp>.01){vec2 t=1./vec2(textureSize(S,0));vec3 a1=S_(u+vec2(t.x,0)).rgb,a2=S_(u-vec2(t.x,0)).rgb,a3=S_(u+vec2(0,t.y)).rgb,a4=S_(u-vec2(0,t.y)).rgb;   // small details get more contrast, but never brighter or darker than the points beside them
   vec3 lo=min(min(a1,a2),min(a3,a4)),hi=max(max(a1,a2),max(a3,a4)),room=(hi-lo)*.35;c=clamp(c+(c-(a1+a2+a3+a4)*.25)*sharp,min(c,lo-room),max(c,hi+room));}
- vec2 q_=(u-.5)*frame,b_=mb.xy-(vec2(-q_.y,q_.x)*mb.z+q_*mb.w)/frame;{if(sharp<.01&&dot(b_,b_)>4e-7)c=(c+texture(S,u+b_*.25).rgb+texture(S,u-b_*.25).rgb+texture(S,u+b_*.5).rgb+texture(S,u-b_*.5).rgb)*.2;}   /* sharp is 0 while the blur is on: one of the two is enough. Motion blur: the way that this point moves over the screen: xy: you swim, z: you turn, w: you dive */
+ vec2 q_=(u-.5)*frame,b_=mb.xy-(vec2(-q_.y,q_.x)*mb.z+q_*mb.w)/frame;{if(sharp<.01&&dot(b_,b_)>4e-7)c=(c+S_(u+b_*.25).rgb+S_(u-b_*.25).rgb+S_(u+b_*.5).rgb+S_(u-b_*.5).rgb)*.2;}   /* sharp is 0 while the blur is on: one of the two is enough. Motion blur: the way that this point moves over the screen: xy: you swim, z: you turn, w: you dive */
  // The light falls on the shape below: a high point catches it earlier, and a side that faces the sun gets more of it.
- vec2 sv=vec2(sun.x*rot.x+sun.y*rot.y,sun.x*rot.y-sun.y*rot.x)/view;vec2 hs=texture(H,u).rg;float h=hs.r*110.,slope=(texture(H,u+sv*7.).r*110.-h)/7.;
+ vec2 sv=vec2(sun.x*rot.x+sun.y*rot.y,sun.x*rot.y-sun.y*rot.x)/view;vec2 hs=H_(u).rg;float h=hs.r*110.,slope=(H_(u+sv*7.).r*110.-h)/7.;
  if(shady>.5)c=mix(c,vec3(.05,.085,.13),texture(SH,clamp(fu+wob,.001,.999)).a);
  {vec2 v=sc_-you.xy,a=vec2(rot1.y,-rot1.x),n=vec2(rot1.x,rot1.y);v=vec2(dot(v,a),dot(v,n))/you.z;float a1=smoothstep(1.,0.,length((v-vec2(.1,0.))/vec2(1.,.55)))*.22,a2=smoothstep(1.,0.,length((v+vec2(.75,0.))/vec2(.8+you.w,.4)))*.13;c=mix(c,vec3(.05,.10,.20),a1+a2-a1*a2);}   /* your own shadow: soft, always with its head to the top of the screen */
  fish_(c,h,slope,clamp(fu+wob,.001,.999),b_);
