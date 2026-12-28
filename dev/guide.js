@@ -4,12 +4,17 @@
 // How you hold the phone. x, y: which way the things in the bag would slide, about -1 to 1. The way that you hold it for some seconds is the middle.
 // An iPhone asks you first, and only after a tap. Without the sensor, the swell moves the light a little, and on a computer the mouse does.
 const TILT = (() => {
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), D = Math.PI / 180; let on = false, ok = false, asked = false, has = false, ux = 0, uy = 0, bx = 0, by = 0, mx = 0, my = 0, mouse = false, clock = 0; const T = { x: 0, y: 0, moved: 0 };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), D = Math.PI / 180; let on = false, ok = false, asked = false, has = false, ux = 0, uy = 0, bx = 0, by = 0, mx = 0, my = 0, mouse = false, clock = 0; const T = { x: 0, y: 0, moved: 0, waits: false }, KEEP = 'sand-dollar-motion', kept = () => { try { return localStorage[KEEP]; } catch (_) { } };
   const turn = e => { if (e.beta == null || e.gamma == null) return; const b = e.beta * D, g = e.gamma * D, x = -Math.cos(b) * Math.sin(g), y = -Math.sin(b), a = -(screen.orientation?.angle ?? window.orientation ?? 0) * D; ux = -(x * Math.cos(a) - y * Math.sin(a)); uy = -(x * Math.sin(a) + y * Math.cos(a)); if (!has) { has = true; bx = ux; by = uy; } };
   const point = e => { if (e.pointerType !== 'mouse') return; mouse = true; mx = (e.clientX / innerWidth - .5) * 1.5; my = (e.clientY / innerHeight - .5) * 1.5; }, listen = () => { if (on && ok) addEventListener('deviceorientation', turn); };
   return Object.assign(T, {
-    // call it from a tap
-    ask() { if (asked || !('DeviceOrientationEvent' in window)) return; asked = true; if (DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().then(a => { ok = a === 'granted'; listen(); }).catch(() => { }); else { ok = true; listen(); } },
+    // call it from a tap. The answer is kept: after a 'no' the game never asks again
+    ask() { if (asked || !('DeviceOrientationEvent' in window) || kept() === 'no') return; asked = true; if (!DeviceOrientationEvent.requestPermission) { ok = true; return listen(); }
+      DeviceOrientationEvent.requestPermission().then(a => { ok = a === 'granted'; T.waits = false; T.el?.classList.remove('tap'); try { localStorage[KEEP] = ok ? 'yes' : 'no'; } catch (_) { } listen(); }).catch(() => asked = false); },      // catch: it was not a real tap, so the next tap asks
+    // While the game loads. el: the loading screen, it shines until you tap
+    early(el) { if (!('DeviceOrientationEvent' in window)) return; const was = kept(); if (!DeviceOrientationEvent.requestPermission) return T.ask(); if (was === 'no') return; const tap = () => { if (ok || kept() === 'no') { removeEventListener('touchend', tap, true); removeEventListener('click', tap, true); } else if (T.waits || was) T.ask(); };
+      addEventListener('touchend', tap, true); addEventListener('click', tap, true);
+      if (was) DeviceOrientationEvent.requestPermission().then(a => { if (a === 'granted') { ok = asked = true; listen(); } }).catch(() => { }); else { T.waits = true; T.el = el; el?.classList.add('tap'); setTimeout(() => T.waits = false, 30000); } },
     start() { if (on) return; on = true; has = mouse = false; T.x = T.y = 0; listen(); addEventListener('pointermove', point, { passive: true }); },
     stop() { on = false; removeEventListener('deviceorientation', turn); removeEventListener('pointermove', point); },
     step(dt) { clock += dt; let x = .16 * Math.sin(clock * .71), y = .12 * Math.sin(clock * .53 + 1); if (has) { x = x * .3 + (ux - bx) * 2.6; y = y * .3 + (uy - by) * 2.6; bx += (ux - bx) * dt * .28; by += (uy - by) * dt * .28; } else if (mouse) { x = x * .3 + mx; y = y * .3 + my; }
