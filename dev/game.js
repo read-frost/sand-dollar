@@ -1,6 +1,7 @@
 (async () => {
 const pic = {}; await Promise.all(Object.keys(PIX).map(async k => { const i = new Image(); i.src = PIX[k]; await i.decode(); pic[k] = i; }));   // coral and fish pictures
 const $ = id => document.getElementById(id), canvas = $('sea'), dotEl = $('dot');
+const START = window.START || { fails: 0, at() { }, done() { } }; START.at('pictures ready');      // see index.html
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
 if (!gl) { $('nogl').hidden = false; $('load').remove(); throw new Error('WebGL 2 is not available'); }
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -73,6 +74,12 @@ const layAt = (x, y) => [0, 1, 2, 3].map(c => grid(x, y, k => lays[k * 4 + c]));
 function rockAt(x, y) { const [a, b, h2, h3] = layAt(x, y), z = baseAt(x, y); return lerp(lerp(z, ROCK * .9 * h2, step(.42, .54, a)), ROCK * .9 * h3, step(.42, .54, b)); }
 
 // ---------- WebGL ----------
+// A program that the phone makes in the background. ok(program) comes when it is ready
+const progLater = (vs, fs, ok) => {
+  const par = gl.getExtension('KHR_parallel_shader_compile'), p = gl.createProgram(), hs = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([t, s]) => { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); return h; }); gl.linkProgram(p);
+  const look = () => { if (gl.isContextLost()) return; if (par && !gl.getProgramParameter(p, par.COMPLETION_STATUS_KHR)) return setTimeout(look, 60); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return; hs.forEach(h => gl.deleteShader(h));
+    const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const nme = gl.getActiveUniform(p, i).name; u[nme] = gl.getUniformLocation(p, nme); } ok({ p, u }); }; setTimeout(look, 60);
+};
 const prog = (vs, fs) => {
   const p = gl.createProgram();
   for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); }
@@ -80,7 +87,8 @@ const prog = (vs, fs) => {
   const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const nme = gl.getActiveUniform(p, i).name; u[nme] = gl.getUniformLocation(p, nme); }
   return { p, u };
 };
-const pFloor = prog(VS_FAR, FS_FLOOR), pSpr = prog(VS_SPR, FS_SPR), only = Object.fromEntries([9, 5, 6].map(k => [k, prog(VS_SPR, FS_SPR.replace('int kind=int(k.x+.5)', 'const int kind=' + k))])),      // only: small programs for one kind of thing: fish, bits, bubbles. They are much faster than the one that can draw everything
+const pFloor = prog(VS_FAR, FS_FLOOR), pSpr = prog(VS_SPR, FS_SPR), only = {},      // only: small programs for one kind of thing: fish, bits, bubbles. They are much faster than the one that can draw everything
+  // They are made after the start, one at a time and in the background (see later). Until then the large program does the work
   pDust = prog(VS_SPR, FS_DUST), pLight = prog(VS_LIGHT, FS_LIGHT), pWater = prog(VS_WATER, FS_WATER), pBeam = prog(VS_FULL, FS_BEAM);
 const tex = (unit, min, mode) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [['MIN_FILTER', min], ['MAG_FILTER', gl.LINEAR], ['WRAP_S', mode], ['WRAP_T', mode]]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], v); return t; };
 tex(0, gl.LINEAR, gl.REPEAT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, N, N, 0, gl.RGBA, gl.FLOAT, map);
@@ -126,7 +134,7 @@ tex(9, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE); gl.texImage2D(gl.TEXTURE_2D, 
 }
 for (const unit of [16, 22]) { tex(unit, gl.LINEAR, gl.REPEAT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, N, N, 0, gl.RGBA, gl.FLOAT, null); }      // the sand bars as a picture: distance, strength, the way up
 let sun3 = {}, sun4 = {};
-const shapes = {}, SM = 640, ROWN = 2400, rows = new Float32Array(ROWN * 28), cBuf = [gl.createBuffer(), gl.createBuffer()], pFar = prog(VS_CORAL, FS_CORAL.replace('#version 300 es', '#version 300 es\n#define FAR 1')), pCoral = prog(VS_CORAL, FS_CORAL), pFarFade = prog(VS_CORAL, FS_CORAL.replace('#version 300 es', '#version 300 es\n#define FAR 1\n#define FADE 1')), pFade = prog(VS_CORAL, FS_CORAL.replace('#version 300 es', '#version 300 es\n#define FADE 1')), pNet = prog(VS_CORAL, FS_CORAL.replace('#version 300 es', '#version 300 es\n#define NET 1'));
+const shapes = {}, SM = 640, ROWN = 2400, rows = new Float32Array(ROWN * 28), cBuf = [gl.createBuffer(), gl.createBuffer()], pFar = prog(VS_CORAL, FS_CORAL.replace('#version 300 es', '#version 300 es\n#define FAR 1')), pCoral = prog(VS_CORAL, FS_CORAL), pNet = prog(VS_CORAL, FS_CORAL.replace('#version 300 es', '#version 300 es\n#define NET 1'));
 // Two plants that grow here, in the same form as the other models: sea whips (tall, thin, brown stems with a few forks) and tufts of small brown seaweed (flat, wavy leaves)
 const grown = raw => {
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, parts = [raw]; let end = raw.length; const put = a => { const pad = (16 - end % 16) % 16; parts.push(new Uint8Array(pad), new Uint8Array(a.buffer)); const at = end + pad; end = at + a.byteLength; return at; };
@@ -199,7 +207,8 @@ const fishTex = [27, 28].map(u => tex(u, gl.LINEAR, gl.CLAMP_TO_EDGE)), fishFbo 
 const shadeTex = tex(29, gl.LINEAR, gl.CLAMP_TO_EDGE), shadeFbo = gl.createFramebuffer(), swayTex = tex(30, gl.LINEAR, gl.CLAMP_TO_EDGE), swayFbo = gl.createFramebuffer(),      // small pictures: the shadows of the animals, and how much each place moves with the swell
   reefFbo = Array.from({ length: NB }, () => gl.createFramebuffer()), reefTex = [25, 26].map(u => { const t = gl.createTexture(); return t; });      // the finished reef: colour, and height + how much it covers. Each has one layer for each band of the screen
 const msFbo = gl.createFramebuffer(), msBuf = [0, 1, 2].map(() => gl.createRenderbuffer());
-let cw = 1, ch = 1, unit = 1, resScale = clamp((save.crisp || 1) / ((save.tries = (save.tries || 0) + 1) % 4 ? 1 : .9), .82, 1),   // the size that was good the last time. Each sixth start tries a sharper picture
+START.at('programs ready');
+let cw = 1, ch = 1, unit = 1, resScale = clamp((START.fails ? .82 : save.crisp || 1) / ((save.tries = (save.tries || 0) + 1) % 4 ? 1 : .9), .82, 1),   // the size that was good the last time. Each sixth start tries a sharper picture
   RW = 1, RH = 1, HH = 1, BW = 1, BH = 1, DW = 1, DH = 1, QW = 1, QH = 1;
 function resize() {
   cw = canvas.clientWidth || innerWidth; ch = canvas.clientHeight || innerHeight; unit = clamp(Math.sqrt(cw * ch) / 900, 0.62, 1.5);
@@ -619,7 +628,7 @@ const c=mk(128),g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(
   const missing = () => save.finds.slice(-500).reverse().filter(r => !thumbs.has(thumbKey(r)) && !waits.has(thumbKey(r))), still = !document.hidden && !dialogOpen() && !swim && (!playing || Math.hypot(me.px, me.py) < 8);
   if (helper) {      // what is in the bag first, then the deck, then the rest; a few at a time, so new work does not wait long
     const need = missing(), high = document.body.clientHeight, first = need.filter(r => r.t == null);
-    if (first.length || !DECK.wants(high)) for (const r of (first.length ? first : need).slice(0, 12 - waits.size)) { const key = thumbKey(r); if (waits.has(key)) continue; waits.add(key); helper.postMessage({ key, s: r.s, h: r.h, m: r.m, b: r.b }); }
+    if (loading) ; else if (first.length || !DECK.wants(high)) for (const r of (first.length ? first : need).slice(0, 12 - waits.size)) { const key = thumbKey(r); if (waits.has(key)) continue; waits.add(key); helper.postMessage({ key, s: r.s, h: r.h, m: r.m, b: r.b }); }
     else if (!asked && !waits.size) helper.postMessage({ bh: asked = DECK.wants(high) });
   } else if (still) { const r = missing()[0]; if (r) thumb(r); else DECK.warm(5, document.body.clientHeight); }
   if (still && !loading) NET.warm($('net'));      // it does nothing when the net is ready
@@ -931,10 +940,10 @@ function render() {
     let n = 0; const out = []; for (const [lod, g] of groups) { const m = g[0].m, L = LAYER[g[0].n], net = L === 12 || L === 13; if (n + g.length > ROWN) break; out.push({ m, lod, fade: g.fade, far: !cast && g.far, near_: net || g.some(p => p.r * RW / vw > 46), net, first: n, n: g.length });
       for (const [j_, p] of g.entries()) { const age = g.ages[j_], k = n++ * 28, sw = p.bend ? swellAt(p.x, p.y) * p.bend : 0, d = rows; d[k] = cast ? near(p.x, o.x) : p.sx; d[k + 1] = cast ? near(p.y, o.y) : p.sy; d[k + 2] = p.b; d[k + 3] = p.s; d[k + 4] = swell.x * sw; d[k + 5] = swell.y * sw; d[k + 6] = calm ? p.ph : (time * .8 + p.ph) % (TAU * 100); d[k + 7] = p.bend * .16;
         d[k + 8] = Math.cos(p.rot); d[k + 9] = Math.sin(p.rot); d[k + 10] = p.flip; d[k + 11] = p.s / CMS * 1.2; d[k + 12] = m.m; d[k + 13] = m.h; d[k + 14] = p.tall; d[k + 15] = p.old; d[k + 16] = Math.sin(p.stand); d[k + 17] = Math.cos(p.stand); d[k + 18] = p.stand ? -.42 * m.r : 0; d[k + 19] = L;
-        d[k + 20] = p.tint[0]; d[k + 21] = p.tint[1]; d[k + 22] = p.tint[2]; d[k + 23] = TILE_CM[L]; d[k + 24] = p.tip[0]; d[k + 25] = p.tip[1]; d[k + 26] = p.tip[2]; d[k + 27] = net ? age ? 10 + age : 1 : age; } }
+        d[k + 20] = p.tint[0]; d[k + 21] = p.tint[1]; d[k + 22] = p.tint[2]; d[k + 23] = TILE_CM[L]; d[k + 24] = p.tip[0]; d[k + 25] = p.tip[1]; d[k + 26] = p.tip[2]; d[k + 27] = age ? (net ? 10 : 20) + age : net ? 1 : 0; } }
     if (n) { gl.bindBuffer(gl.ARRAY_BUFFER, cBuf[from]); gl.bufferData(gl.ARRAY_BUFFER, rows, gl.DYNAMIC_DRAW, 0, n * 28); } return out; };
-  const drawSome = (o, nets, groups, far = false, fade = false) => { const pr = nets ? pNet : fade ? far ? pFarFade : pFade : far ? pFar : pCoral, u = pr.u, cast = o ? 1 : 0; let on = false;
-    for (const g of groups) { if (g.net !== nets || !o && !nets && (!!g.far !== far || !!g.fade !== fade)) continue; if (!on) { on = true; gl.useProgram(pr.p); light(u); if (o) { gl.uniform2f(u.sview, ...o.sv); gl.uniform2f(u.scast, ...o.sc); } gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, cast ? 1 : view.c, cast ? 0 : view.s); gl.uniform1f(u.eye, eye()); gl.uniform1f(u.sunview, cast); gl.uniform1i(u.SKIN, 14); gl.uniform1i(u.BUMP, 15); gl.uniform3f(u.toSun, ...SUNDIR); }
+  const drawSome = (o, nets, groups, far = false) => { const pr = nets ? pNet : far ? pFar : pCoral, u = pr.u, cast = o ? 1 : 0; let on = false;
+    for (const g of groups) { if ((g.net || !!g.fade) !== nets || !o && !nets && !!g.far !== far) continue; if (!on) { on = true; gl.useProgram(pr.p); light(u); if (o) { gl.uniform2f(u.sview, ...o.sv); gl.uniform2f(u.scast, ...o.sc); } gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, cast ? 1 : view.c, cast ? 0 : view.s); gl.uniform1f(u.eye, eye()); gl.uniform1f(u.sunview, cast); gl.uniform1i(u.SKIN, 14); gl.uniform1i(u.BUMP, 15); gl.uniform3f(u.toSun, ...SUNDIR); }
       const few = cast || PHONE || g.lod.cell || !g.near_; gl.bindVertexArray(g.m.va); gl.bindBuffer(gl.ARRAY_BUFFER, cBuf[cast]); for (let i = 0; i < 7; i++) gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, 112, g.first * 112 + i * 16); gl.drawElementsInstanced(gl.TRIANGLES, few ? g.lod.n : g.m.n, gl.UNSIGNED_SHORT, few ? g.lod.first : g.m.first, g.n); } gl.bindVertexArray(null); };
   // o: seen from the sun, for the shadow picture
   const drawRock = o => { const u = pRock.u, cast = o ? 1 : 0, far = o || me.d < .3 ? 16 : 0, c = o || me, reach = cast ? sd * .71 + 60 : 0; gl.useProgram(pRock.p); light(u); if (o) { gl.uniform2f(u.sview, ...o.sv); gl.uniform2f(u.scast, ...o.sc); } gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, cast ? 1 : view.c, cast ? 0 : view.s); gl.uniform1f(u.eye, eye()); gl.uniform1f(u.sunview, cast); gl.uniform1f(u.morph, far ? 0 : 1 - step(.3, .85, me.d)); gl.uniform1i(u.CRAG, 23); gl.uniform1i(u.SKIN, 14); gl.uniform1i(u.BUMP, 15); gl.uniform1i(u.ROCKS, 12); gl.uniform3f(u.toSun, ...SUNDIR); gl.uniform3fv(u.pale, PALE);
@@ -974,7 +983,7 @@ function render() {
   for (const part of reef) { const y = p => p <= 0 ? 1e9 : p >= NB ? -1e9 : (1 - 2 * p * HH / RH) * vh / 2; band = [y(part + 1), y(part)];
   // 2. The corals, then the sea floor only where no coral covers it
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, msFbo); gl.viewport(0, -part * HH, RW, RH); gl.clearColor(0, 0, 0, 0); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT); const seen = fill(0, shown.filter(p => { const y = p.sy * view.c - p.sx * view.s, g = p.r * 1.2 + p.bend * 1.4 + 8; return inView(p) && y > band[0] - g && y < band[1] + g; }), me, false);
-  drawSome(null, false, seen); drawSome(null, false, seen, true); drawRock(null); drawSome(null, false, seen, false, true); drawSome(null, false, seen, true, true);
+  drawSome(null, false, seen); drawSome(null, false, seen, true); drawRock(null);
   // The nets come last. They have holes, and after them a phone cannot skip hidden pixels any more
   gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); drawSome(null, true, seen); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.disable(gl.DEPTH_TEST);
   // The reef is finished here, in one go: smooth edges, then the large buffer is free. So the phone never has to keep it, or read it again
@@ -1065,11 +1074,18 @@ const pace = raw => {
 };
 // Heat: a phone gets hot from the work of each second. So there are never more than 60 pictures a second, and only 30 when you rest: no finger on the glass, almost no movement
 let touched = 0; for (const e of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'wheel', 'keydown']) addEventListener(e, () => touched = performance.now(), { passive: true, capture: true });
+// What can wait until after the start, one thing at a time, while nothing moves fast: the phone must not do it all behind the loading screen, that needs too much memory at one time
+function later() {
+  const jobs = [], small = k => ok => progLater(VS_SPR, FS_SPR.replace('int kind=int(k.x+.5)', 'const int kind=' + k), o => { only[k] = o; later.made?.(k, o.p); ok(); });
+  if (!START.fails) jobs.push(small(9), small(5), small(6));
+  jobs.push(ok => { START.done(); ok(); }); if (!START.fails) jobs.push(ok => { if (!dialogOpen()) GUIDE.warm(save.fish || []); ok(); });
+  const next = () => { const j = jobs[0]; if (!j) return; if (document.hidden || dialogOpen() || jobs.length < 2 && Math.hypot(me.px, me.py) > 30) return setTimeout(next, 500); jobs.shift(); j(() => setTimeout(next, 700)); }; next();
+}
 function frame(now) {
   const rest_ = PHONE && !loading && now - touched > 1800 && Math.hypot(me.px, me.py) < 14 && Math.abs(me.d - (frame.d || 0)) < .002;
   resting = rest_; if (now - last < (rest_ ? 30 : 14.5) && !loading) return requestAnimationFrame(frame);
-  if (loading === 3) { NET.warm($('net')); GUIDE.warm(save.fish || []); }      // behind the loading screen
-  if (loading && ++loading > 6) { loading = 0; const l = $('load'); if (l) l.classList.add('off'); setTimeout(() => l && l.remove(), 1300); }   // the sea is ready: the loading screen fades out
+  if (loading === 3) { START.at('first pictures'); if (!START.fails) NET.warm($('net')); }      // behind the loading screen
+  if (loading && ++loading > 6) { loading = 0; START.at('open'); setTimeout(later, 2500); const l = $('load'); if (l) l.classList.add('off'); setTimeout(() => l && l.remove(), 1300); }   // the sea is ready: the loading screen fades out
   const raw = now - last; last = now; const dt = pace(raw); if (stale) { stale = false; resize(); } if (!dialogOpen()) { update(dt); render(); }
   // Slow device: draw a smaller picture. The time is measured above a reef, where the work is hardest. The size changes only when no reef is on the screen,
   // in the middle of a dive, or when your finds cover it, because you would see the fine texture of the rock jump. The size is kept for the next time.
@@ -1084,12 +1100,12 @@ function frame(now) {
 const put = s => { if (s && s.on) start(); requestAnimationFrame(t => { last = t; frame(t); }); };
 window.claude?.hot?.snapshot(() => playing ? { on: 1 } : {});
 if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.claude?.hot?.data);
-setTimeout(() => GUIDE.load(), 4000);      // the pictures of the fish cards
+setTimeout(() => GUIDE.load(), 9000);      // the pictures of the fish cards
 // The debug screen of the dev page. Only the dev page loads this file; the game does not know it.
 // It only watches normal play. It never draws more than the game does: a test that did, stopped a phone.
 {
-  const PARTS = [[pCoral, 'near models'], [pFar, 'far models'], [pNet, 'fans'], [pFade, 'fades'], [pFarFade, 'far fades'], [pRock, 'rock'], [pFloor, 'sand'], [pSpr, 'things'], [only[9], 'fish'], [only[5], 'bits'], [only[6], 'bubbles'], [pDust, 'sand clouds'], [pLight, 'light net'], [pBeam, 'rays'], [pWater, 'water']];
-  const names = new Map(PARTS.map(([p, n]) => [p.p, n])), off = new Set(), KEY_ = 'sea-debug', el = (t, css, txt = '') => { const e = document.createElement(t); e.style.cssText = css; e.textContent = txt; return e; };
+  const PARTS = [[pCoral, 'near models'], [pFar, 'far models'], [pNet, 'fans'], [pRock, 'rock'], [pFloor, 'sand'], [pSpr, 'things'], [{}, 'fish'], [{}, 'bits'], [{}, 'bubbles'], [pDust, 'sand clouds'], [pLight, 'light net'], [pBeam, 'rays'], [pWater, 'water']];
+  const names = new Map(PARTS.map(([p, n]) => [p.p, n])), off = new Set(), _k = later.made = (k, p) => names.set(p, { 9: 'fish', 5: 'bits', 6: 'bubbles' }[k]), KEY_ = 'sea-debug', el = (t, css, txt = '') => { const e = document.createElement(t); e.style.cssText = css; e.textContent = txt; return e; };
   let cur = null, cast = false, tris = 0, calls = 0, seen = [0, 0], js = 0, gaps = [], lastT = 0, open_ = false, lost = 0, err = '', report = '', auto = null;
   // Count, and leave out the parts that are off
   // TIME: the true time of each part. Before and after each part it waits until the graphics chip is ready. It draws exactly what the game draws
@@ -1103,14 +1119,14 @@ setTimeout(() => GUIDE.load(), 4000);      // the pictures of the fish cards
   for (const k of ['drawElements', 'drawArrays', 'drawArraysInstanced', 'drawElementsInstanced']) { const f = gl[k].bind(gl); gl[k] = (...a) => { if (cast ? off.has('shadows') : off.has(cur)) return; calls++; tris += (k === 'drawArrays' || k === 'drawArraysInstanced' ? a[2] : a[1]) / 3 * (k === 'drawArraysInstanced' ? a[3] : k === 'drawElementsInstanced' ? a[4] : 1); f(...a); }; }
   const real = render; render = () => {
     if (auto) { me.px = me.py = 0; me.d = auto.d; touched = performance.now(); wish = 0; }
-    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); clock.t0 = clock.t; } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); const st = (clock.steps ||= {})[many + '' + stepNo] ||= [0, 0]; st[0] += performance.now() - clock.t0; st[1]++; if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v22 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(12)}${v.toFixed(1)}`).join('\n') + `\n  all         ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}\neach step (with waiting)\n  ${Object.entries(o.steps).sort().map(([, v]) => (v[0] / v[1]).toFixed(0)).join(' ')}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
+    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); clock.t0 = clock.t; } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); const st = (clock.steps ||= {})[many + '' + stepNo] ||= [0, 0]; st[0] += performance.now() - clock.t0; st[1]++; if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v23 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(12)}${v.toFixed(1)}`).join('\n') + `\n  all         ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}\neach step (with waiting)\n  ${Object.entries(o.steps).sort().map(([, v]) => (v[0] / v[1]).toFixed(0)).join(' ')}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
     const gap = t - lastT; lastT = t; if (auto) return auto.beat(gap); if (gap < 400 && !resting) { gaps.push(gap); if (gaps.length > 240) gaps.shift(); }
   };
   canvas.addEventListener('webglcontextlost', () => { lost++; show(); }); const tell = (m, at, e) => { err = (String(m) + '\n' + at + '\n' + String(e?.stack || '').split('\n').slice(0, 4).join('\n')).replace(/https?:\/\/[^\s]*\//g, '').slice(0, 420); show(); };
   addEventListener('error', e => tell(e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error)); addEventListener('unhandledrejection', e => tell('promise: ' + (e.reason?.message || e.reason), '', e.reason));
   for (const [n, w] of [['sea maker', maker], ['find maker', helper]]) w?.addEventListener('error', e => tell(n + ': ' + e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error));
   // AUTO, the gentle one: exactly the work of normal play, one picture in each frame, never a new size. It leaves out one part at a time, rests between the steps, and stops by itself when a picture is very late
-  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v22  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
+  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v23  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
     const end = why => { auto = null; off.clear(); keep.off.forEach(n => off.add(n)); me.d = keep.d; report = out.join('\n') + '\n' + why; gaps = []; show(); };
     const note = s => { try { localStorage.setItem(KEY_, JSON.stringify({ auto: out.concat('> ' + s) })); } catch (_) { } report = out.concat('> ' + s).join('\n'); show(); };
     const step = () => { i++; sum = []; skip = window.FEW ? 5 : 20; off.clear(); if (i >= steps.length) { if (auto.d) return end('done'); auto.d = .7; i = 0; skip = window.FEW ? 8 : 60; } if (PARTS.some(p => p[1] === steps[i]) || steps[i] === 'shadows') off.add(steps[i]); note((auto.d ? 'dive ' : 'top ') + steps[i]); };
@@ -1127,7 +1143,7 @@ setTimeout(() => GUIDE.load(), 4000);      // the pictures of the fish cards
   for (const n of ['shadows', ...PARTS.map(p => p[1])]) key(n, () => !off.has(n), () => { off.has(n) ? off.delete(n) : off.add(n); gaps = []; });
   function show() { b.style.background = open_ ? '#1d7f97' : '#04212b88'; box.style.display = open_ ? 'block' : 'none'; if (!open_) return; keys.style.display = auto ? 'none' : 'flex'; for (const [k, on] of all) k.style.background = on() ? '#1d7f97' : '#0000';
     const g = gaps.slice().sort((a, c) => a - c), at = q => g.length ? g[Math.min(g.length - 1, g.length * q | 0)].toFixed(0) : '-', avg = g.length ? g.reduce((a, c) => a + c, 0) / g.length : 0;
-    text.textContent = `VERSION 22\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\n${!half ? 1 : many ? NB : 2} steps, late ${gaps.length ? Math.round(gaps.filter(g => g > 21).length / gaps.length * 100) : 0}%\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${err ? '\n' + err : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
+    text.textContent = `VERSION 23\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\n${!half ? 1 : many ? NB : 2} steps, late ${gaps.length ? Math.round(gaps.filter(g => g > 21).length / gaps.length * 100) : 0}%\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${START.fails ? '\nSAFE START. Last stop: ' + START.last : ''}${err ? '\n' + err : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
   list.onclick = () => { { report = ''; show(); } };
   b.onclick = () => { open_ = !open_; show(); }; for (const e of ['pointerdown', 'touchstart', 'wheel']) for (const x of [b, box]) x.addEventListener(e, v => v.stopPropagation(), { passive: true });
   document.body.append(b, box);
@@ -1138,7 +1154,7 @@ setTimeout(() => GUIDE.load(), 4000);      // the pictures of the fish cards
   const bye = () => { try { localStorage.removeItem(KEY_); } catch (_) { } }; addEventListener('pagehide', bye); document.addEventListener('visibilitychange', () => document.hidden && bye());
   show();
   // The phone can keep an old page for some minutes. So ask for the newest one, past its memory, and change to it
-  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '22' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
+  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '23' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
 }
 
 window.sea = { layAt, corals_: () => corals3, draw_: (h, o) => { half = h; odd = o; render(); }, shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console

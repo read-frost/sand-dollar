@@ -545,11 +545,8 @@ flat in float foot;
 #ifndef FAR
 #define FAR 0
 #endif
-#ifndef FADE
-#define FADE 0
-#endif
-// FADE 1: this coral changes to another model. Both are drawn for a short time, each on its own part of the pixels, so together they fill the form. what.z (+ 10 for a net): 0 to 1 = the new one grows, 1 to 2 = the old one goes
-void fade(){if(sunview>.5||a_.z<=(NET==1?1.5:0.))return;float v=a_.z-float(NET)*10.,n=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));if(v<=1.?n>=v:n<v-1.)discard;}
+// A coral that changes to another model: both are drawn for a short time with the NET program, each on its own part of the pixels, so together they fill the form. a_.z: 1 = cut out, 10 + v = the same in a change, 20 + v = a solid coral in a change. v: 0 to 1 = the new one grows, 1 to 2 = the old one goes
+void fade(){if(sunview>.5||a_.z<=1.5)return;float v=a_.z>15.?a_.z-20.:a_.z-10.,n=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));if(v<=1.?n>=v:n<v-1.)discard;}
 // FAR 1: for corals that are small on the screen: one side of the skin, no bumps, one read of the shadow
 // Broken old coral has what.w from 1 to 2: its own colour is gone (the tint gives bleached or olive), and sand lies on its top. d: how much sand
 vec3 ruin(vec3 c,float d){return vec3(.20+dot(c,vec3(.45,.45,.25))*.62);}
@@ -560,10 +557,7 @@ float sun1(vec2 s,float z){s=vec2(s.x*sfix.x-s.y*sfix.y,s.x*sfix.y+s.y*sfix.x)+s
 // what: layer, size of the tile in cm, 1 = cut out, old dead parts. The skin comes from three sides, so it does not stretch.
 #if FAR
 void main(){
-#if FADE
- fade();
-#endif
- if(sunview>.5)return;what=a_;tint=b_.xyz;cm=b_.w;tip=c_.xyz;spin=d_;scale=e_;vec3 n=normalize(nor),q=at*cm/what.y,m=abs(vec3(nor.x*spin.x+nor.y*spin.y,nor.y*spin.x-nor.x*spin.y,nor.z));bool cap=what.x>10.5&&what.x<11.5;vec3 c;
+if(sunview>.5)return;what=a_;tint=b_.xyz;cm=b_.w;tip=c_.xyz;spin=d_;scale=e_;vec3 n=normalize(nor),q=at*cm/what.y,m=abs(vec3(nor.x*spin.x+nor.y*spin.y,nor.y*spin.x-nor.x*spin.y,nor.z));bool cap=what.x>10.5&&what.x<11.5;vec3 c;
  if(cap){c=texture(SKIN,vec3(uv,11.)).rgb;c=mix(vec3(.30,.29,.17),c,smoothstep(.0,.2,pale_.x));}
  else{float l=max(0.,log2(length(fwidth(q))*.7*512.));c=textureLod(SKIN,vec3(m.z>max(m.x,m.y)*.8?q.xy:m.x>m.y?q.yz:q.xz,what.x),l).rgb;
   if(what.w>=.999)c=ruin(c,0.);else if(what.w>.42){vec2 z=q.xy*what.y/14.;float k=textureLod(SKIN,vec3(z*.16+what.xw,15.),2.).g+textureLod(SKIN,vec3(z*.05+.3,15.),2.).r*.8;k=smoothstep(.0,.10,k-1.02+what.w*.20)*smoothstep(.2,.7,n.z);c=mix(c,textureLod(SKIN,vec3(z,15.),4.).rgb/max(tint,.3)*.8,k);}}
@@ -572,10 +566,10 @@ void main(){
  o=vec4(col*(vec3(.72,.76,.80)*(.62+.38*ao)*(.86+.14*n.z)+vec3(1.10,1.04,.95)*sun*sh*1.02+vec3(.16,.14,.11)*(1.-ao)*ao),1.);tall=vec4(clamp(world.z/110.,0.,1.),1,0,1);}
 #else
 void main(){
-#if FADE||NET
+#if NET
  fade();
 #endif
- what=a_;if(NET==0)what.z=0.;tint=b_.xyz;cm=b_.w;tip=c_.xyz;spin=d_;scale=e_;int L=int(what.x+.5);float edge=1.;float cut=what.z;vec4 c;vec2 b=vec2(0);vec3 N=normalize(nor),n=N;
+ what=a_;if(NET==0||a_.z>15.)what.z=0.;tint=b_.xyz;cm=b_.w;tip=c_.xyz;spin=d_;scale=e_;int L=int(what.x+.5);float edge=1.;float cut=what.z;vec4 c;vec2 b=vec2(0);vec3 N=normalize(nor),n=N;
  const bool some=NET==1;bool net=some&&cut>.5&&(L==12?uv.x>9.:abs(uv.x)+abs(uv.y)>.001),cap=L==11;
 #if NET
  if(net&&sunview>.5&&L==12){if(textureLod(SKIN,vec3(uv,what.x),4.5).a<.20)discard;return;}   // the shadow of a sea fan: only its outline, as if it had no holes
