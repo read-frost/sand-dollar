@@ -691,6 +691,7 @@ face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(du
  c*=mix(vec3(1.),mix(vec3(.56,.66,.74),vec3(.60,.66,.71),d),over);
  /* the less water above a thing, the less red the water takes: high reefs keep their warm colours, deep parts become cooler */
  float high=clamp(h/78.+(.5-dp)*.55,0.,1.);{float red=max(c.r-max(c.g,c.b),0.);c+=vec3(-.36,.07,.09)*red*(1.-high*.95);c*=mix(vec3(1.),mix(vec3(.83,.985,1.04),vec3(1.19,1.02,.90),high),mix(.55,1.,d)*(1.-cl));}
+ {float lime=max(0.,min(c.g-c.b,(c.g-c.r*.90)*2.2));c+=vec3(.10,-.30,.12)*lime;}   /* no lime: where the water took the red from a yellow thing, it stays olive */
  c*=mix(mix(shade,day.rgb,smoothstep(.12,.72,dot(c,vec3(.3,.59,.11)))),vec3(1.),d*.38);   // low sun: what the sun touches becomes warm, what lies in the shade becomes cooler and bluer
  float fog=mix(.24+.28*dp,.030+.035*dp,smoothstep(0.,1.,d))+r2*mix(.30,.20,d);fog*=1.+day.a*mix(.50,.35,d);
  c=mix(c,mix(scatter,deep,r2*1.1),clamp(fog,0.,1.));
