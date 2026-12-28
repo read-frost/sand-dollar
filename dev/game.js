@@ -198,7 +198,7 @@ function resize() {
   gl.activeTexture(gl.TEXTURE3); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, RW, RH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
   gl.activeTexture(gl.TEXTURE7); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, RW, RH, 0, gl.RG, gl.UNSIGNED_BYTE, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, tallTex, 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-  const smp = Math.min(PHONE ? 2 : 4, gl.getParameter(gl.MAX_SAMPLES)); gl.bindFramebuffer(gl.FRAMEBUFFER, msFbo);
+  const smp = Math.min(window.SMP ?? (PHONE ? 2 : 4), gl.getParameter(gl.MAX_SAMPLES)); gl.bindFramebuffer(gl.FRAMEBUFFER, msFbo);
   [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.RG8, gl.COLOR_ATTACHMENT1], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].forEach(([f, at], i) => { gl.bindRenderbuffer(gl.RENDERBUFFER, msBuf[i]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, smp, f, RW, RH); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, msBuf[i]); }); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
   BW = Math.max(2, cw / 3 | 0); BH = Math.max(2, ch / 3 | 0); gl.activeTexture(gl.TEXTURE8); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, BW, BH, 0, gl.RG, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, beamFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, beamTex, 0);
   DW = Math.max(2, cw / 4 | 0); DH = Math.max(2, ch / 4 | 0); gl.activeTexture(gl.TEXTURE17); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, DW, DH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, dustFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, dustTex, 0);
@@ -643,7 +643,7 @@ let filling = 0; const gentle = new WeakSet();   // gentle: finds that you let g
 function letFall(r) { const drop = l => { const i = l.indexOf(r); if (i >= 0) l.splice(i, 1); }; drop(save.finds); drop(haul); gentle.add(r); dropping.push(r); store(); bag(); sfx('land'); }
 // a soft light behind the pile while you press it
 $('bag').onpointerdown = () => $('bag').classList.add('lit'); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('bag').addEventListener(e, () => setTimeout(() => $('bag').classList.remove('lit'), 220));
-$('bag').onclick = () => { if (!testing) openBag(); };
+$('bag').onclick = () => { openBag(); };
 function openBag() {
   const fish = !inBag().length && save.fish && save.fish.at(-1);      // no finds, but fish: open it at the card of the last fish
    const kindOf = r => { const f = describeFind(r.s, r.h, r.m, r.b); return { r, rad: f.r, kind: rowOf(f), sub: r.h ? f.kind : f.tone + f.damage }; }, all = inBag().map(kindOf).reverse(), count = new Map(), by = new Map();
@@ -1010,8 +1010,7 @@ function frame(now) {
   resting = rest_; if (now - last < (rest_ ? 30 : 14.5) && !loading) return requestAnimationFrame(frame);
   if (loading === 3) NET.warm($('net'));      // behind the loading screen
   if (loading && ++loading > 6) { loading = 0; const l = $('load'); if (l) l.classList.add('off'); setTimeout(() => l && l.remove(), 1300); }   // the sea is ready: the loading screen fades out
-  if (testing) return requestAnimationFrame(frame);
-  const raw = now - last; last = now; if (raw < 250 && !dialogOpen() && !resting && playing) { beats.push(raw); if (beats.length > 1200) beats.shift(); } const dt = pace(raw); if (stale) { stale = false; resize(); } if (!dialogOpen()) { update(dt); render(); }
+  const raw = now - last; last = now; const dt = pace(raw); if (stale) { stale = false; resize(); } if (!dialogOpen()) { update(dt); render(); }
   // Slow device: draw a smaller picture. The time is measured above a reef, where the work is hardest. The size changes only when no reef is on the screen,
   // in the middle of a dive, or when your finds cover it, because you would see the fine texture of the rock jump. The size is kept for the next time.
   const wide = Math.hypot(cw, ch) / zoom() / 2, reefNear = reefs.some(q => Math.hypot(near(q.x, me.x), near(q.y, me.y)) < q.r * 1.7 + wide);
@@ -1026,23 +1025,51 @@ const put = s => { if (s && s.on) start(); requestAnimationFrame(t => { last = t
 window.claude?.hot?.snapshot(() => playing ? { on: 1 } : {});
 if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.claude?.hot?.data);
 setTimeout(() => GUIDE.load(), 4000);      // the pictures of the fish cards
-// A speed test for the real phone: hold the bag for three seconds. It draws the same view many times without one part each time, and shows the times. Only numbers for me; the game does not use them
-const beats = []; let testing = false; const LOG = 'sea-test';
-const testBox = text => { const box = document.createElement('pre'); box.style.cssText = 'position:fixed;inset:0;z-index:99;margin:0;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;background:#04212b;color:#fff;font:13px/1.35 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow:auto;-webkit-user-select:none;user-select:none'; box.textContent = text; document.body.append(box); return box; };
-// Gentle: one picture in each frame, then a pause, because a phone stops a page that asks for too much at one time. Each step is written down first, so after a stop we can see where it was
-async function speedTest(N_ = 9) {
-  if (testing) return; testing = true; const next = () => new Promise(r => { const t = setTimeout(r, 400); requestAnimationFrame(() => { clearTimeout(t); r(); }); }), one = new Uint8Array(4), P = [[pCoral, 'coral near'], [pFar, 'coral far'], [pNet, 'fans'], [pRock, 'rock'], [pFloor, 'sand'], [pSpr, 'fish'], [pLight, 'light net'], [pBeam, 'rays'], [pWater, 'water']], names = new Map(P.map(([p, n]) => [p.p, n]));
-  const b = beats.slice().sort((a, c) => a - c), at = q => b.length ? b[b.length * q | 0].toFixed(1) : '-', out = [`play n${b.length} mid ${at(.5)} p90 ${at(.9)} p99 ${at(.99)}`, `${RW}x${RH} dpr ${devicePixelRatio} scale ${resScale.toFixed(2)}`], box = testBox(out.join('\n'));
-  const say = now => { const t = out.join('\n') + (now ? '\n> ' + now : ''); box.textContent = t; try { localStorage.setItem(LOG, t); } catch (_) { } };
-  let cur = null, off = null; const use = gl.useProgram, saved = {}, keep = [half, me.d]; gl.useProgram = p => { cur = names.get(p); use.call(gl, p); }; for (const k of ['drawElements', 'drawArrays', 'drawArraysInstanced', 'drawElementsInstanced']) { saved[k] = gl[k]; gl[k] = (...a) => { if (cur !== off) saved[k].apply(gl, a); }; }
-  const run = async (skip, h, n = N_) => { let sum = 0, js = 0; const all = []; for (let i = 0; i < n; i++) { await next(); if (gl.isContextLost()) throw Error('context lost'); off = skip; half = h; odd = h ? i % 2 === 1 : true; const t = performance.now(); render(); const c = performance.now(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); off = null; all.push(performance.now() - t); js += c - t; } if (h) sum = all.reduce((a, c) => a + c, 0) / n; else { all.sort((a, c) => a - c); const mid = all.slice(1, Math.max(2, Math.ceil(n * .7))); sum = mid.reduce((a, c) => a + c, 0) / mid.length; } return [sum, js / n]; };
-  try { for (const d of [0, .7]) { me.d = d; const name = d ? 'DIVE' : 'TOP'; say(name + ' start'); await run(null, false, 4); const [all, js] = await run(null, false, N_ + 3); say(name + ' half'); const [h] = await run(null, true, N_ + 3); const [none] = [0]; out.push('', `${name} all ${all.toFixed(1)} cpu ${js.toFixed(1)} half ${h.toFixed(1)}`);
-      for (const [, n] of P) { say(n); const [t] = await run(n, false); out.push(`  ${n.padEnd(11)} ${(all - t).toFixed(1)}`); } const [again] = await run(null, false); out.push(`  all again   ${again.toFixed(1)}`); } out.push('', 'x'); }
-  catch (e) { out.push('', 'stopped: ' + e.message); }
-  [half, me.d] = keep; for (const k in saved) delete gl[k]; delete gl.useProgram; beats.length = 0; say(); try { localStorage.removeItem(LOG); } catch (_) { } box.onclick = () => { box.remove(); testing = false; last = performance.now(); }; return out.join('\n');
+// The debug screen of the dev page. Only the dev page loads this file; the game does not know it.
+// It watches normal play. AUTO draws the same view many times without one part each time, one step in each frame.
+{
+  const PARTS = [[pCoral, 'coral near'], [pFar, 'coral far'], [pNet, 'fans'], [pRock, 'rock'], [pFloor, 'sand'], [pSpr, 'fish+bits'], [pLight, 'light net'], [pBeam, 'rays'], [pWater, 'water']];
+  const names = new Map(PARTS.map(([p, n]) => [p.p, n])), off = new Set(), KEY_ = 'sea-debug', el = (t, css, txt = '') => { const e = document.createElement(t); e.style.cssText = css; e.textContent = txt; return e; };
+  let cur = null, cast = false, tris = 0, calls = 0, seen = [0, 0], js = 0, gaps = [], lastT = 0, auto = null, open_ = false, lost = 0, err = '', report = '';
+  // Count, and leave out the parts that are off
+  const use = gl.useProgram.bind(gl); gl.useProgram = p => { cur = names.get(p); use(p); };
+  const bind = gl.bindFramebuffer.bind(gl); gl.bindFramebuffer = (t, f) => { cast = !!f && (f === sun3.fbo || f === sun4.fbo); bind(t, f); };
+  for (const k of ['drawElements', 'drawArrays', 'drawArraysInstanced', 'drawElementsInstanced']) { const f = gl[k].bind(gl); gl[k] = (...a) => { if (cast ? off.has('shadows') : off.has(cur)) return; calls++; tris += (k === 'drawArrays' || k === 'drawArraysInstanced' ? a[2] : a[1]) / 3 * (k === 'drawArraysInstanced' ? a[3] : k === 'drawElementsInstanced' ? a[4] : 1); f(...a); }; }
+  const real = render; render = () => {
+    if (auto) { me.px = me.py = 0; me.d = auto.d; half = false; wish = 0; touched = performance.now(); }
+    tris = calls = 0; const t = performance.now(); for (let i = auto ? auto.reps : 1; i--;) real(); const e = performance.now(), ms = (e - t) / (auto ? auto.reps : 1); js += (ms - js) * .05; seen = [calls, tris];
+    const gap = t - lastT; lastT = t; if (auto) return auto.beat(gap, ms); if (gap < 400) { gaps.push(gap); if (gaps.length > 240) gaps.shift(); }
+  };
+  canvas.addEventListener('webglcontextlost', () => { lost++; show(); }); addEventListener('error', e => { err = String(e.message).slice(0, 120); show(); });
+  // AUTO
+  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { half, d: me.d, off: [...off], smp: window.SMP, res: resScale }; off.clear(); let out = [`${RW}x${RH} scale ${resScale.toFixed(2)}`], base = 0, i = -1, sum = [], work = [], reps = 1, skip = 0;
+    const steps = [['base'], ...['shadows', ...PARTS.map(p => p[1])].map(n => [n, () => off.add(n), () => off.delete(n)]), ['no smoothing', () => { window.SMP = 0; stale = true; }, () => { window.SMP = keep.smp; stale = true; }], ['half pixels', () => { resScale = keep.res * .707; stale = true; }, () => { resScale = keep.res; stale = true; }], ['base again']];
+    const note = s => { try { localStorage.setItem(KEY_, JSON.stringify({ auto: out.concat('> ' + s) })); } catch (_) { } report = out.concat('> ' + s).join('\n'); show(); };
+    const step = () => { i++; sum = []; work = []; skip = window.FEW || 14; if (i >= steps.length) { if (!auto.d) { auto.d = .7; i = 0; skip = 40; base = 0; auto.reps = 1; out.push(''); } else { auto = null; half = keep.half; me.d = keep.d; keep.off.forEach(n => off.add(n)); report = out.join('\n') + '\ndone'; last = performance.now(); show(); return; } } if (steps[i][1]) steps[i][1](); note((auto.d ? 'dive ' : 'top ') + steps[i][0]); };
+    auto = { d: 0, reps: 1, beat(gap, ms) { if (skip-- > 0) return; sum.push(gap); work.push(ms); if (sum.length < (window.FEW || 34)) return; const s = sum.slice().sort((a, b) => a - b).slice(3, -3), avg = s.reduce((a, b) => a + b, 0) / s.length / this.reps, n = steps[i][0];
+      if (n === 'base' && avg * this.reps < 27 && this.reps < 4) { this.reps++; sum = []; work = []; skip = window.FEW || 14; return; }      // too fast to measure with the 60 Hz of the screen: draw the view more than one time
+      if (n === 'base') { base = avg; out.push(`${this.d ? 'DIVE' : 'TOP'} ${avg.toFixed(1)} ms  js ${(work.reduce((a, b) => a + b, 0) / work.length).toFixed(1)}  x${this.reps}\n  ${seen[0] / this.reps | 0} draws ${(seen[1] / this.reps / 1000).toFixed(0)}k`); } else out.push(n === 'base again' ? `  again ${avg.toFixed(1)}` : `  ${n.padEnd(13)}${(base - avg).toFixed(1)}`); if (steps[i][2]) steps[i][2](); step(); } };
+    step(); };
+  // The screen
+  const mono = 'font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;color:#fff;', top = 'calc(12px + var(--tp, env(safe-area-inset-top, 0px)))';
+  const b = el('button', `position:fixed;z-index:60;right:12px;top:${top};width:44px;height:36px;border:1px solid #fff9;border-radius:9px;background:#04212b88;${mono}font-weight:700;padding:0;touch-action:manipulation`, 'DEV'); b.id = 'debug';
+  const box = el('div', `position:fixed;z-index:59;right:12px;top:calc(${top} + 44px);width:214px;max-height:calc(100% - 210px);overflow:auto;border-radius:10px;background:#04212bcc;${mono}padding:8px;display:none;-webkit-user-select:none;user-select:none`), text = el('div', 'white-space:pre'), keys = el('div', 'display:flex;flex-wrap:wrap;gap:5px;margin-top:7px'), list = el('div', 'white-space:pre;margin-top:7px'); box.append(text, keys, list);
+  const all = []; const key = (n, on, act) => { const k = el('button', `border:1px solid #fff7;border-radius:7px;padding:6px 7px;${mono}touch-action:manipulation`, n); k.onclick = e => { e.stopPropagation(); act(); show(); }; all.push([k, on]); keys.append(k); };
+  key('AUTO', () => !!auto, runAuto); key('half rate', () => half, () => { half = !half; }); key('smoothing', () => window.SMP !== 0, () => { window.SMP = window.SMP === 0 ? undefined : 0; stale = true; }); key('sharp', () => resScale > .75, () => { resScale = resScale > .75 ? .7 : 1; wish = 0; settled = true; stale = true; });
+  for (const n of ['shadows', ...PARTS.map(p => p[1])]) key(n, () => !off.has(n), () => { off.has(n) ? off.delete(n) : off.add(n); gaps = []; });
+  function show() { b.style.background = open_ ? '#1d7f97' : '#04212b88'; box.style.display = open_ ? 'block' : 'none'; if (!open_) return; for (const [k, on] of all) k.style.background = on() ? '#1d7f97' : '#0000';
+    const g = gaps.slice().sort((a, c) => a - c), at = q => g.length ? g[Math.min(g.length - 1, g.length * q | 0)].toFixed(0) : '-', avg = g.length ? g.reduce((a, c) => a + c, 0) / g.length : 0;
+    text.textContent = `${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}${lost ? '\nCONTEXT LOST ' + lost : ''}${err ? '\n' + err : ''}`; list.textContent = report + (report && !auto ? '\n\ntap here to close' : ''); keys.style.display = report ? 'none' : 'flex'; }
+  list.onclick = () => { if (!auto) { report = ''; show(); } };
+  b.onclick = () => { open_ = !open_; show(); }; for (const e of ['pointerdown', 'touchstart', 'wheel']) for (const x of [b, box]) x.addEventListener(e, v => v.stopPropagation(), { passive: true });
+  document.body.append(b, box);
+  // If the page stops, the next start shows what it did last
+  let was = null; try { was = JSON.parse(localStorage.getItem(KEY_) || 'null'); } catch (_) { }
+  if (was) { report = 'LAST TIME IT STOPPED\n' + (was.auto ? was.auto.join('\n') : was.text); open_ = true; }
+  const t0 = performance.now(); setInterval(() => { if (!auto) { show(); if (!document.hidden) try { localStorage.setItem(KEY_, JSON.stringify({ text: `after ${(performance.now() - t0) / 1000 | 0} s, at ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}\n${1000 / (gaps.reduce((a, c) => a + c, 0) / (gaps.length || 1)) | 0} fps, bag ${dialogOpen() ? 'open' : 'closed'}` })); } catch (_) { } } }, 500);
+  const bye = () => { try { localStorage.removeItem(KEY_); } catch (_) { } }; addEventListener('pagehide', bye); document.addEventListener('visibilitychange', () => document.hidden && bye());
+  show();
 }
-// The last test did not come to its end: show how far it came
-try { const t = localStorage.getItem(LOG); if (t) { localStorage.removeItem(LOG); const box = testBox('LAST TEST STOPPED\n' + t + '\n\nx'); box.onclick = () => box.remove(); } } catch (_) { }
-{ let t = 0; $('bag').addEventListener('pointerdown', () => { clearTimeout(t); t = setTimeout(() => speedTest(), 3000); }); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('bag').addEventListener(e, () => clearTimeout(t)); }
-window.sea = { speedTest, corals_: () => corals3, draw_: (h, o) => { half = h; odd = o; render(); }, shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
+
+window.sea = { corals_: () => corals3, draw_: (h, o) => { half = h; odd = o; render(); }, shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
 })();
