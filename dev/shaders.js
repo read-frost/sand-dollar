@@ -435,7 +435,7 @@ void draw_(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
    // the rim: wider on one side, because the caps lean
    float win=length(lq+up_*.13)/(.86+.08*(rn(lq*1.7+k.y*7.+t1*.3)-.5)),edge_=aa/R1*1.6,rim=smoothstep(1.-edge_,1.+edge_,win)*in_,band=clamp((d1-.62)/.38,0.,1.);
    float light=0.,dark=0.,sunny=dot(n,sd);
-   dark+=rim*(.50-.22*band)*(.85-.25*sunny);light+=rim*smoothstep(.18,.0,abs(band-.62))*(.10+.13*max(sunny,0.));                       // smooth mirror with one soft light band
+   dark+=rim*(.46-.16*band)*(.85-.25*sunny);light+=rim*smoothstep(.18,.0,abs(band-.62))*(.10+.13*max(sunny,0.));                       // smooth mirror with one soft light band
    light+=in_*smoothstep(1.-3.2*aa/R1,1.-.6*aa/R1,d1)*(.22+.60*max(sunny,0.))*fin*1.2;   // thin bright outside line
    // shimmer: the skin of the bubble trembles, so soft reflections of the sun run over it and flash
    vec2 tr=vec2(sin(lq.y*9.5+time*26.+k.y)+.7*sin(lq.x*13.-lq.y*6.-time*34.),sin(lq.x*8.7-time*29.+k.y*2.)+.7*sin(lq.y*14.+lq.x*5.+time*38.));
@@ -443,10 +443,11 @@ void draw_(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
    float s1=max(dot(m1,hv),0.),s2=max(dot(m2,hv),0.),fl=.60+.40*sin(time*36.+k.y*7.+lq.x*7.);
    // flat like a drop of mercury: bright and dark patches of the sky and the water, with soft folds that run over it
    vec2 fo=lq*vec2(2.7,3.3)+tr*.20+k.y*5.;float e1=rn(fo+vec2(t1*6.5,-t1*4.8)),e2=rn(fo*2.1+vec2(e1*1.6,-t1*9.)),sil=smoothstep(.30,.72,e1*.62+e2*.38+.10*dot(lq,sd));
-   light+=mid_*(sil*.62+.07+smoothstep(.60,.80,e2)*sil*.30*fl+pow(s2,160.)*.35*(1.4-fl));dark+=mid_*(.50-.26*sil);
+   light+=mid_*(sil*.62+.07+smoothstep(.60,.80,e2)*sil*.30*fl+pow(s2,160.)*.35*(1.4-fl));dark+=mid_*(.62-.20*sil);   /* the sky and the surface above, not a shadow */
+
    light+=in_*smoothstep(2.2*edge_,0.,abs(win-1.))*fin*1.2*(.10+.38*smoothstep(.35,.8,rn(n*2.+k.y+t1*.4)));                                        // bright line where the mirror stops
    // where two caps touch: two or three bright lines beside each other, with a dark line between them
-   if(d2<1.6){float j=seam*R1,l1=exp(-pow(j/(.020+aa),2.)),l2=exp(-pow((j-.075)/(.012+aa*.8),2.)),l3=exp(-pow((j-.12)/(.010+aa*.7),2.)),kk=in_*smoothstep(1.35,1.02,d2)*min(ap1,ap2);light+=kk*(l1*.62+l2*.36+l3*.20)*fin;dark+=kk*exp(-pow((j-.045)/(.016+aa*.6),2.))*.42;}
+   if(d2<1.6){float j=seam*R1,l1=exp(-pow(j/(.020+aa),2.)),l2=exp(-pow((j-.075)/(.012+aa*.8),2.)),l3=exp(-pow((j-.12)/(.010+aa*.7),2.)),kk=in_*smoothstep(1.35,1.02,d2)*min(ap1,ap2);light+=kk*(l1*.62+l2*.36+l3*.20)*fin;dark+=kk*exp(-pow((j-.045)/(.016+aa*.6),2.))*.25;}
    // foam
    float back=dot(normalize(q+1e-4),-up_),out_=d1-1.,zone=(1.-in_*.75)*smoothstep(.95,.05,out_)*smoothstep(-.75,.45,back)*smoothstep(1.,.86,r);
    zone*=.35+1.3*smoothstep(.25,.75,rn(q*3.1+k.y*5.+vec2(t1*.4,0.)));   // foam collects in groups
@@ -454,7 +455,7 @@ void draw_(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
    for(int i=0;i<5;i++){float f=float(i),N=7.5*pow(1.43,f),an=f*2.4+k.y,ca=cos(an),sa=sin(an);vec2 g=mat2(ca,sa,-sa,ca)*(q+bend*(.6+.2*f))*N+f*17.3+k.y*13.+vec2(sin(t1*1.7+f),cos(t1*1.3+f*2.))*.35,id=floor(g),z=fract(g)-.5;   // 5 sizes, each turned and bent in its own way, so no rows show
      float a=rn(id*3.3+.5),b=rn(id*3.3+vec2(71.5,20.5)),c=rn(id*3.3+vec2(9.5,133.5)),rr=.10+.24*c*c;vec2 at=(fract(vec2(a,b)*7.31)-.5)*(1.-2.*rr);float dd=length(z-at)/rr,A=aa*N/rr;
      float on=step(fract(c*5.7+a*3.1),zone*(.34+.05*f)),bd=(1.-smoothstep(1.-A,1.+A,dd))*on/(1.+.5*A);dark+=bd*smoothstep(.45,.9,dd)*.20;light+=bd*(smoothstep(.62,.98,dd)*.34+smoothstep(.45,.05,length((z-at)/rr-sd*.42))*.85+.05);}
-   light=min(light,1.);dark=min(dark,.75);float al=clamp(light+dark*(1.-light),0.,1.);o=vec4(vec3(.95,1.,.99)*light+vec3(.04,.20,.23)*dark*(1.-light),al)*col.a;return;}
+   light=min(light,1.);dark=min(dark,.75);float al=clamp(light+dark*(1.-light),0.,1.);float sky_=mid_*(.80+.12*dot(lq,sd));vec3 sky=mix(vec3(.16,.40,.47),vec3(.60,.86,.93)*(1.+.10*dot(lq,sd)),clamp(sky_+rim*.45,0.,1.));o=vec4(vec3(.97,1.,1.)*light+sky*dark*(1.-light),al)*col.a;return;}
   float th=atan(q.y,q.x),big=clamp(k.z*1.25,0.,1.),R1=.86*(1.+k.z*(.07*sin(th*2.+k.y+time*20.)+.03*sin(th*3.-k.y*2.+time*26.)+.0*sin(th*5.+k.y*4.-time*31.))),x=r/R1,aa=fwidth(x);if(x>1.+aa)discard;
   vec2 u=q/R1,dir=u/max(x,.001),rp=u*2.3+k.y*3.7;float t1=time*3.2;
   vec2 rip=vec2(rn(rp+vec2(t1,0.))-.5,rn(rp+vec2(31.,-t1))-.5)*big*.62+vec2(rn(rp*2.3+vec2(0.,t1*1.6))-.5,rn(rp*2.3+vec2(-t1*1.4,17.))-.5)*big*.26;
@@ -465,10 +466,10 @@ void draw_(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
   // the sun shines through and collects in a bright curve on the far side
   float cres=smoothstep(.55,.80,sn)*(1.-smoothstep(.84,.93,sn))*smoothstep(.30,.95,-face)*(.75+.5*rn(vec2(th*4.+k.y,t1*1.4)));
   float fl=.58+.42*sin(time*28.+k.y*9.);vec2 tr=vec2(sin(u.y*8.+time*28.+k.y),sin(u.x*8.6-time*33.+k.y))*.16*(.35+big);float g4=pow(max(dot(normalize(vec3(m*.8+tr,nz)),h),0.),mix(150.,40.,small));   // a reflection that dances
-  float light=g1*(.7+.9*fl)+g4*1.0*fl+cres*.16+line*(.34+.62*max(face,0.)),dark=ring*(.40-.16*max(-face,0.))*(1.-.6*small);
-  float e1=rn(u*3.1+tr*2.+k.y*5.+vec2(t1*3.4,-t1*2.6)),sil=smoothstep(.30,.68,e1+.10*dot(u,sd)),flat_=1.-smoothstep(.72,.90,sn);light+=flat_*(sil*.52+.06);dark+=flat_*(.42-.24*sil)*(1.-.5*small);   // the same silver skin
+  float light=g1*(.7+.9*fl)+g4*1.0*fl+cres*.16+line*(.34+.62*max(face,0.)),dark=ring*(.34-.12*max(-face,0.))*(1.-.6*small);
+  float e1=rn(u*3.1+tr*2.+k.y*5.+vec2(t1*3.4,-t1*2.6)),sil=smoothstep(.30,.68,e1+.10*dot(u,sd)),flat_=1.-smoothstep(.72,.90,sn);light+=flat_*(sil*.52+.06);dark+=flat_*(.56-.20*sil)*(1.-.4*small);   // the same silver skin
   float cover=1.-smoothstep(1.-aa,1.+aa*.2,x);light=min(light,1.);float al=clamp(light+dark*(1.-light),0.,1.);
-  o=vec4(vec3(.97,1.,.99)*light+vec3(.03,.13,.16)*dark*(1.-light),al)*cover*col.a;return;}
+  o=vec4(vec3(.97,1.,1.)*light+mix(vec3(.16,.38,.45),vec3(.60,.86,.93),flat_)*dark*(1.-light),al)*cover*col.a;return;}
 
  vec2 w=q;
  if(kind==2){float f=smoothstep(.5,-1.,q.x);w.y+=sin(q.x*3.4+k.y)*(.03+.15*f*f)*(1.-2.*k.z);}
