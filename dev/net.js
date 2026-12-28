@@ -229,7 +229,9 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
     const fall = (p, al = 1) => { const over = Math.min(1, p.t / HOP), t = Math.max(0, (p.t - HOP) / (1 - HOP)), y0 = p.y - p.hop * (1 - (1 - over) ** 2), s = Math.sin(t * 15 + p.sw), in_ = Math.min(1, t * 5); place(p, p.x + (s - Math.sin(p.sw)) * 24 * in_ + p.away * t, y0 + (h - y0 + 60) * (t * .8 + t * t * .2) - Math.abs(s) * 9 * in_, 1.12 - .5 * t, al * Math.min(1, (1 - t) * 3.2), p.a + s * .45 * in_ + p.turn * t); };
     for (const p of gone) if (p.t >= HOP) fall(p);
     cloth(blown()); if (gone.length) { g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.beginPath(); g.rect(0, B.y + 6, w, h); g.clip(); for (const p of gone) if (p.t >= HOP) fall(p, .30); g.restore(); }   // through the mesh, not through the webbing
+    SHINE.sheet(g, cv.width, cv.height, w, h);      // the light net of the sea: strong on the mesh, soft on the finds
     const shut = grid ? clamp(1 - soft(grid.k), 0, 1) : 1, counts = grid ? clamp(1 - grid.k * 3, 0, 1) : 1; for (const p of items) if (p !== held && !(grid && p.kind === grid.row.kind) && shut > 0) { const [a, b] = pushed(p.x, p.y); place(p, p.x + skew(p.y) + a - slip * w, p.y + b, 1, (p.in == null ? 1 : p.in) * shut, p.a + a * .004); } if (grid) drawGrid(); cloth(layers.front); hang();
+    SHINE.sheet(g, cv.width, cv.height, w, h, true);
     if (shown * counts > .01) for (const r of rows) if (kinds.get(r.kind) > 0) { const [a, b] = pushed(r.sx, r.sy); number(kinds.get(r.kind), r.sx + skew(r.sy) + a - slip * w, r.sy + b, 19, shown * counts, 'right'); }
     for (const p of gone) if (p.t < HOP) fall(p);
     for (const [v, al] of [[total, nr * shut * clamp(1 - Math.abs(slip) * 2)], [grid && kinds.get(grid.row.kind), nr * (1 - shut)]]) if (al > .01 && v) number(v, B.x, inset + Math.max(34, (B.y - BAND - inset) * .42), 26, al);
@@ -237,7 +239,7 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
   }
   let rest = 0;
   function frame(now) {
-    if (!on) return; const dt = Math.min(.034, (now - last) / 1000 || .016); last = now; clock += dt; if (!calm) { TILT.step(dt); if (TILT.moved > .0015) still = 0; } if (cb.tick) cb.tick(calm ? 0 : dt); slip = Math.abs(slipTo - slip) < .001 || sliding || calm ? slipTo : slip + (slipTo - slip) * Math.min(1, dt * 11);
+    if (!on) return; const dt = Math.min(.034, (now - last) / 1000 || .016); last = now; clock += dt; if (!calm) { TILT.step(dt); if (TILT.moved > .0015) still = 0; } SHINE.light(calm ? 3 : performance.now() / 1000 * .8); if (cb.tick) cb.tick(calm ? 0 : dt); slip = Math.abs(slipTo - slip) < .001 || sliding || calm ? slipTo : slip + (slipTo - slip) * Math.min(1, dt * 11);
     if (grid) { if (press && press.cell && !press.moved && !held && grid.to && now - press.at > 280) lift(press.cell); stepGrid(dt); }
     if (held) { const kx = press.x - skew(press.y) - press.gx, ky = press.y - press.gy, px = held.x; held.x += (kx - held.x) * Math.min(1, dt * 26); held.y += (ky - held.y) * Math.min(1, dt * 26); held.vx = held.vx * .7 + (held.x - px) / dt * .3; if (!calm && held.y > B.y) swayV += (held.x - px) * .00022; still = 0; }
     if (!calm) { swayV += (-(sway - Math.sin(clock * 1.1) * .0022 - TILT.x * .020) * 15 - swayV * 1.7) * dt; sway = clamp(sway + swayV * dt, -.03, .03); if (Math.abs(swayV) > .02) still = 0; }

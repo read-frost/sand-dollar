@@ -488,7 +488,7 @@ void draw_(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
   float z=hi.y+hi.z*(kind==2?max(0.,1.-w.y*w.y*18.):max(0.,1.-dot(w,w)));tall=vec4(z/110.,0,0,1)*s.a*col.a;}}
 // What swims below a branch is hidden there; what lies on the sand is hidden by all of the reef. below: 1 = these things lie on the sand
 uniform highp sampler2DArray CH;uniform float below;
-void main(){float hide=0.;if(k.x<4.5||k.x>6.5){ivec2 p=ivec2(gl_FragCoord.xy);int H_=textureSize(CH,0).y;vec2 h=texelFetch(CH,ivec3(p.x,p.y%H_,p.y/H_),0).rg;hide=h.g*(below>.5||h.r*110.>(hi.y+.3)*h.g?1.:0.);if(hide>.99)discard;}draw_();o*=1.-hide;tall*=1.-hide;}`;
+void main(){float hide=0.;if(k.x<4.5||k.x>6.5){ivec2 p=ivec2(gl_FragCoord.xy);int H_=textureSize(CH,0).y;vec2 h=texelFetch(CH,ivec3(p.x,p.y%H_,p.y/H_),0).rg;if(below>-.5)hide=h.g*(below>.5||h.r*110.>(hi.y+.3)*h.g?1.:0.);if(hide>.99)discard;}draw_();o*=1.-hide;tall*=1.-hide;}`;
 
 // Light on the sea floor. A flat sheet of sunlight (a grid) goes through moving waves and is bent; where the sheet folds over itself, the light adds up.
 // This is how the light net in real water is made. The picture is one tile that repeats over the sea.
@@ -651,17 +651,17 @@ precision highp float;in vec2 q;in vec4 col;out vec4 o;void main(){float al=max(
 // The water: a grid of 20 x 40 squares over the screen. Its points find the place on the bottom that they show (perspective), because that changes slowly from pixel to pixel.
 // fall: x how much more the picture holds than the screen, y strength, z depth below you
 const VS_WATER = `#version 300 es
-precision highp float;out vec2 uv,sc_,wob;out vec3 sl_;out float side_;uniform sampler2D map;uniform vec2 cam1,view1,rot1,sun;uniform float W,d,time,still;uniform vec4 fall;const float T=6.2831853;
+precision highp float;out vec2 uv,sc_,wob,fu;out vec3 sl_;out float side_;uniform sampler2D map;uniform vec2 cam1,view1,rot1,sun;uniform float W,d,time,still;uniform vec4 fall;const float T=6.2831853;
 // How deep the water is at a place: 0 shallow, 1 deep. The same rule as depthAt() in game.js. slopeAt: x: depth, yz: how fast it gets deeper to the right and down
 float depthAt(vec2 p){return textureLod(map,p/W,0.).a;}
 vec3 slopeAt(vec2 p){const vec2 e=vec2(110.,0.);vec4 a=vec4(depthAt(p+e),depthAt(p-e),depthAt(p+e.yx),depthAt(p-e.yx));return vec3(depthAt(p),(a.xz-a.yw)/220.);}
 void main(){uv=vec2(float(gl_VertexID&1)+float(gl_InstanceID%20),float(gl_VertexID>>1)+float(gl_InstanceID/20))/vec2(20.,40.);gl_Position=vec4(uv*2.-1.,0.,1.);
- vec2 e=uv-.5,v=vec2(e.x,-e.y)*view1/fall.x,s0=vec2(v.x*rot1.x-v.y*rot1.y,v.x*rot1.y+v.y*rot1.x),p=cam1+s0;p=cam1+s0*exp(fall.y*(depthAt(p)-fall.z));sl_=slopeAt(p);sc_=s0*exp(fall.y*(sl_.x-fall.z));p=cam1+sc_;
+ vec2 e=uv-.5,v=vec2(e.x,-e.y)*view1/fall.x,s0=vec2(v.x*rot1.x-v.y*rot1.y,v.x*rot1.y+v.y*rot1.x),p=cam1+s0;p=cam1+s0*exp(fall.y*(depthAt(p)-fall.z));sl_=slopeAt(p);sc_=s0*exp(fall.y*(sl_.x-fall.z));p=cam1+sc_;fu=vec2(sc_.x*rot1.x+sc_.y*rot1.y,sc_.y*rot1.x-sc_.x*rot1.y)/view1;fu=vec2(.5+fu.x,.5-fu.y);
  wob=vec2(sin(p.y*T*30./W+time*1.1)+sin((p.x+p.y)*T*17./W-time*.8),cos(p.x*T*26./W-time)+sin((p.x-p.y)*T*21./W+time*.7))*mix(.0011,.0006,d)*still;   // the water bends the picture a little
  // the slope itself: a side that looks to the sun is lighter, a side that looks away is darker
  vec3 n=normalize(vec3(sl_.yz*mix(290.,190.,d),1.));side_=clamp(1.+(dot(n,normalize(vec3(-normalize(sun)*.71,.71)))/.7071-1.)*mix(1.,.7,d),.62,mix(1.22,1.05,d));}`;
 const FS_WATER = `#version 300 es
-precision highp float;in vec2 uv,sc_,wob;in vec3 sl_;in float side_;out vec4 o;uniform sampler2D S,L,H,B,R,D;uniform float eye,blur,sharp;uniform vec4 mb;uniform vec2 frame;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot,gone;   /* the camera of the picture S. It can be one frame old; gone: how far you have swum since */
+precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;out vec4 o;uniform sampler2D S,L,H,B,R,D,F,FH;uniform float shoal,eye,blur,sharp;uniform vec4 mb;uniform vec2 frame;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot,gone;   /* the camera of the picture S. It can be one frame old; gone: how far you have swum since */
 uniform float W,d,time,low,still,silty;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;   /* day: colour of the sunlight, and how low the sun is */
 const float T=6.2831853;
 // Clouds of sand: the sand in the water (H.g) is smooth. One pattern of swirls, which goes through all of it, gives it folds and torn edges.
@@ -670,6 +670,11 @@ float folds(vec2 p){return vn(p/36.+time*.03)*.68+vn(p.yx/13.+20.)*.32;}
 float torn(float a,float n){float t=clamp(a*1.05+(n-.5)*1.9*a*(1.25-a),0.,1.);return t*(1.+t-t*t);}
 // The camera turns: rot = cosine and sine of its angle.
 vec2 turned(vec2 v){return vec2(v.x*rot.x-v.y*rot.y,v.x*rot.y+v.y*rot.x);}
+// The animals (F: colour, FH: height) are new in each picture. What is higher than they are hides them.
+void fish_(inout vec3 c,inout float h,inout float slope,vec2 w,vec2 b){if(shoal<.5)return;vec4 f=texture(F,w);float z=texture(FH,w).r;
+ if(sharp<.01&&dot(b,b)>4e-7){f=(f+texture(F,w+b*.4)+texture(F,w-b*.4))/3.;z=(z+texture(FH,w+b*.4).r+texture(FH,w-b*.4).r)/3.;}
+ if(f.a<.004)return;if(sharp>.01){vec2 t=1./vec2(textureSize(F,0));f.rgb=clamp(f.rgb+(f.rgb-(texture(F,w+vec2(t.x,0)).rgb+texture(F,w-vec2(t.x,0)).rgb+texture(F,w+vec2(0,t.y)).rgb+texture(F,w-vec2(0,t.y)).rgb)*.25)*sharp*.7,0.,f.a);}
+ z*=110./f.a;f*=1.-smoothstep(z+.3,z+2.,h);c=c*(1.-f.a)+f.rgb;h=mix(h,z,f.a);slope*=1.-f.a;}
 void main(){vec2 e=uv-.5;float r2=dot(e,e);
  vec2 sc=sc_+gone,p=cam+sc;vec3 sl=sl_;vec2 from=vec2(sc.x*rot.x+sc.y*rot.y,sc.y*rot.x-sc.x*rot.y)/view;from=vec2(.5+from.x,.5-from.y);
  vec2 u=clamp(from+wob,.001,.999);
@@ -677,9 +682,11 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
  vec3 c=texture(S,u).rgb;
  if(sharp>.01){vec2 t=1./vec2(textureSize(S,0));vec3 a1=texture(S,u+vec2(t.x,0)).rgb,a2=texture(S,u-vec2(t.x,0)).rgb,a3=texture(S,u+vec2(0,t.y)).rgb,a4=texture(S,u-vec2(0,t.y)).rgb;   // small details get more contrast, but never brighter or darker than the points beside them
   vec3 lo=min(min(a1,a2),min(a3,a4)),hi=max(max(a1,a2),max(a3,a4)),room=(hi-lo)*.35;c=clamp(c+(c-(a1+a2+a3+a4)*.25)*sharp,min(c,lo-room),max(c,hi+room));}
- {vec2 q_=(u-.5)*frame,b_=mb.xy-(vec2(-q_.y,q_.x)*mb.z+q_*mb.w)/frame;if(sharp<.01&&dot(b_,b_)>4e-7)c=(c+texture(S,u+b_*.25).rgb+texture(S,u-b_*.25).rgb+texture(S,u+b_*.5).rgb+texture(S,u-b_*.5).rgb)*.2;}   /* sharp is 0 while the blur is on: one of the two is enough. Motion blur: the way that this point moves over the screen: xy: you swim, z: you turn, w: you dive */
+ vec2 q_=(u-.5)*frame,b_=mb.xy-(vec2(-q_.y,q_.x)*mb.z+q_*mb.w)/frame;{if(sharp<.01&&dot(b_,b_)>4e-7)c=(c+texture(S,u+b_*.25).rgb+texture(S,u-b_*.25).rgb+texture(S,u+b_*.5).rgb+texture(S,u-b_*.5).rgb)*.2;}   /* sharp is 0 while the blur is on: one of the two is enough. Motion blur: the way that this point moves over the screen: xy: you swim, z: you turn, w: you dive */
  // The light falls on the shape below: a high point catches it earlier, and a side that faces the sun gets more of it.
- vec2 sv=vec2(sun.x*rot.x+sun.y*rot.y,sun.x*rot.y-sun.y*rot.x)/view;vec2 hs=texture(H,u).rg;float h=hs.r*110.,slope=(texture(H,u+sv*7.).r*110.-h)/7.;float cl=0.,face=0.,dust=0.,young=0.;if(silty>.5){vec3 a=texture(D,u).rgb;hs=a.rg;dust=a.g;young=min(a.b/max(a.g,.02),1.);}
+ vec2 sv=vec2(sun.x*rot.x+sun.y*rot.y,sun.x*rot.y-sun.y*rot.x)/view;vec2 hs=texture(H,u).rg;float h=hs.r*110.,slope=(texture(H,u+sv*7.).r*110.-h)/7.;
+ fish_(c,h,slope,clamp(fu+wob,.001,.999),b_);
+ float cl=0.,face=0.,dust=0.,young=0.;if(silty>.5){vec3 a=texture(D,u).rgb;hs=a.rg;dust=a.g;young=min(a.b/max(a.g,.02),1.);}
  if(dust>.004){vec2 side=texture(D,u-sv*26.).rg;float top=clamp(hs.r/max(dust,.16),0.,1.);float n=.5+(folds(place+sc)-.5)*mix(.62,.10,smooth_)*smoothstep(.08,.75,dust);
   if(young>.02){vec2 q=place+sc;q+=(vec2(vn(q/19.+time*.55),vn(q/19.+vec2(40.,9.)-time*.5))-.5)*21.;float f=vn(q/12.)*.50+vn(q.yx/5.6+30.)*.31+vn(q/2.7+60.)*.19;n=mix(n,.5+(f-.5)*3.6,young);}   /* new sand boils up in rough folds; in two seconds they are gone */
   /* high and thin: the folds are gone, one even haze */

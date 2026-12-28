@@ -19,9 +19,15 @@ const TILT = (() => {
 // The light on a card: hard, shiny plastic with rounded edges. The print stands up a little, and the surface has fine scratches from sand. A scratch shines only when it lies across the way of the light.
 // The whole card is drawn here: the print, the light, the thick edge, and the perspective when it leans. So it is sharp at each size. All numbers are in units of the card (360 x 540).
 const SHINE = (() => {
+  // The light net of the sea, on the bag and the card. at: a place on the glass, in CSS pixels. 0: normal sunlight, above 0: a bright line, below 0: between the lines
+  const NET_ = `uniform sampler2D L;float net_(vec2 p){float k=(textureLod(L,p/1500.,.9).r*.78+textureLod(L,vec2(p.y,-p.x)/820.+.37,1.7).r*.22)*5.;return (min(k,1.)-1.)*.8+1.7*(1.-exp(-max(k-1.,0.)/1.7));}
+`;
+  const SHEET = `#version 300 es
+precision highp float;in vec2 uv;out vec4 o;uniform vec2 size,off;uniform float lit;${NET_}
+void main(){float k=net_(vec2(uv.x,1.-uv.y)*size+off);o=vec4(0.,0.,0.,lit>.5?clamp((k+.10)*.95,0.,1.):clamp(-k*.42,0.,.4));}`;
   const VS = '#version 300 es\nout vec2 uv;void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);uv=p*.5+.5;gl_Position=vec4(p,0,1);}', FS = `#version 300 es
-precision highp float;in vec2 uv;out vec4 o;uniform sampler2D I;uniform vec4 rect;uniform vec2 tilt;uniform float lean,px,time,seed,round_;
-float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D I;uniform vec4 rect;uniform vec2 tilt;uniform float lean,px,time,seed,round_;uniform vec3 sea;
+${NET_}float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
 float ink(vec2 q){return texture(I,q/vec2(360.,540.)).a;}
 // One scratch in each square of the width n. x: how it shines now, y: how deep it is
@@ -51,15 +57,31 @@ void main(){vec2 at=rect.xy+vec2(uv.x,1.-uv.y)*rect.zw-vec2(180.,270.);
  vec2 k=marks(q,64.,.4,.55,.17,hv)+marks(q+19.,47.,1.9,.5*worn+.12,.15,hv)+marks(q+7.,29.,2.7,.75*worn,.12,hv)+marks(q+3.,17.,1.1,.8*worn,.10,hv)+marks(q+11.,11.,.2,.7*worn*worn,.09,hv);
  float haze=worn*worn*vn(q*.9)*.05,near_=exp(-dot(hv,hv)*.35),glint=k.x*(.12+.85*near_);
  float lit=dot(normalize(vec3(g+tilt*.20,1.)),vec3(-.36,-.50,.788)),dark=clamp((.815-lit)*.95+.012,0.,.55)+k.y*.085+haze*.4;
- float p=clamp(spec*(1.-haze*4.)+glint+haze*near_+smoothstep(.55,.85,dot(g,vec2(-.585,-.811)))*.5,0.,1.);vec4 t=texture(I,q/vec2(360.,540.));vec3 c=mix(vec3(1.),vec3(.945,.965,.96),dot(q,vec2(.25,.55))/390.)*(1.-t.a)+t.rgb;c=c*(1.-dark)*(1.-p)+p*vec3(1.,.995,.975);
+ float p=clamp(spec*(1.-haze*4.)+glint+haze*near_+smoothstep(.55,.85,dot(g,vec2(-.585,-.811)))*.5,0.,1.);vec4 t=texture(I,q/vec2(360.,540.));vec3 c=mix(vec3(1.),vec3(.945,.965,.96),dot(q,vec2(.25,.55))/390.)*(1.-t.a)+t.rgb;{float k=net_(sea.xy+(m+g*26.)*sea.z);c*=1.+(k<0.?k*.15:k*.05);p=min(1.,p+max(k,0.)*(.035+.10*on+.05*near_));}   /* the light net. White plastic cannot get much brighter, so it is a little darker between the lines */
+ c=c*(1.-dark)*(1.-p)+p*vec3(1.,.995,.975);
  o=vec4(c,1.)*cover+wall*(1.-cover);}`;
-  let c = null, G = null, u = null, texs = [];
+  let c = null, G = null, u = null, texs = [], card = null, light = null, sheet_ = null, copy = null;
   const start = () => { c = document.createElement('canvas'); G = c.getContext('webgl2', { premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true }); if (!G) return false; const p = G.createProgram(); for (const [t, s] of [[G.VERTEX_SHADER, VS], [G.FRAGMENT_SHADER, FS]]) { const x = G.createShader(t); G.shaderSource(x, s); G.compileShader(x); if (!G.getShaderParameter(x, G.COMPILE_STATUS)) throw new Error(G.getShaderInfoLog(x)); G.attachShader(p, x); }
-    G.linkProgram(p); G.useProgram(p); u = new Proxy({}, { get: (o, n) => n in o ? o[n] : o[n] = G.getUniformLocation(p, n) }); texs = []; return true; };
+    G.linkProgram(p); G.useProgram(p); card = p; u = new Proxy({}, { get: (o, n) => n in o ? o[n] : o[n] = G.getUniformLocation(p, n) }); texs = []; G.uniform1i(u.L, 1); lamps(); return true; };
+  // The light net is made here in the same way as in the sea (FS_LIGHT in shaders.js): a grid of light that the waves bend together. Small, because it is soft
+  const LN = 256, GN = 64; let waves = null;
+  const lamps = () => { const make = (v, f) => { const p = G.createProgram(); for (const [t, q] of [[G.VERTEX_SHADER, v], [G.FRAGMENT_SHADER, f]]) { const x = G.createShader(t); G.shaderSource(x, q); G.compileShader(x); if (!G.getShaderParameter(x, G.COMPILE_STATUS)) throw new Error(G.getShaderInfoLog(x)); G.attachShader(p, x); } G.linkProgram(p); return p; };
+    const t = G.createTexture(), fb = G.createFramebuffer(), va = G.createVertexArray(), d = new Uint16Array(GN * GN * 6); let o = 0; for (let y = 0; y < GN; y++) for (let x = 0; x < GN; x++) { const a = y * (GN + 1) + x, b = a + GN + 1; d.set([a, a + 1, b, b, a + 1, b + 1], o); o += 6; }
+    G.activeTexture(G.TEXTURE1); G.bindTexture(G.TEXTURE_2D, t); G.texStorage2D(G.TEXTURE_2D, 7, G.R8, LN, LN); G.texParameteri(G.TEXTURE_2D, G.TEXTURE_MIN_FILTER, G.LINEAR_MIPMAP_LINEAR); G.bindFramebuffer(G.FRAMEBUFFER, fb); G.framebufferTexture2D(G.FRAMEBUFFER, G.COLOR_ATTACHMENT0, G.TEXTURE_2D, t, 0); G.clearColor(.2, 0, 0, 1); G.clear(G.COLOR_BUFFER_BIT); G.generateMipmap(G.TEXTURE_2D); G.bindFramebuffer(G.FRAMEBUFFER, null); G.activeTexture(G.TEXTURE0);
+    G.bindVertexArray(va); G.bindBuffer(G.ELEMENT_ARRAY_BUFFER, G.createBuffer()); G.bufferData(G.ELEMENT_ARRAY_BUFFER, d, G.STATIC_DRAW); G.bindVertexArray(null);
+    const p = make(VS_LIGHT, FS_LIGHT), q = make(VS, SHEET), at = (p, n) => G.getUniformLocation(p, n); light = { p, fb, va, wave: at(p, 'wave'), grid: at(p, 'grid') }; sheet_ = { p: q, L: at(q, 'L'), size: at(q, 'size'), off: at(q, 'off'), lit: at(q, 'lit') }; };
   return {
+    // One time in each picture: the light net moves on. w: gives the waves of the sea for a time
+    set waves(w) { waves = w; },
+    light(time) { if (G && G.isContextLost()) G = null; if (!waves || !G && !start()) return; G.useProgram(light.p); G.bindFramebuffer(G.FRAMEBUFFER, light.fb); G.viewport(0, 0, LN, LN); G.clearColor(0, 0, 0, 0); G.clear(G.COLOR_BUFFER_BIT); G.enable(G.BLEND); G.blendFunc(G.ONE, G.ONE); G.uniform4fv(light.wave, waves(time)); G.uniform1f(light.grid, GN); G.bindVertexArray(light.va); G.drawElements(G.TRIANGLES, GN * GN * 6, G.UNSIGNED_SHORT, 0); G.bindVertexArray(null); G.disable(G.BLEND); G.bindFramebuffer(G.FRAMEBUFFER, null); G.activeTexture(G.TEXTURE1); G.generateMipmap(G.TEXTURE_2D); G.activeTexture(G.TEXTURE0); G.useProgram(card); },
+    // The light on the bag and the finds. It makes their own colours brighter, as real light does: up to three times on a bright line, and a little darker between the lines. W, H: the size of the canvas; w, h: the same in CSS pixels
+    sheet(g, W, H, w, h, soft) { if (!G || !waves || G.isContextLost()) return; const a = Math.ceil(w / 2), b = Math.ceil(h / 2); if (!soft) { if (c.width < a * 2) c.width = a * 2; if (c.height < b) c.height = b; G.useProgram(sheet_.p); G.uniform1i(sheet_.L, 1); G.uniform2f(sheet_.size, w, h); G.uniform2f(sheet_.off, -TILT.x * 16, -TILT.y * 16); for (const k of [0, 1]) { G.uniform1f(sheet_.lit, k); G.viewport(a * k, c.height - b, a, b); G.drawArrays(G.TRIANGLES, 0, 3); } G.useProgram(card); }      // soft: the second time in the same picture, for the finds. They are almost white, so they need only a little light
+      if (!copy) copy = document.createElement('canvas').getContext('2d'); if (copy.canvas.width !== W || copy.canvas.height !== H) { copy.canvas.width = W; copy.canvas.height = H; }
+      copy.globalCompositeOperation = 'copy'; copy.drawImage(g.canvas, 0, 0); copy.globalCompositeOperation = 'destination-in'; copy.drawImage(c, a, 0, a, b, 0, 0, W, H);      // copy: the bag, only where the light is
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = soft ? .45 : .8; g.globalCompositeOperation = 'source-atop'; g.drawImage(c, 0, 0, a, b, 0, 0, W, H); g.globalCompositeOperation = 'lighter'; g.globalAlpha = soft ? .20 : .85; g.drawImage(copy.canvas, 0, 0); if (!soft) g.drawImage(copy.canvas, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; },
     // the print of card i. Where there is ink, the surface is higher
     print(i, from) { if (G && G.isContextLost()) G = null; if (!G && !start()) return; if (!texs[i]) texs[i] = G.createTexture(); G.bindTexture(G.TEXTURE_2D, texs[i]); G.pixelStorei(G.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); G.texImage2D(G.TEXTURE_2D, 0, G.RGBA, G.RGBA, G.UNSIGNED_BYTE, from); G.generateMipmap(G.TEXTURE_2D); for (const [a, b] of [[G.TEXTURE_MIN_FILTER, G.LINEAR_MIPMAP_LINEAR], [G.TEXTURE_WRAP_S, G.CLAMP_TO_EDGE], [G.TEXTURE_WRAP_T, G.CLAMP_TO_EDGE]]) G.texParameteri(G.TEXTURE_2D, a, b); },
-    draw(i, to, rect, time, corner, lean) { if (!G || G.isContextLost()) return false; if (!texs[i]) return true; if (c.width !== to.width || c.height !== to.height) { c.width = to.width; c.height = to.height; } G.viewport(0, 0, c.width, c.height); G.bindTexture(G.TEXTURE_2D, texs[i]); G.uniform4f(u.rect, ...rect); G.uniform2f(u.tilt, TILT.x, TILT.y); G.uniform1f(u.px, rect[2] / c.width); G.uniform1f(u.time, time); G.uniform1f(u.seed, i * 13 + 4); G.uniform1f(u.round_, corner); G.uniform1f(u.lean, lean); G.drawArrays(G.TRIANGLES, 0, 3); const g = to.getContext('2d'); g.globalCompositeOperation = 'copy'; g.drawImage(c, 0, 0); return true; }
+    draw(i, to, rect, time, corner, lean, sea) { if (!G || G.isContextLost()) return false; if (!texs[i]) return true; if (c.width !== to.width || c.height !== to.height) { c.width = to.width; c.height = to.height; } G.viewport(0, 0, c.width, c.height); G.bindTexture(G.TEXTURE_2D, texs[i]); G.uniform4f(u.rect, ...rect); G.uniform2f(u.tilt, TILT.x, TILT.y); G.uniform1f(u.px, rect[2] / c.width); G.uniform1f(u.time, time); G.uniform1f(u.seed, i * 13 + 4); G.uniform1f(u.round_, corner); G.uniform1f(u.lean, lean); G.uniform3f(u.sea, ...sea); G.drawArrays(G.TRIANGLES, 0, 3); const g = to.getContext('2d'); g.globalCompositeOperation = 'copy'; g.drawImage(c, 0, 0); return true; }
   };
 })();
 const GUIDE = (() => {
@@ -99,7 +121,7 @@ const GUIDE = (() => {
     clock += dt; if (!made) return; const p = parseFloat($('cards').style.getPropertyValue('--p')) || 0; [...$('cards').children].forEach((s, i) => { const away = Math.abs(i + 1 - p), was = s.shown_; s.shown_ = away < .98 || page === i + 1 || was && clock - was < .5 ? (away < .98 || page === i + 1 ? clock : was) : 0; if (!s.shown_) return;
       const card = s.firstChild, [shade, c] = card.children, mine = page === i + 1, near_ = zoomed && mine; shade.style.transform = `translate(${(-TILT.x * 9).toFixed(1)}px,${(-TILT.y * 9).toFixed(1)}px)`;
       const w = card.offsetWidth, k = Math.min(devicePixelRatio || 1, 2) * (mine && part.z || 1), q = mine ? part : ALL, W = Math.round(q[2] / CW * w * k), H = Math.round(q[3] / CW * w * k); if (c.width !== W || c.height !== H || c.q !== q) { c.q = q; c.width = W; c.height = H; c.style.cssText = `left:${q[0] / CW * 100}%;top:${q[1] / CH * 100}%;width:${q[2] / CW * 100}%;height:${q[3] / CH * 100}%`; }
-      if (!SHINE.draw(i, c, q, clock, 12 / w * CW, near_ ? .09 : .17)) { pics = []; go(page); } });
+      if (!SHINE.draw(i, c, q, clock, 12 / w * CW, near_ ? .09 : .17, [innerWidth * (.5 + i + 1 - p) - TILT.x * 24, card.offsetTop + w * .75 - TILT.y * 24, w / CW])) { pics = []; go(page); } });
   }
   // Bring the card near, with fish n in the middle; without n: show all of it
   function near(i, n) {
