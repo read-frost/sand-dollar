@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-dev="15"><head><meta charset="utf-8">
+<html lang="en" data-dev="16"><head><meta charset="utf-8">
 <title>Sand dollars dev</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <script>
@@ -61,11 +61,9 @@ dialog::backdrop{background:none}
 #cards{--p:0;position:absolute;inset:0;pointer-events:none;touch-action:none;overflow:hidden;will-change:transform;transform:translateY(104%);transition:transform .45s cubic-bezier(.45,0,.8,.6)}.show #cards{transform:none;transition:transform .5s cubic-bezier(.16,.9,.3,1)}
 #cards section{position:absolute;inset:0;display:grid;place-items:center;padding:calc(84px + var(--tp)) 0 calc(54px + var(--sb));pointer-events:auto;transform:translateX(calc((var(--i) - var(--p))*100%));transition:transform .42s cubic-bezier(.2,.8,.3,1)}.slide #cards section{transition:none}
 #cards section:nth-child(1){--i:1}#cards section:nth-child(2){--i:2}
-.card{position:relative;aspect-ratio:2/3;height:min(100%,calc((100vw - 28px)*1.5),780px);border-radius:12px;background:linear-gradient(155deg,#fff,#f6f9f7 60%,#e9efed);box-shadow:14px 18px 26px #02202e8c,3px 4px 6px #02202e66,inset 0 0 0 1px #fff,inset -1px -2px 2px #9db0b433;transform:rotate(-.8deg);transition:transform .6s cubic-bezier(.3,.8,.25,1);will-change:transform}section:nth-child(even) .card{transform:rotate(.7deg)}
-.card canvas{position:absolute;inset:0;width:100%;height:100%}
+.card{position:relative;aspect-ratio:2/3;height:min(100%,calc((100vw - 28px)*1.5),780px);transform:rotate(-.8deg);transition:transform .6s cubic-bezier(.3,.8,.25,1);will-change:transform}section:nth-child(even) .card{transform:rotate(.7deg)}
+.card canvas{position:absolute;inset:0;width:100%;height:100%}.shade{position:absolute;inset:3px;border-radius:12px;box-shadow:12px 16px 24px #02202e8c,3px 4px 6px #02202e66;will-change:transform}
 .met{position:fixed;z-index:5;will-change:transform;pointer-events:none;filter:drop-shadow(0 3px 7px #02303f99)}
-.hole{position:absolute;left:50%;top:1.7%;width:4.2%;aspect-ratio:1;transform:translateX(-50%);border-radius:50%;background:#1a4a66;box-shadow:inset 1px 2px 3px #000b,0 1px 0 #fff}
-.gloss{position:absolute;inset:0;border-radius:12px;pointer-events:none;background:linear-gradient(112deg,#fff0 20%,#ffffff4d 29%,#ffffff14 39%,#fff0 40%,#fff0 62%,#ffffff2b 70%,#fff0 78%),repeating-linear-gradient(17deg,#fff0 0 83px,#7f979e12 83px 83.6px,#fff0 83.6px 131px)}
 #dots{position:absolute;z-index:2;left:0;right:0;bottom:calc(20px + var(--sb));display:flex;justify-content:center;gap:9px;pointer-events:none;opacity:0;transition:opacity .4s}.show #dots{opacity:1}#dots i{width:8px;height:8px;border-radius:50%;background:#fff;opacity:.5;box-shadow:0 0 0 1px #053c4e66,0 1px 4px #053c4e;transition:opacity .3s,transform .3s}#dots i.on{opacity:1;transform:scale(1.25)}
 @media (max-height:560px){#cards section{padding-top:10px;padding-bottom:30px}}
 /* one find comes near: the deck behind it is not sharp */
@@ -121,6 +119,6 @@ dialog::backdrop{background:none}
 <dialog id="deck" tabindex="-1" aria-label="The deck, where your finds dry"><canvas id="rail" role="img"></canvas><canvas id="look" aria-hidden="true"></canvas><button class="close" aria-label="Close"><svg width="29" height="29" viewBox="0 0 20 20" stroke="#5a3d28" stroke-width="2.1" stroke-linecap="round"><path d="M3 3l14 14M17 3 3 17"/></svg></button></dialog>
 <div id="nogl" role="img" aria-label="This game needs WebGL 2. Please use a current browser." hidden><svg width="90" height="90" viewBox="0 0 90 90"><circle cx="45" cy="45" r="42" fill="#ff6b52"/><path d="m24 34 12 12m0-12L24 46m30-12 12 12m0-12L54 46" stroke="#2a1016" stroke-width="6" stroke-linecap="round"/></svg></div>
 <script src="art.js?v=178aabb4"></script><script src="shaders.js?v=6ec8eee9"></script><script src="life.js?v=b803cc97"></script><script src="fish.js?v=dee7af1a"></script>
-<script src="net.js?v=feff4da0"></script><script src="guide.js?v=c3833db8"></script><script src="look.js?v=2a8bf733"></script><script src="deck.js?v=0f91fdbb"></script><script src="sound.js?v=bb50513e"></script>
-<script src="world.js?v=53a5e06d"></script><script src="game.js?v=36821cb5"></script>
+<script src="net.js?v=3695b433"></script><script src="guide.js?v=cad3d470"></script><script src="look.js?v=2a8bf733"></script><script src="deck.js?v=0f91fdbb"></script><script src="sound.js?v=bb50513e"></script>
+<script src="world.js?v=53a5e06d"></script><script src="game.js?v=abb35886"></script>
 </body></html>

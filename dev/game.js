@@ -650,7 +650,7 @@ let filling = 0; const gentle = new WeakSet();   // gentle: finds that you let g
 function letFall(r) { const drop = l => { const i = l.indexOf(r); if (i >= 0) l.splice(i, 1); }; drop(save.finds); drop(haul); gentle.add(r); dropping.push(r); store(); bag(); sfx('land'); }
 // a soft light behind the pile while you press it
 $('bag').onpointerdown = () => $('bag').classList.add('lit'); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('bag').addEventListener(e, () => setTimeout(() => $('bag').classList.remove('lit'), 220));
-$('bag').onclick = () => { openBag(); };
+$('bag').onclick = () => { if (!calm) TILT.ask(); openBag(); };
 function openBag() {
   const fish = !inBag().length && save.fish && save.fish.at(-1);      // no finds, but fish: open it at the card of the last fish
    const kindOf = r => { const f = describeFind(r.s, r.h, r.m, r.b); return { r, rad: f.r, kind: rowOf(f), sub: r.h ? f.kind : f.tone + f.damage }; }, all = inBag().map(kindOf).reverse(), count = new Map(), by = new Map();
@@ -658,7 +658,7 @@ function openBag() {
   const groups = [...by].map(([kind, list]) => ({ kind, list })).sort((a, b) => ROWS.indexOf(a.kind) - ROWS.indexOf(b.kind)), id = ++filling, net = $('net'), need = groups.flatMap(r => r.list.slice(0, 22)).map(o => o.r).filter(r => !thumbs.has(thumbKey(r)));
   for (const o of all) o.pic = px => px > 170 ? drawFind(describeFind(o.r.s, o.r.h, o.r.m, o.r.b), 2) : thumb(o.r);
   net.setAttribute('aria-label', [...count].map(([k, n]) => `${k}: ${n}`).join(', ')); net.classList.remove('ready'); letGo(); behind(); clearTimeout(shutT); $('shelf').classList.remove('away', 'show'); if (!$('shelf').open) $('shelf').showModal();
-  $('todeck').hidden = !save.finds.length; GUIDE.open(save.fish || [], newFish.splice(0), fish, { slide: NET.slide, close: shut, pull: pullBag }); NET.open(net, all.length, { drop: letFall, close: shut, pull: pullBag, side: GUIDE.side, wheel: GUIDE.wheel }); $('shelf').offsetWidth; $('shelf').classList.add('show');
+  $('todeck').hidden = !save.finds.length; GUIDE.open(save.fish || [], newFish.splice(0), fish, { slide: NET.slide, close: shut, pull: pullBag }); NET.open(net, all.length, { drop: letFall, close: shut, pull: pullBag, side: GUIDE.side, wheel: GUIDE.wheel, tick: GUIDE.tick }); TILT.start(); $('shelf').offsetWidth; $('shelf').classList.add('show');
   // All the finds appear together, when every picture is ready.
   (function fill() { if (id !== filling || !dialogOpen()) return; const t = performance.now(); while (need.length && performance.now() - t < 24) thumb(need.shift()); if (need.length) return setTimeout(fill); NET.fill(groups, count); net.classList.add('ready'); })();
 }
@@ -677,7 +677,7 @@ function toDeck() {
 }
 function offDeck() { const d = $('deck'); if (!d.open || d.classList.contains('away')) return; sweep(); bag(); edgeColour(edge.sea || edge.now); d.classList.add('away'); d.classList.remove('show'); deckT = setTimeout(() => { DECK.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }
 $('todeck').onclick = toDeck; $('deck').querySelector('.close').onclick = () => DECK.back() || offDeck(); $('deck').addEventListener('cancel', e => { e.preventDefault(); DECK.back() || offDeck(); });   // first the find goes back to the wood
-function shut() { const d = $('shelf'); if (!d.open || d.classList.contains('away')) return; NET.leave(); pullBag(0, false); d.classList.add('away'); d.classList.remove('show'); shutT = setTimeout(() => { NET.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }   // the bag slides down and out of the screen
+function shut() { const d = $('shelf'); if (!d.open || d.classList.contains('away')) return; NET.leave(); pullBag(0, false); d.classList.add('away'); d.classList.remove('show'); shutT = setTimeout(() => { TILT.stop(); NET.shut(); d.close(); d.classList.remove('away'); }, calm ? 0 : 460); }   // the bag slides down and out of the screen
 // Your finger pulls the bag down: it follows, and the blur behind it gets weaker. by: how far
 function pullBag(by, held) { const d = $('shelf'), k = clamp(by / innerHeight * 1.25); d.classList.toggle('pull', held); for (const e of [$('net'), $('cards')]) e.style.transform = by > 0 ? `translateY(${by}px)` : ''; for (const e of [$('behind'), $('dots'), $('todeck'), d.querySelector('.close')]) e.style.opacity = by > 0 ? 1 - k : ''; }   // the sea moves again while the collection fades out
 $('shelf').querySelector('.close').onclick = () => NET.back() || shut();   // first back to all groups, then out of the bag; a tap beside the finds also closes it (net.js)
@@ -1046,7 +1046,7 @@ setTimeout(() => GUIDE.load(), 4000);      // the pictures of the fish cards
 // The debug screen of the dev page. Only the dev page loads this file; the game does not know it.
 // It only watches normal play. It never draws more than the game does: a test that did, stopped a phone.
 {
-  const PARTS = [[pCoral, 'coral near'], [pFar, 'coral far'], [pNet, 'fans'], [pRock, 'rock'], [pFloor, 'sand'], [pSpr, 'fish+bits'], [pLight, 'light net'], [pBeam, 'rays'], [pWater, 'water']];
+  const PARTS = [[pCoral, 'near models'], [pFar, 'far models'], [pNet, 'fans'], [pRock, 'rock'], [pFloor, 'sand'], [pSpr, 'fish+bits'], [pLight, 'light net'], [pBeam, 'rays'], [pWater, 'water']];
   const names = new Map(PARTS.map(([p, n]) => [p.p, n])), off = new Set(), KEY_ = 'sea-debug', el = (t, css, txt = '') => { const e = document.createElement(t); e.style.cssText = css; e.textContent = txt; return e; };
   let cur = null, cast = false, tris = 0, calls = 0, seen = [0, 0], js = 0, gaps = [], lastT = 0, open_ = false, lost = 0, err = '', report = '', auto = null;
   // Count, and leave out the parts that are off
@@ -1056,18 +1056,19 @@ setTimeout(() => GUIDE.load(), 4000);      // the pictures of the fish cards
   const mark = n => { if (!clock || clock.now === n) return; const t = waitFor(); clock.sum[clock.now] = (clock.sum[clock.now] || 0) + t - clock.t; clock.hits[clock.now] = (clock.hits[clock.now] || 0) + 1; clock.now = n; clock.t = performance.now(); };
   const use = gl.useProgram.bind(gl); gl.useProgram = p => { cur = names.get(p); mark(cast ? 'shadows' : cur || 'reef floor'); use(p); };
   const bind = gl.bindFramebuffer.bind(gl); gl.bindFramebuffer = (t, f) => { cast = !!f && (f === sun3.fbo || f === sun4.fbo); bind(t, f); };
+  { const f = gl.clear.bind(gl); gl.clear = m => { if (clock && gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) === msFbo) { mark('clear+save'); f(m); mark('between'); } else f(m); }; }      // the cost of the empty large picture
   { const f = gl.blitFramebuffer.bind(gl); gl.blitFramebuffer = (...a) => { mark('join'); f(...a); }; }
   for (const k of ['drawElements', 'drawArrays', 'drawArraysInstanced', 'drawElementsInstanced']) { const f = gl[k].bind(gl); gl[k] = (...a) => { if (cast ? off.has('shadows') : off.has(cur)) return; calls++; tris += (k === 'drawArrays' || k === 'drawArraysInstanced' ? a[2] : a[1]) / 3 * (k === 'drawArraysInstanced' ? a[3] : k === 'drawElementsInstanced' ? a[4] : 1); f(...a); }; }
   const real = render; render = () => {
     if (auto) { me.px = me.py = 0; me.d = auto.d; touched = performance.now(); wish = 0; }
-    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v15 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(11)}${v.toFixed(1)}`).join('\n') + `\n  all        ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
+    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v16 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(11)}${v.toFixed(1)}`).join('\n') + `\n  all        ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
     const gap = t - lastT; lastT = t; if (auto) return auto.beat(gap); if (gap < 400 && !resting) { gaps.push(gap); if (gaps.length > 240) gaps.shift(); }
   };
   canvas.addEventListener('webglcontextlost', () => { lost++; show(); }); const tell = (m, at, e) => { err = (String(m) + '\n' + at + '\n' + String(e?.stack || '').split('\n').slice(0, 4).join('\n')).replace(/https?:\/\/[^\s]*\//g, '').slice(0, 420); show(); };
   addEventListener('error', e => tell(e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error)); addEventListener('unhandledrejection', e => tell('promise: ' + (e.reason?.message || e.reason), '', e.reason));
   for (const [n, w] of [['sea maker', maker], ['find maker', helper]]) w?.addEventListener('error', e => tell(n + ': ' + e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error));
   // AUTO, the gentle one: exactly the work of normal play, one picture in each frame, never a new size. It leaves out one part at a time, rests between the steps, and stops by itself when a picture is very late
-  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v15  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
+  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v16  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
     const end = why => { auto = null; off.clear(); keep.off.forEach(n => off.add(n)); me.d = keep.d; report = out.join('\n') + '\n' + why; gaps = []; show(); };
     const note = s => { try { localStorage.setItem(KEY_, JSON.stringify({ auto: out.concat('> ' + s) })); } catch (_) { } report = out.concat('> ' + s).join('\n'); show(); };
     const step = () => { i++; sum = []; skip = window.FEW ? 5 : 20; off.clear(); if (i >= steps.length) { if (auto.d) return end('done'); auto.d = .7; i = 0; skip = window.FEW ? 8 : 60; } if (PARTS.some(p => p[1] === steps[i]) || steps[i] === 'shadows') off.add(steps[i]); note((auto.d ? 'dive ' : 'top ') + steps[i]); };
@@ -1084,7 +1085,7 @@ setTimeout(() => GUIDE.load(), 4000);      // the pictures of the fish cards
   for (const n of ['shadows', ...PARTS.map(p => p[1])]) key(n, () => !off.has(n), () => { off.has(n) ? off.delete(n) : off.add(n); gaps = []; });
   function show() { b.style.background = open_ ? '#1d7f97' : '#04212b88'; box.style.display = open_ ? 'block' : 'none'; if (!open_) return; keys.style.display = auto ? 'none' : 'flex'; for (const [k, on] of all) k.style.background = on() ? '#1d7f97' : '#0000';
     const g = gaps.slice().sort((a, c) => a - c), at = q => g.length ? g[Math.min(g.length - 1, g.length * q | 0)].toFixed(0) : '-', avg = g.length ? g.reduce((a, c) => a + c, 0) / g.length : 0;
-    text.textContent = `VERSION 15\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${err ? '\n' + err : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
+    text.textContent = `VERSION 16\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${err ? '\n' + err : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
   list.onclick = () => { { report = ''; show(); } };
   b.onclick = () => { open_ = !open_; show(); }; for (const e of ['pointerdown', 'touchstart', 'wheel']) for (const x of [b, box]) x.addEventListener(e, v => v.stopPropagation(), { passive: true });
   document.body.append(b, box);
@@ -1095,7 +1096,7 @@ setTimeout(() => GUIDE.load(), 4000);      // the pictures of the fish cards
   const bye = () => { try { localStorage.removeItem(KEY_); } catch (_) { } }; addEventListener('pagehide', bye); document.addEventListener('visibilitychange', () => document.hidden && bye());
   show();
   // The phone can keep an old page for some minutes. So ask for the newest one, past its memory, and change to it
-  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '15' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
+  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '16' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
 }
 
 window.sea = { layAt, corals_: () => corals3, draw_: (h, o) => { half = h; odd = o; render(); }, shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console

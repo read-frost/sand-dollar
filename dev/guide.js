@@ -1,6 +1,67 @@
 // The fish cards: two white plastic cards for divers, full of fish, with one hole for a cord. They are in the bag, beside the finds. Swipe to the side to see them. The dots at the bottom show the page.
 // A fish is a grey shape until you tap it in the sea. Then its picture is on the card, and a pencil ring shows that it is new. Tap a fish on the card to look closer, tap again to see all of the card.
 // The pictures are in cards.js, which the game loads later.
+// How you hold the phone. x, y: which way the things in the bag would slide, about -1 to 1. The way that you hold it for some seconds is the middle.
+// An iPhone asks you first, and only after a tap. Without the sensor, the swell moves the light a little, and on a computer the mouse does.
+const TILT = (() => {
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), D = Math.PI / 180; let on = false, ok = false, asked = false, has = false, ux = 0, uy = 0, bx = 0, by = 0, mx = 0, my = 0, mouse = false, clock = 0; const T = { x: 0, y: 0, moved: 0 };
+  const turn = e => { if (e.beta == null || e.gamma == null) return; const b = e.beta * D, g = e.gamma * D, x = -Math.cos(b) * Math.sin(g), y = -Math.sin(b), a = -(screen.orientation?.angle ?? window.orientation ?? 0) * D; ux = -(x * Math.cos(a) - y * Math.sin(a)); uy = -(x * Math.sin(a) + y * Math.cos(a)); if (!has) { has = true; bx = ux; by = uy; } };
+  const point = e => { if (e.pointerType !== 'mouse') return; mouse = true; mx = (e.clientX / innerWidth - .5) * 1.5; my = (e.clientY / innerHeight - .5) * 1.5; }, listen = () => { if (on && ok) addEventListener('deviceorientation', turn); };
+  return Object.assign(T, {
+    // call it from a tap
+    ask() { if (asked || !('DeviceOrientationEvent' in window)) return; asked = true; if (DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().then(a => { ok = a === 'granted'; listen(); }).catch(() => { }); else { ok = true; listen(); } },
+    start() { if (on) return; on = true; has = mouse = false; T.x = T.y = 0; listen(); addEventListener('pointermove', point, { passive: true }); },
+    stop() { on = false; removeEventListener('deviceorientation', turn); removeEventListener('pointermove', point); },
+    step(dt) { clock += dt; let x = .16 * Math.sin(clock * .71), y = .12 * Math.sin(clock * .53 + 1); if (has) { x = x * .3 + (ux - bx) * 2.6; y = y * .3 + (uy - by) * 2.6; bx += (ux - bx) * dt * .28; by += (uy - by) * dt * .28; } else if (mouse) { x = x * .3 + mx; y = y * .3 + my; }
+      const k = Math.min(1, dt * 9), a = T.x, b = T.y; T.x += (clamp(x, -1, 1) - T.x) * k; T.y += (clamp(y, -1, 1) - T.y) * k; T.moved = Math.hypot(T.x - a, T.y - b); }
+  });
+})();
+// The light on a card: hard, shiny plastic with rounded edges. The print stands up a little, and the surface has fine scratches from sand. A scratch shines only when it lies across the way of the light.
+// The whole card is drawn here: the print, the light, the thick edge, and the perspective when it leans. So it is sharp at each size. All numbers are in units of the card (360 x 540).
+const SHINE = (() => {
+  const VS = '#version 300 es\nout vec2 uv;void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);uv=p*.5+.5;gl_Position=vec4(p,0,1);}', FS = `#version 300 es
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D I;uniform vec4 rect;uniform vec2 tilt;uniform float lean,px,time,seed,round_;
+float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
+float ink(vec2 q){return texture(I,q/vec2(360.,540.)).a;}
+// One scratch in each square of the width n. x: how it shines now, y: how deep it is
+vec2 marks(vec2 q,float n,float turn,float some,float wide,vec2 half_){float c=cos(turn),s=sin(turn);q=mat2(c,s,-s,c)*q/n;vec2 id=floor(q),f=fract(q)-.5;float a=h1(id+seed),b=h1(id+seed+31.7),d=h1(id+seed+77.1);if(a>some)return vec2(0);
+ float an=(b-.5)*2.6+turn*.7,l=.14+.30*d*d;vec2 t=vec2(cos(an),sin(an)),e=f-(vec2(h1(id+5.),h1(id+9.))-.5)*(1.-2.*l)*.9;float u=dot(e,t),v=dot(e,vec2(-t.y,t.x))+u*u*(d-.5)*1.1,w=wide*(.5+b)*smoothstep(l,l*.4,abs(u)),p=px/n;
+ float line=clamp((w/n-abs(v))/p+.5,0.,1.)*min(1.,w/px*1.6)*smoothstep(l,l*.72,abs(u));vec2 real=mat2(c,-s,s,c)*t;float x=dot(half_,real);return vec2(exp(-x*x*22.),1.)*line*(.4+.6*d);}
+float box(vec2 m){vec2 b=abs(m)-vec2(180.,270.)+round_;return length(max(b,0.))+min(max(b.x,b.y),0.)-round_;}
+float solid(vec2 m){return max(box(m),7.6-length(m-vec2(0.,-253.3)));}      // below 0: plastic. There is a hole for the cord
+void main(){vec2 at=rect.xy+vec2(uv.x,1.-uv.y)*rect.zw-vec2(180.,270.);
+ // the card leans: where does the line from your eye meet it?
+ vec2 an=vec2(tilt.x,-tilt.y)*lean;float cx=cos(an.x),sx=sin(an.x),cy=cos(an.y),sy=sin(an.y);mat3 R=mat3(cx,0.,-sx,0.,1.,0.,sx,0.,cx)*mat3(1.,0.,0.,0.,cy,sy,0.,-sy,cy);const float far=1080.;vec3 eye=vec3(0.,0.,far)*R,way=vec3(at,-far)*R;
+ vec2 m=(eye-way*(eye.z/way.z)).xy;float sd0=solid(m),cover=clamp(.5-sd0/px,0.,1.);
+ // beside the face: the thick edge
+ vec4 wall=vec4(0.);if(cover<1.){for(int i=1;i<=7;i++){vec2 k=(eye+way*((-float(i)*.95-eye.z)/way.z)).xy;float d=clamp(.5-solid(k)/px,0.,1.);if(d>wall.a){vec2 n=vec2(solid(k+vec2(.4,0.))-solid(k-vec2(.4,0.)),solid(k+vec2(0.,.4))-solid(k-vec2(0.,.4)))/.8;float l=.60+.34*dot(n,vec2(-.58,-.81))-float(i)*.018;wall=vec4(vec3(.86,.93,.94)*l,1.)*d;}}}
+ if(cover<=0.){float hole=clamp(.5+(7.6-length(m-vec2(0.,-253.3)))/px,0.,1.)*.30;o=wall+vec4(0.,0.,0.,hole)*(1.-wall.a);return;}
+ vec2 q=m+vec2(180.,270.),b=abs(m)-vec2(180.,270.)+round_;float sd=box(m);vec2 hq=m-vec2(0.,-253.3);float hd=max(length(hq)-7.6,0.);
+ vec2 out_=sign(m)*(b.x>0.&&b.y>0.?normalize(b):b.x>b.y?vec2(1,0):vec2(0,1)),g=out_*smoothstep(-2.6,-.1,sd)*.85-hq/max(length(hq),.1)*smoothstep(1.7,.1,hd)*.8;
+ float e=max(px,.45);g-=vec2(ink(q+vec2(e,0))-ink(q-vec2(e,0)),ink(q+vec2(0,e))-ink(q-vec2(0,e)))*.13;                       // the edge of the print
+ float on=ink(q);g+=(vec2(vn(q*1.9),vn(q*1.9+40.))-.5)*(.012+.030*on)*smoothstep(1.2,.3,px);                                     // the skin of the plastic; the print is a little rougher
+ g+=.034*vec2(sin(q.y/83.+seed)+.6*sin((q.x+q.y)/61.),cos(q.x/71.+seed*2.)+.6*cos((q.x-q.y)/77.));                              // it is never quite flat
+ vec2 r=2.*(g+tilt*.34)+m/330.,L=vec2(-.62,-.86),hv=r-L;
+ // what the plastic mirrors: the bright water above, which moves
+ vec2 w=r*2.6+vec2(time*.10,-time*.07);w+=.45*vec2(sin(w.y*2.1+time*.9),cos(w.x*1.9-time*.8));float net=pow(1.-abs(sin(w.x*1.7+.8*sin(w.y*1.3))*cos(w.y*1.5)),3.);
+ float s=dot(r,vec2(-.585,-.811)),band=smoothstep(.42,.80,s)*(1.-smoothstep(1.02,1.42,s)),thin=smoothstep(-.52,-.44,s)*(1.-smoothstep(-.36,-.26,s))*.5,spec=band*(.30+.30*net)+thin*(.16+.18*net)+.05*net*smoothstep(-.6,.6,s);
+ // wear: most of the scratches lie near the edges and in some worn places
+ float worn=clamp(smoothstep(.42,.75,vn(q/62.+seed*3.))*.8+smoothstep(-26.,-2.,sd)*.6+.22,0.,1.);
+ vec2 k=marks(q,64.,.4,.55,.17,hv)+marks(q+19.,47.,1.9,.5*worn+.12,.15,hv)+marks(q+7.,29.,2.7,.75*worn,.12,hv)+marks(q+3.,17.,1.1,.8*worn,.10,hv)+marks(q+11.,11.,.2,.7*worn*worn,.09,hv);
+ float haze=worn*worn*vn(q*.9)*.05,near_=exp(-dot(hv,hv)*.35),glint=k.x*(.12+.85*near_);
+ float lit=dot(normalize(vec3(g+tilt*.20,1.)),vec3(-.36,-.50,.788)),dark=clamp((.815-lit)*.95+.012,0.,.55)+k.y*.085+haze*.4;
+ float p=clamp(spec*(1.-haze*4.)+glint+haze*near_+smoothstep(.55,.85,dot(g,vec2(-.585,-.811)))*.5,0.,1.);vec4 t=texture(I,q/vec2(360.,540.));vec3 c=mix(vec3(1.),vec3(.945,.965,.96),dot(q,vec2(.25,.55))/390.)*(1.-t.a)+t.rgb;c=c*(1.-dark)*(1.-p)+p*vec3(1.,.995,.975);
+ o=vec4(c,1.)*cover+wall*(1.-cover);}`;
+  let c = null, G = null, u = null, texs = [];
+  const start = () => { c = document.createElement('canvas'); G = c.getContext('webgl2', { premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true }); if (!G) return false; const p = G.createProgram(); for (const [t, s] of [[G.VERTEX_SHADER, VS], [G.FRAGMENT_SHADER, FS]]) { const x = G.createShader(t); G.shaderSource(x, s); G.compileShader(x); if (!G.getShaderParameter(x, G.COMPILE_STATUS)) throw new Error(G.getShaderInfoLog(x)); G.attachShader(p, x); }
+    G.linkProgram(p); G.useProgram(p); u = new Proxy({}, { get: (o, n) => n in o ? o[n] : o[n] = G.getUniformLocation(p, n) }); texs = []; return true; };
+  return {
+    // the print of card i. Where there is ink, the surface is higher
+    print(i, from) { if (G && G.isContextLost()) G = null; if (!G && !start()) return; if (!texs[i]) texs[i] = G.createTexture(); G.bindTexture(G.TEXTURE_2D, texs[i]); G.pixelStorei(G.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); G.texImage2D(G.TEXTURE_2D, 0, G.RGBA, G.RGBA, G.UNSIGNED_BYTE, from); G.generateMipmap(G.TEXTURE_2D); for (const [a, b] of [[G.TEXTURE_MIN_FILTER, G.LINEAR_MIPMAP_LINEAR], [G.TEXTURE_WRAP_S, G.CLAMP_TO_EDGE], [G.TEXTURE_WRAP_T, G.CLAMP_TO_EDGE]]) G.texParameteri(G.TEXTURE_2D, a, b); },
+    draw(i, to, rect, time, corner, lean) { if (!G || G.isContextLost()) return false; if (!texs[i]) return true; if (c.width !== to.width || c.height !== to.height) { c.width = to.width; c.height = to.height; } G.viewport(0, 0, c.width, c.height); G.bindTexture(G.TEXTURE_2D, texs[i]); G.uniform4f(u.rect, ...rect); G.uniform2f(u.tilt, TILT.x, TILT.y); G.uniform1f(u.px, rect[2] / c.width); G.uniform1f(u.time, time); G.uniform1f(u.seed, i * 13 + 4); G.uniform1f(u.round_, corner); G.uniform1f(u.lean, lean); G.drawArrays(G.TRIANGLES, 0, 3); const g = to.getContext('2d'); g.globalCompositeOperation = 'copy'; g.drawImage(c, 0, 0); return true; }
+  };
+})();
 const GUIDE = (() => {
   const NAMES = { nassau: 'Nassau Grouper', blackgrouper: 'Black Grouper', tiger: 'Tiger Grouper', yellowfin: 'Yellowfin Grouper', redhind: 'Red Hind', coney: 'Coney', graysby: 'Graysby', yellowtail: 'Yellowtail Snapper', mutton: 'Mutton Snapper', lane: 'Lane Snapper', graysnapper: 'Gray Snapper', schoolmaster: 'Schoolmaster', dogsnapper: 'Dog Snapper',
     stoplight: 'Stoplight Parrotfish', stoplight2: 'Stoplight Parrotfish (young)', queenparrot: 'Queen Parrotfish', princess: 'Princess Parrotfish', princess2: 'Princess Parrotfish (young)', redband: 'Redband Parrotfish', rainbowparrot: 'Rainbow Parrotfish', blueparrot: 'Blue Parrotfish', midnight: 'Midnight Parrotfish', whitegrunt: 'White Grunt', frenchgrunt: 'French Grunt', bluegrunt: 'Bluestriped Grunt', margate: 'Margate',
@@ -23,22 +84,32 @@ const GUIDE = (() => {
   // The grey shape of a fish, w wide, with its middle at 0,0
   const paths = {}; function shape(g, n, w) { const [a, b, p] = SHAPES[n], k = w / a; g.save(); g.scale(k, k); g.translate(-a / 2, -b / 2); g.fillStyle = '#b4bec1'; g.fill(paths[n] ||= new Path2D(p)); g.restore(); }
   function draw(i) {
-    const c = $('cards').children[i].querySelector('canvas'), S = Math.min((devicePixelRatio || 1) * 1.9, 5.6); if (c.width !== (CW * S | 0)) { c.width = CW * S | 0; c.height = CH * S | 0; }
+    const c = document.createElement('canvas'), S = Math.min((devicePixelRatio || 1) * 1.9, 5.6); c.width = CW * S | 0; c.height = CH * S | 0;
     const g = c.getContext('2d'); g.setTransform(S, 0, 0, S, 0, 0); g.clearRect(0, 0, CW, CH); g.imageSmoothingQuality = 'high'; const list = spots[i] ||= plan(PLACE[i]);
     // the title, and a sand dollar as the mark of the maker
     g.fillStyle = '#17242c'; g.textAlign = 'center'; g.font = `italic 700 20px ${FONT}`; g.fillText('Reef Life', 160, 44); g.fillText('of the Caribbean', 160, 65); g.font = `700 9px ${FONT}`; g.fillText('CARD ' + 'AB'[i], 36, 69);
     g.save(); g.translate(36, 37); g.fillStyle = '#1d5c7c'; g.beginPath(); g.arc(0, 0, 21, 0, 7); g.fill(); g.fillStyle = '#f7faf8'; g.beginPath(); for (let a = 0; a < 63; a++) { const t = a / 10, r = 15.5 + .7 * Math.cos(t * 5); g.lineTo(Math.sin(t) * r, -Math.cos(t) * r); } g.fill(); g.fillStyle = '#1d5c7c'; for (let k = 0; k < 5; k++) { g.save(); g.rotate(k * Math.PI * .4); g.beginPath(); g.ellipse(0, -6, 1.6, 4.4, 0, 0, 7); g.lineWidth = .7; g.strokeStyle = '#1d5c7c'; g.stroke(); g.rotate(Math.PI * .2); g.beginPath(); g.ellipse(0, -11.6, .8, 2.3, 0, 0, 7); g.fill(); g.restore(); } g.restore();
     for (const f of list) { g.save(); g.translate(f.x, f.y); g.rotate(f.turn); if (img && seen.includes(f.n)) g.drawImage(img, ...CARDS.at[f.n], -f.w / 2, -f.h / 2, f.w, f.h); else shape(g, f.n, f.w); g.restore(); g.fillStyle = seen.includes(f.n) ? '#17242c' : '#7d898e'; g.font = `700 7.6px ${FONT}`; g.textAlign = 'center'; f.lines.forEach((t, k) => g.fillText(t, clamp(f.named, 8 + g.measureText(t).width / 2, CW - 8 - g.measureText(t).width / 2), f.y + f.h / 2 + 7.5 + k * 8.2)); }
-    for (const f of list) if (fresh.includes(f.n)) pencil(g, f.x, f.y + f.lines.length * 4, Math.min(f.w * .60 + 3, 100), f.h * .5 + 9 + f.lines.length * 4, hash(f.n));
+    for (const f of list) if (fresh.includes(f.n)) pencil(g, f.x, f.y + f.lines.length * 4, Math.min(f.w * .60 + 3, 100), f.h * .5 + 9 + f.lines.length * 4, hash(f.n)); SHINE.print(i, c); c.width = c.height = 1;      // the phone gets this memory back
+  }
+  // Each picture while the bag is open: the card leans as you tilt the phone, its thick edge and its shadow move, and the light goes over it.
+  // part: the part of the card that the light picture covers, in units of the card. When a fish is near, it covers only what you see, so it stays sharp
+  const ALL = [-12, -12, CW + 24, CH + 24]; let clock = 0, part = ALL, partT = 0;
+  function tick(dt) {
+    clock += dt; if (!made) return; const p = parseFloat($('cards').style.getPropertyValue('--p')) || 0; [...$('cards').children].forEach((s, i) => { const away = Math.abs(i + 1 - p), was = s.shown_; s.shown_ = away < .98 || page === i + 1 || was && clock - was < .5 ? (away < .98 || page === i + 1 ? clock : was) : 0; if (!s.shown_) return;
+      const card = s.firstChild, [shade, c] = card.children, mine = page === i + 1, near_ = zoomed && mine; shade.style.transform = `translate(${(-TILT.x * 9).toFixed(1)}px,${(-TILT.y * 9).toFixed(1)}px)`;
+      const w = card.offsetWidth, k = Math.min(devicePixelRatio || 1, 2) * (mine && part.z || 1), q = mine ? part : ALL, W = Math.round(q[2] / CW * w * k), H = Math.round(q[3] / CW * w * k); if (c.width !== W || c.height !== H || c.q !== q) { c.q = q; c.width = W; c.height = H; c.style.cssText = `left:${q[0] / CW * 100}%;top:${q[1] / CH * 100}%;width:${q[2] / CW * 100}%;height:${q[3] / CH * 100}%`; }
+      if (!SHINE.draw(i, c, q, clock, 12 / w * CW, near_ ? .09 : .17)) { pics = []; go(page); } });
   }
   // Bring the card near, with fish n in the middle; without n: show all of it
   function near(i, n) {
-    const card = $('cards').children[i] && $('cards').children[i].querySelector('.card'); if (!card) return; const f = n && spots[i] && spots[i].find(f => f.n === n); zoomed = f ? n : null; if (!f) { card.style.transform = ''; return; }
+    const card = $('cards').children[i] && $('cards').children[i].querySelector('.card'); if (!card) return; const f = n && spots[i] && spots[i].find(f => f.n === n); zoomed = f ? n : null; if (i === page - 1) clearTimeout(partT); if (!f) { card.style.transform = ''; const all = () => part = ALL; if (part.z) partT = setTimeout(all, 620); else all(); return; }
     const w = card.offsetWidth, h = card.offsetHeight, kx = w / CW, W = innerWidth, H = document.body.clientHeight, box = card.offsetParent; let z = NEAR; z = Math.min(z, W / (f.w * kx * 1.28)); const mx = Math.max(0, (w * z - W) / 2 + 16), my = Math.max(0, (h * z - H * .74) / 2 + 16), x = clamp((w / 2 - f.x * kx) * z, -mx, mx), y = clamp((h / 2 - (f.y + 6) * kx) * z, -my, my);
     card.style.transform = `translate(${x}px,${y}px) scale(${z})`;
+    { const u = kx * z, a = Math.max(-12, CW / 2 - (x + W / 2) / u - 8), b = Math.max(-12, CH / 2 - (y + H * .56) / u - 14), e = Math.min(CW + 12, CW / 2 - (x - W / 2) / u + 8), f = Math.min(CH + 12, CH / 2 - (y - H * .56) / u + 14); part = [a, b, e - a, f - b]; part.z = z; }
   }
   function make() {
-    made = true; $('cards').replaceChildren(...PAGES.map(() => { const s = document.createElement('section'); s.innerHTML = '<div class="card"><canvas></canvas><i class="hole"></i><i class="gloss"></i></div>'; return s; }));
+    made = true; $('cards').replaceChildren(...PAGES.map(() => { const s = document.createElement('section'); s.innerHTML = '<div class="card"><i class="shade"></i><canvas></canvas></div>'; return s; }));
     $('dots').replaceChildren(...[0, ...PAGES].map(() => document.createElement('i'))); const c = $('cards');
     c.onpointerdown = e => { if (press) return; press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, on: e.target }; try { c.setPointerCapture(e.pointerId); } catch (_) { } };
     c.onpointermove = e => { if (!press || press.id !== e.pointerId) return; const dx = e.clientX - press.x, dy = e.clientY - press.y; if (!press.way && Math.hypot(dx, dy) > 8) press.way = Math.abs(dx) > Math.abs(dy) ? 'side' : 'down'; if (press.way === 'side') side(dx); else if (press.way) cb.pull(Math.max(0, dy), true); };
@@ -61,7 +132,7 @@ const GUIDE = (() => {
     back() { if (!page || !zoomed) return false; near(page - 1); return true; },
     // the picture of one fish, for the moment when you tap it
     picture(n, w) { const [a, b] = SHAPES[n], c = document.createElement('canvas'); c.width = w; c.height = w * b / a; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; if (img) g.drawImage(img, ...CARDS.at[n], 0, 0, c.width, c.height); else { g.translate(c.width / 2, c.height / 2); shape(g, n, w); } return c; },
-    open(list, news, name, back) { seen = list; fresh = news; cb = back; press = null; pics = []; if (!made) make(); page = name ? find(name) + 1 : 0; for (let k = 0; k < PAGES.length; k++) near(k); go(page); },
+    tick, open(list, news, name, back) { seen = list; fresh = news; cb = back; press = null; pics = []; if (!made) make(); page = name ? find(name) + 1 : 0; for (let k = 0; k < PAGES.length; k++) near(k); go(page); },
     resize() { if (page) { near(page - 1); draw(page - 1); } },
     wheel(e) { if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) return; const t = performance.now(); if (t - rollT > 160) rolled = 0; rollT = t; if (rolled === 1e9) return; rolled += e.deltaX; if (Math.abs(rolled) > 40) { go(page + Math.sign(rolled)); rolled = 1e9; } }
   };

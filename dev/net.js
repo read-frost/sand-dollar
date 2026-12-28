@@ -196,7 +196,7 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
   function wheel(e) { if (!grid) cb.wheel(e); if (!grid || !grid.to) return; e.preventDefault(); grid.at = clamp(grid.at + e.deltaY * (e.deltaMode ? 24 : 1), 0, most()); grid.v = 0; }
 
   // One picture for each find, with its soft shadow already in it
-  function stamp(p, quick) { const d = p.R * 256 / 98, m = 10, c = mk(Math.ceil((d + m * 2) * dpr)), q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.shadowColor = 'rgba(8,38,52,.55)'; q.shadowBlur = 5 * dpr; q.shadowOffsetY = 2.4 * dpr; q.drawImage(p.pic(quick ? 1 : d * dpr), m * dpr, m * dpr, d * dpr, d * dpr); p.img = c; p.size = d + m * 2; p.rough = quick && d * dpr > 170; }
+  function stamp(p, quick) { const d = p.R * 256 / 98, m = 10, c = mk(Math.ceil((d + m * 2) * dpr)), q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.shadowColor = 'rgba(8,38,52,.55)'; q.shadowBlur = 5 * dpr; q.shadowOffsetY = 2.4 * dpr; q.drawImage(p.pic(quick ? 1 : d * dpr), m * dpr, m * dpr, d * dpr, d * dpr); p.img = c; p.size = d + m * 2; if (!calm) p.hi = [[.30, .26], [.72, .70]].map(([x, y]) => { const n = Math.ceil(c.width / 2), k = mk(n), z = k.getContext('2d'), e = m * dpr / 2; z.drawImage(p.pic(1), e, e, n - e * 2, n - e * 2); z.globalCompositeOperation = 'source-in'; const l = z.createRadialGradient(n * x, n * y, 0, n * x, n * y, n * .46); l.addColorStop(0, '#fffdf4'); l.addColorStop(.35, '#fffdf499'); l.addColorStop(1, '#fffdf400'); z.fillStyle = l; z.fillRect(0, 0, n, n); return k; }); p.rough = quick && d * dpr > 170; }
   const body = o => { const p = Object.assign({ x: 0, y: 0, vx: 0, vy: 0, a: 0, R: o.rad * B.k }, o); stamp(p, true); return p; };      // first the small picture; large finds become sharp one at a time when the bag is open
   // ---------- groups: one row for each type, the finds lie over each other like a hand of cards, with the number of that type beside them ----------
   const hash = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
@@ -209,10 +209,11 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
     }); items = on_.flatMap(r => r.items); still = 0;
   }
   function step(dt) {
-    let most = 0; for (const p of items) { if (p === held) continue; const lag = 55 + 25 * hash(p.r.s); p.vx += ((p.tx - p.x) * lag - p.vx * 12 - 900 * sway) * dt; p.vy += ((p.ty - p.y) * lag - p.vy * 12) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a += (p.ta - p.a) * Math.min(1, dt * 7); most = Math.max(most, Math.hypot(p.vx, p.vy), Math.abs(p.tx - p.x)); }
+    let most = 0; for (const p of items) { if (p === held) continue; const lag = 55 + 25 * hash(p.r.s), slide = calm ? 0 : 230 + 380 * hash(p.r.s + 7); p.vx += ((p.tx - p.x) * lag - p.vx * 12 - 900 * sway + TILT.x * slide) * dt; p.vy += ((p.ty - p.y) * lag - p.vy * 12 + TILT.y * slide * .6) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a += (p.ta + (calm ? 0 : TILT.x * .16 * (hash(p.r.s + 9) - .2)) - p.a) * Math.min(1, dt * 7); most = Math.max(most, Math.hypot(p.vx, p.vy), Math.abs(p.vx) * .5); }
     for (const r of rows) { r.sx += (r.nx - r.sx) * Math.min(1, dt * 8); r.sy += (r.ny - r.sy) * Math.min(1, dt * 8); } return most;
   }
-  function place(p, x, y, s = 1, al = 1, a = p.a) { const c = Math.cos(a) * s * dpr, n = Math.sin(a) * s * dpr; g.globalAlpha = al; g.setTransform(c, n, -n, c, x * dpr, y * dpr); g.drawImage(p.img, -p.size / 2, -p.size / 2, p.size, p.size); g.globalAlpha = 1; }
+  function place(p, x, y, s = 1, al = 1, a = p.a) { const c = Math.cos(a) * s * dpr, n = Math.sin(a) * s * dpr; g.globalAlpha = al; g.setTransform(c, n, -n, c, x * dpr, y * dpr); g.drawImage(p.img, -p.size / 2, -p.size / 2, p.size, p.size);
+    if (p.hi) { const x_ = TILT.x * Math.cos(a) + TILT.y * Math.sin(a), y_ = TILT.y * Math.cos(a) - TILT.x * Math.sin(a), v = x_ * .6 + y_ * .8; for (const i of [0, 1]) { const k = Math.min(.62, Math.max(0, (i ? v : -v) * 1.15 + (i ? -.03 : .07))); if (k > .015) { g.globalAlpha = al * k; g.drawImage(p.hi[i], -p.size / 2, -p.size / 2, p.size, p.size); } } } g.globalAlpha = 1; }      // hi: the light on it. It goes from side to side as you tilt the phone
   function number(v, x, y, px, al = 1, side = 'center') { if (!(al > .01)) return; g.globalAlpha = Math.min(1, al); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = `400 ${px}px ui-rounded,Digits,system-ui,sans-serif`; g.textAlign = side; g.textBaseline = 'middle'; g.shadowColor = 'rgba(8,38,92,.60)'; g.shadowBlur = 6 * dpr; g.fillStyle = px > 20 ? '#e8f6ff' : '#c4e6ff'; g.fillText(v, x, y); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }
   // The cloth gives way when the bag moves: it goes first where your finger pulls it, and the rest comes after. Then it swings back.
   let off = null, bend = 0, bendV = 0, grip = 0, by = 0, speed = 0, leaving = false, nr = 1;
@@ -236,12 +237,12 @@ vec2 a=p-d;vec4 c=texture(T,vec2((a.x+m)/size.x,a.y/size.y));float s=(fold(p+vec
   }
   let rest = 0;
   function frame(now) {
-    if (!on) return; const dt = Math.min(.034, (now - last) / 1000 || .016); last = now; clock += dt; slip = Math.abs(slipTo - slip) < .001 || sliding || calm ? slipTo : slip + (slipTo - slip) * Math.min(1, dt * 11);
+    if (!on) return; const dt = Math.min(.034, (now - last) / 1000 || .016); last = now; clock += dt; if (!calm) { TILT.step(dt); if (TILT.moved > .0015) still = 0; } if (cb.tick) cb.tick(calm ? 0 : dt); slip = Math.abs(slipTo - slip) < .001 || sliding || calm ? slipTo : slip + (slipTo - slip) * Math.min(1, dt * 11);
     if (grid) { if (press && press.cell && !press.moved && !held && grid.to && now - press.at > 280) lift(press.cell); stepGrid(dt); }
     if (held) { const kx = press.x - skew(press.y) - press.gx, ky = press.y - press.gy, px = held.x; held.x += (kx - held.x) * Math.min(1, dt * 26); held.y += (ky - held.y) * Math.min(1, dt * 26); held.vx = held.vx * .7 + (held.x - px) / dt * .3; if (!calm && held.y > B.y) swayV += (held.x - px) * .00022; still = 0; }
-    if (!calm) { swayV += (-(sway - Math.sin(clock * 1.1) * .0022) * 15 - swayV * 1.7) * dt; sway = clamp(sway + swayV * dt, -.03, .03); if (Math.abs(swayV) > .02) still = 0; }
+    if (!calm) { swayV += (-(sway - Math.sin(clock * 1.1) * .0022 - TILT.x * .020) * 15 - swayV * 1.7) * dt; sway = clamp(sway + swayV * dt, -.03, .03); if (Math.abs(swayV) > .02) still = 0; }
     { nr += ((leaving || by > 6 ? 0 : 1) - nr) * Math.min(1, dt * (leaving || by > 6 ? 22 : 7)); speed *= 1 - Math.min(1, dt * 9); if (!calm) for (let i = 0; i < 2; i++) { const to = leaving ? 58 : clamp(by * .10 + speed * .045, -34, 62); bendV += ((to - bend) * 190 - bendV * 13) * dt / 2; bend += bendV * dt / 2; } }
-    if (!calm) { const f = Math.cos(clock * SWELL - .6) * .085 + Math.sin(clock * 2.3) * .025 - swayV * .9; angV += ((f - ang) * 9 - angV * 1.5) * dt; ang = clamp(ang + angV * dt, -.3, .3); tail += (ang * 1.35 - tail) * Math.min(1, dt * 3.2); }
+    if (!calm) { const f = Math.cos(clock * SWELL - .6) * .085 + Math.sin(clock * 2.3) * .025 - swayV * .9 - TILT.x * .30; angV += ((f - ang) * 9 - angV * 1.5) * dt; ang = clamp(ang + angV * dt, -.3, .3); tail += (ang * 1.35 - tail) * Math.min(1, dt * 3.2); }
     shown = filled ? Math.min(1, shown + dt * 3) : 0; if (still < 24) { const m = Math.max(step(dt / 2), step(dt / 2)); still = m < 1 ? still + 1 : 0; }
     if (shown >= 1 && !leaving && !press && ++rest > 5) { const p = items.findLast(p => p.rough); if (p) { rest = 0; stamp(p); } }
     for (const p of items) if (p.in != null) { p.in += dt * 3; if (p.in >= 1) p.in = null; }
