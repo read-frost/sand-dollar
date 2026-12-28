@@ -93,8 +93,8 @@ vec4 bitsAt(vec2 at,vec2 go,float n,float much,float off,float s_,int kind){vec2
 // Broken coral that covers the ground: a picture of many old branches that lie over each other (rubblePicture in game.js). rgb: colour, a: height. It is used at two angles, so you do not see that it repeats.
 uniform sampler2D RUBB;
 float rubH(vec2 p,bool two,float l){return textureLod(RUBB,two?vec2(p.x+p.y,p.x-p.y)*9./W+.37:p*12./W,l).a;}
-uniform sampler2D CC,CH;   // the finished picture of the corals and the rock: CC its colour, CH.r its height, CH.g how much of this point it covers
-void main(){vec4 reef_=texelFetch(CH,ivec2(gl_FragCoord.xy),0);if(reef_.g>.996){o=vec4(texelFetch(CC,ivec2(gl_FragCoord.xy),0).rgb,1);tall=vec4(reef_.r,0,0,1);return;}
+uniform highp sampler2DArray CC,CH;ivec3 half_(){ivec2 p=ivec2(gl_FragCoord.xy);int h=textureSize(CH,0).y;return ivec3(p.x,p.y%h,p.y/h);}   // the finished picture of the corals and the rock, in two halves: CC its colour, CH.r its height, CH.g how much of this point it covers
+void main(){ivec3 here_=half_();vec4 reef_=texelFetch(CH,here_,0);if(reef_.g>.996){o=vec4(texelFetch(CC,here_,0).rgb,1);tall=vec4(reef_.r,0,0,1);return;}
  vec2 rel=vec2(uv.x-.5,.5-uv.y)*view;rel=vec2(rel.x*rot.x-rel.y*rot.y,rel.x*rot.y+rel.y*rot.x);vec2 p=cam+rel;vec4 m=vec4(0);
  const float rock=0.,high=0.;
  // Ridges have height: high points look nearer to you, so they shift when you swim over them.
@@ -202,7 +202,7 @@ void main(){vec4 reef_=texelFetch(CH,ivec2(gl_FragCoord.xy),0);if(reef_.g>.996){
 
  {vec4 l=textureLod(LAYS,p/W,0.);c*=mix(vec3(1),vec3(.50,.56,.64),smoothstep(.25,.75,max(l.r,l.g)));}   // below a ledge less light comes from the water
  {vec2 sr=p-cam;sr=vec2(sr.x*rot.x+sr.y*rot.y,sr.y*rot.x-sr.x*rot.y);c*=mix(vec3(.52,.56,.60),vec3(1.),sunSoft(sr,tall.r*110.));}
- o=vec4(texelFetch(CC,ivec2(gl_FragCoord.xy),0).rgb+c*(1.-reef_.g),1);tall=vec4(reef_.r+tall.r*(1.-reef_.g),0,0,1);}`;
+ o=vec4(texelFetch(CC,here_,0).rgb+c*(1.-reef_.g),1);tall=vec4(reef_.r+tall.r*(1.-reef_.g),0,0,1);}`;
 
 // The reef does not change, so each part of it is calculated one time, in blocks, and kept (keepFloor in game.js). Three pictures:
 // o SHAPE: above 0 = rock, how far it hangs over, how much lace, level. o1 FACE: slope x, y, light areas, dark areas. o2 LIES: how closed in, pile of sand, sand on the rock, low rock
@@ -487,8 +487,8 @@ void draw_(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
  if(col.r<0.)o=vec4((vec3(.05,.085,.13)*s.a+(kind==1?s.rgb*(1.-s.a)*1.3:vec3(0)))*col.a,s.a*col.a);   /* the shadow of a thin shell has some of its colour */ else{o=vec4(s.rgb*(kind==1?vec3(1):col.rgb),s.a)*col.a;
   float z=hi.y+hi.z*(kind==2?max(0.,1.-w.y*w.y*18.):max(0.,1.-dot(w,w)));tall=vec4(z/110.,0,0,1)*s.a*col.a;}}
 // What swims below a branch is hidden there; what lies on the sand is hidden by all of the reef. below: 1 = these things lie on the sand
-uniform sampler2D CH;uniform float below;
-void main(){float hide=0.;if(k.x<4.5||k.x>6.5){vec2 h=texelFetch(CH,ivec2(gl_FragCoord.xy),0).rg;hide=h.g*(below>.5||h.r*110.>(hi.y+.3)*h.g?1.:0.);if(hide>.99)discard;}draw_();o*=1.-hide;tall*=1.-hide;}`;
+uniform highp sampler2DArray CH;uniform float below;
+void main(){float hide=0.;if(k.x<4.5||k.x>6.5){ivec2 p=ivec2(gl_FragCoord.xy);int H_=textureSize(CH,0).y;vec2 h=texelFetch(CH,ivec3(p.x,p.y%H_,p.y/H_),0).rg;hide=h.g*(below>.5||h.r*110.>(hi.y+.3)*h.g?1.:0.);if(hide>.99)discard;}draw_();o*=1.-hide;tall*=1.-hide;}`;
 
 // Light on the sea floor. A flat sheet of sunlight (a grid) goes through moving waves and is bent; where the sheet folds over itself, the light adds up.
 // This is how the light net in real water is made. The picture is one tile that repeats over the sea.
@@ -673,6 +673,7 @@ vec2 turned(vec2 v){return vec2(v.x*rot.x-v.y*rot.y,v.x*rot.y+v.y*rot.x);}
 void main(){vec2 e=uv-.5;float r2=dot(e,e);
  vec2 sc=sc_+gone,p=cam+sc;vec3 sl=sl_;vec2 from=vec2(sc.x*rot.x+sc.y*rot.y,sc.y*rot.x-sc.x*rot.y)/view;from=vec2(.5+from.x,.5-from.y);
  vec2 u=clamp(from+wob,.001,.999);
+ {float h0=texture(H,u).r*110.;vec2 g=gone*h0/(eye-h0);u=clamp(u+vec2(g.x*rot.x+g.y*rot.y,g.x*rot.y-g.y*rot.x)/view,.001,.999);}   // high things are nearer to you, so they pass by faster
  vec3 c=texture(S,u).rgb;
  if(sharp>.01){vec2 t=1./vec2(textureSize(S,0));vec3 a1=texture(S,u+vec2(t.x,0)).rgb,a2=texture(S,u-vec2(t.x,0)).rgb,a3=texture(S,u+vec2(0,t.y)).rgb,a4=texture(S,u-vec2(0,t.y)).rgb;   // small details get more contrast, but never brighter or darker than the points beside them
   vec3 lo=min(min(a1,a2),min(a3,a4)),hi=max(max(a1,a2),max(a3,a4)),room=(hi-lo)*.35;c=clamp(c+(c-(a1+a2+a3+a4)*.25)*sharp,min(c,lo-room),max(c,hi+room));}
