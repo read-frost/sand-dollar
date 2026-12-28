@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-dev="23"><head><meta charset="utf-8">
+<html lang="en" data-dev="24"><head><meta charset="utf-8">
 <title>Sand dollars dev</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <script>
@@ -9,15 +9,11 @@
   root.style.setProperty('--H', tall - page < 130 ? tall + 'px' : '100%'); if (scrollY) scrollTo(0, 0); };
   fit(); for (const t of ['resize', 'pageshow', 'scroll']) addEventListener(t, fit); addEventListener('orientationchange', () => setTimeout(fit, 300)); for (const t of [100, 600, 2000]) setTimeout(fit, t); })();
 </script>
-<script>
-// If the last start did not come to its end (the phone stopped it), this one does less work. START.last: how far the last one came
-window.START = (() => { const K = 'sand-dollar-start', get = () => { try { return JSON.parse(localStorage[K] || '{}'); } catch (_) { return {}; } }, put = o => { try { localStorage[K] = JSON.stringify(o); } catch (_) { } }, was = get(), fails = was.at ? (was.fails || 0) + 1 : 0; let on = true;
-  const s = { fails, last: was.at || '', at(t) { if (on) put({ at: t, fails }); }, done() { on = false; put({}); } }; s.at('files'); addEventListener('pagehide', () => { if (on) put(fails ? { fails: 0 } : {}); }); return s; })();
-</script>
 <meta name="robots" content="noindex"><meta name="theme-color" content="#7cc4cf">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Sand dev">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-180.png">
+<script>try { const k = 'sand-dollar-start', v = localStorage[k]; if (v && v !== '{}') { localStorage['sand-dollar-start-23'] = v; localStorage.removeItem(k); } window.LAST = localStorage['sand-dollar-start-23'] ? 'v23 stopped: ' + localStorage['sand-dollar-start-23'] : 'v23 stopped: no record'; } catch (_) { }</script>
 <style>
 /* The numbers: Nunito (only 0 to 9), Copyright 2014 The Nunito Project Authors, SIL Open Font License 1.1, https://scripts.sil.org/OFL */
 @font-face{font-family:Digits;font-weight:300;src:url(data:font/woff2;base64,d09GMgABAAAAAAWcAA8AAAAACiQAAAVCAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGyAcMAZgP1NUQVREADQRCAqKJIhWATYCJAMaCxgABCAFg3wHIAwHGzwICI7DdDstHziJBEbLh38v+3OTVPHKKZEBqynkqYzdJ/JL1BDG7vYP8wA0TcD7/+9V/Tdj2Y+FxxLdGuCI/Nx/3sveNjs3jY2lCtdqc4KMMUEKVNAWiGumUyARE132+V5yqSPDki1HBgHA4qTTSFxCWh5cwQCAwwEAAKYOEoL+voN3qLsVp5+9tx2nNYDdGYohQXACqGWqCEAqnw+pwMl44OJIgH92vC8eQxjz/vL/pcDoSRCqIp9Sj++koEFA4AoKwEHGeA0ZaGjsJQB+ePETrMRA1gfoULjNpYh7aqAC9IIIcpaBAgyQgLm1aNi/hF5SZgmIUQkJAY7B4TVkIA8CVDqGQHiAKpch5L45DUrklcDIM056X/mowgvsPuzLr5OpN97gVl7D5KuvFqy8QaZeZ5dfxeRr3PJZMnWO45y4vN1rzp698EjhuXPcyh6Yb3Zyl8XgBs4ZekUaNe2u3gtg/6MheSqH5xFBsqh9+fXIsxecO3ftoftfg+JvPCkMsXE4MwnjHL57VfFFHQnnsyvaEX75GjIFZRvOXUulq0GV4mMfzQU0V0sSwYXwMPWdD9rdjeejiRRU4yn21kzdYuwCT9mIvfNF+WsOP7I0vQqwVzppd5CQkKKv5VPTBUdawFdCIkQPNgahfhNG8GHtjNzlUOkweGMov0/hq6vIEu4yWYj1S/OZ7dUSOkygy8DwfbcOGC5tyc4cHLr7jj7D5ZZFMgylhXsXXVKwXcazOxdftH9FXCD8Lwj/CislnpvVZ+UHM7P3lir3fmO5b6W+KfFbQfxOxMSB6DpR/9W/xaHVOlt6bKomT+k4t++BaFu/vc3fGlcRoOZaA05kG3Jv/vC7A3Xqf9C74T2eV561RT0oX/tC2SmtIVnpCI0rSshLFf/nhf/EBDXe0yc6JDwtOlnNP21fkJ/PyjlX2+pjiSn312SagpTE2y/gkvisiqRwQ1FdKK5ykhzSvCqJomvVSORLTW6cIMqv5EnfCcJ3Ut685Ah++5rDQffsQ2St3V6v9UdHP6Cc2yw/rdWl+PklhaXlV6aqaZ5fJH7Fij8I9dL/YpGPV2vW7L+wMswaU2nU1cTGGGvqTYhtTlem5bzWMq+1xMp61RZa46PrVysfkBfk9FO+8ZVx6nJjnUuqsaA4xBhVZTTU2GzG+hpTnCEs2d8vVaPxS0kOCFvYAL8Ub6rrbHC1E/tVTGnyvDIo/i8I/4lb0n8CG1Uc0Z3yl8CmtwdZCiIUh0gM/Yy3CWkVNqsppyEwPqE+kL+gNdAj8cPn+US3wsqUCEtBW1C6rqwsISmpLL6stDw+Kak8oSRHn6KsB9qKErMyixNttuJk/NfQGt/cpadNUoyFRSGmBWujY0x11aboivt7J6tJAf6pqubO8bgaZlNo1Ahep6ulLzhl95trqJTCf3Ol6S8B4J0jV78GAO9rrtY7ZEc048FwAJxBrSG8mb4kiNmH+/DL30WRX6GZIliMSRJOr0C8GHomBACHMk5oxgQIMdDay6BBGDcAVwA2LYGHK7QURDylpWHy8lQG1TrheFiNMzzi1YMAPEmYgYhztDRYUgHuZ9uIWB06DenWpEGjXgqNMCodRZ5GdRQZ+rRvvl4Vq8jieFOzOjW7zwat3KtRh249FH7hVu7VqYdFqFANIbyNm5FqIWoCbc6f7tChQas69Tq069UjVHvSmfxL2CjeoF7d7NIK/4056jTo08qum1YIgzAaVhkyZYhnDWY+GAqwjUBTQVOUcOMNAYV0Nk7Wy651ek2p2LrPviRoXFw5bsNJne8jjrnbmDUAAAA=) format("woff2")}
@@ -123,7 +119,7 @@ dialog::backdrop{background:none}
 <dialog id="shelf" tabindex="-1" autofocus aria-label="Your finds"><canvas id="behind" aria-hidden="true"></canvas><canvas id="net" role="img"></canvas><div id="cards"></div><div id="dots" aria-hidden="true"></div><button class="close" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" stroke="#f6fffb" stroke-width="2" stroke-linecap="round"><path d="M3 3l14 14M17 3 3 17"/></svg></button><button id="todeck" aria-label="Put your finds on the deck to dry"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="#f6fffb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="9" width="40" height="13" rx="1.5"/><rect x="4" y="26" width="40" height="13" rx="1.5"/><path d="M10 15.5h.01M38 15.5h.01M10 32.5h.01M38 32.5h.01M17 14c5-1.4 9 1.6 14 0M18 18c4 .8 7-.8 11 0M17 31c5 1.4 9-1.6 14 0M19 35c4-.8 7 .8 10 0" stroke-width="1.7"/></svg></button></dialog>
 <dialog id="deck" tabindex="-1" aria-label="The deck, where your finds dry"><canvas id="rail" role="img"></canvas><canvas id="look" aria-hidden="true"></canvas><button class="close" aria-label="Close"><svg width="29" height="29" viewBox="0 0 20 20" stroke="#5a3d28" stroke-width="2.1" stroke-linecap="round"><path d="M3 3l14 14M17 3 3 17"/></svg></button></dialog>
 <div id="nogl" role="img" aria-label="This game needs WebGL 2. Please use a current browser." hidden><svg width="90" height="90" viewBox="0 0 90 90"><circle cx="45" cy="45" r="42" fill="#ff6b52"/><path d="m24 34 12 12m0-12L24 46m30-12 12 12m0-12L54 46" stroke="#2a1016" stroke-width="6" stroke-linecap="round"/></svg></div>
-<script src="art.js?v=178aabb4"></script><script src="shaders.js?v=645c0c35"></script><script src="life.js?v=b803cc97"></script><script src="fish.js?v=dee7af1a"></script>
-<script src="net.js?v=c950b5b6"></script><script src="guide.js?v=3c00bd9e"></script><script src="look.js?v=2a8bf733"></script><script src="deck.js?v=0f91fdbb"></script><script src="sound.js?v=bb50513e"></script>
-<script src="world.js?v=53a5e06d"></script><script src="game.js?v=a2633f69"></script>
+<script src="art.js?v=178aabb4"></script><script src="shaders.js?v=97ded533"></script><script src="life.js?v=b803cc97"></script><script src="fish.js?v=dee7af1a"></script>
+<script src="net.js?v=f49c7b60"></script><script src="guide.js?v=e9521053"></script><script src="look.js?v=2a8bf733"></script><script src="deck.js?v=0f91fdbb"></script><script src="sound.js?v=bb50513e"></script>
+<script src="world.js?v=53a5e06d"></script><script src="game.js?v=8665bab2"></script>
 </body></html>
