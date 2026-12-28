@@ -661,7 +661,7 @@ void main(){uv=vec2(float(gl_VertexID&1)+float(gl_InstanceID%20),float(gl_Vertex
  // the slope itself: a side that looks to the sun is lighter, a side that looks away is darker
  vec3 n=normalize(vec3(sl_.yz*mix(290.,190.,d),1.));side_=clamp(1.+(dot(n,normalize(vec3(-normalize(sun)*.71,.71)))/.7071-1.)*mix(1.,.7,d),.62,mix(1.22,1.05,d));}`;
 const FS_WATER = `#version 300 es
-precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;out vec4 o;uniform sampler2D S,L,H,B,R,D,F,FH;uniform float shoal,eye,blur,sharp;uniform vec4 mb;uniform vec2 frame;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot,gone;   /* the camera of the picture S. It can be one frame old; gone: how far you have swum since */
+precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;out vec4 o;uniform sampler2D S,L,H,B,R,D,F,FH;uniform float shoal,eye,blur,sharp;uniform vec4 mb;uniform vec2 frame;uniform vec4 you;uniform vec2 rot1;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot,gone;   /* the camera of the picture S. It can be one frame old; gone: how far you have swum since */
 uniform float W,d,time,low,still,silty;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;   /* day: colour of the sunlight, and how low the sun is */
 const float T=6.2831853;
 // Clouds of sand: the sand in the water (H.g) is smooth. One pattern of swirls, which goes through all of it, gives it folds and torn edges.
@@ -685,10 +685,11 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
  vec2 q_=(u-.5)*frame,b_=mb.xy-(vec2(-q_.y,q_.x)*mb.z+q_*mb.w)/frame;{if(sharp<.01&&dot(b_,b_)>4e-7)c=(c+texture(S,u+b_*.25).rgb+texture(S,u-b_*.25).rgb+texture(S,u+b_*.5).rgb+texture(S,u-b_*.5).rgb)*.2;}   /* sharp is 0 while the blur is on: one of the two is enough. Motion blur: the way that this point moves over the screen: xy: you swim, z: you turn, w: you dive */
  // The light falls on the shape below: a high point catches it earlier, and a side that faces the sun gets more of it.
  vec2 sv=vec2(sun.x*rot.x+sun.y*rot.y,sun.x*rot.y-sun.y*rot.x)/view;vec2 hs=texture(H,u).rg;float h=hs.r*110.,slope=(texture(H,u+sv*7.).r*110.-h)/7.;
+ {vec2 v=sc_-you.xy,a=vec2(rot1.y,-rot1.x),n=vec2(rot1.x,rot1.y);v=vec2(dot(v,a),dot(v,n))/you.z;float a1=smoothstep(1.,0.,length((v-vec2(.1,0.))/vec2(1.,.55)))*.22,a2=smoothstep(1.,0.,length((v+vec2(.75,0.))/vec2(.8+you.w,.4)))*.13;c=mix(c,vec3(.05,.10,.20),a1+a2-a1*a2);}   /* your own shadow: soft, always with its head to the top of the screen */
  fish_(c,h,slope,clamp(fu+wob,.001,.999),b_);
- float cl=0.,face=0.,dust=0.,young=0.;if(silty>.5){vec3 a=texture(D,u).rgb;hs=a.rg;dust=a.g;young=min(a.b/max(a.g,.02),1.);}
- if(dust>.004){vec2 side=texture(D,u-sv*26.).rg;float top=clamp(hs.r/max(dust,.16),0.,1.);float n=.5+(folds(place+sc)-.5)*mix(.62,.10,smooth_)*smoothstep(.08,.75,dust);
-  if(young>.02){vec2 q=place+sc;q+=(vec2(vn(q/19.+time*.55),vn(q/19.+vec2(40.,9.)-time*.5))-.5)*21.;float f=vn(q/12.)*.50+vn(q.yx/5.6+30.)*.31+vn(q/2.7+60.)*.19;n=mix(n,.5+(f-.5)*3.6,young);}   /* new sand boils up in rough folds; in two seconds they are gone */
+ vec2 du=clamp(fu+wob,.001,.999);float cl=0.,face=0.,dust=0.,young=0.;if(silty>.5){vec3 a=texture(D,du).rgb;hs=a.rg;dust=a.g;young=min(a.b/max(a.g,.02),1.);}
+ if(dust>.004){vec2 side=texture(D,du-sv*26.).rg;float top=clamp(hs.r/max(dust,.16),0.,1.);float n=.5+(folds(place+sc_)-.5)*mix(.62,.10,smooth_)*smoothstep(.08,.75,dust);
+  if(young>.02){vec2 q=place+sc_;q+=(vec2(vn(q/19.+time*.55),vn(q/19.+vec2(40.,9.)-time*.5))-.5)*21.;float f=vn(q/12.)*.50+vn(q.yx/5.6+30.)*.31+vn(q/2.7+60.)*.19;n=mix(n,.5+(f-.5)*3.6,young);}   /* new sand boils up in rough folds; in two seconds they are gone */
   /* high and thin: the folds are gone, one even haze */
   cl=torn(dust,n);{float hide=1.-smoothstep(0.,.45,cl);h*=hide;slope*=hide;}   /* the shape below goes away softly with the thickness of the cloud, so there is no edge in the light */
 face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(dust,side.g));   // face: more sand here than on the side of the sun, so this side gets the light
@@ -702,7 +703,7 @@ face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(du
  float lit=(k-1.)*(1.-.28*day.a)*clamp(1.+slope*1.1*(1.-smoothstep(0.,.08,cl)),.3,1.6);
  c*=1.+lit*mix(.25,.11,d);c+=lit*mix(.05,.02,d)*(1.-smoothstep(.2,.7,dot(c,vec3(.33))));   // dark coral shows the light too
  c*=mix(vec3(.68,.93,1.04),vec3(.852,.888,.912),d);
- if(silty>.5){float a=texture(D,u-sv*(16.+loft*.62)).g*.55+texture(D,u-sv*(20.+loft*1.05)).g*.45;c*=1.-vec3(.40,.36,.31)*torn(a,.5)*(1.-cl);}   // the shadow of a sand cloud on what is below
+ if(silty>.5){float a=texture(D,du-sv*(16.+loft*.62)).g*.55+texture(D,du-sv*(20.+loft*1.05)).g*.45;c*=1.-vec3(.40,.36,.31)*torn(a,.5)*(1.-cl);}   // the shadow of a sand cloud on what is below
  if(cl>.02){ // Sand cloud: light at its thin edges and on the side of the sun, darker inside. Grains flash where the sunlight goes through.
   c*=mix(vec3(1.),mix(vec3(.955,.985,.97),vec3(.82,.853,.84),smoothstep(.25,1.,cl)),smoothstep(.02,.3,cl))*(1.+clamp(face*.55,-.20,.12)*smoothstep(.04,.6,cl));   // the thin edge has the colour of the sand, so no light border shows
   c+=.05*max(rays-1.,0.)*cl*smoothstep(.1,.5,cl)*(1.-cl*.5);
