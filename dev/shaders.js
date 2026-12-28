@@ -93,7 +93,8 @@ vec4 bitsAt(vec2 at,vec2 go,float n,float much,float off,float s_,int kind){vec2
 // Broken coral that covers the ground: a picture of many old branches that lie over each other (rubblePicture in game.js). rgb: colour, a: height. It is used at two angles, so you do not see that it repeats.
 uniform sampler2D RUBB;
 float rubH(vec2 p,bool two,float l){return textureLod(RUBB,two?vec2(p.x+p.y,p.x-p.y)*9./W+.37:p*12./W,l).a;}
-void main(){
+uniform sampler2D CC,CH;   // the finished picture of the corals and the rock: CC its colour, CH.r its height, CH.g how much of this point it covers
+void main(){vec4 reef_=texelFetch(CH,ivec2(gl_FragCoord.xy),0);if(reef_.g>.996){o=vec4(texelFetch(CC,ivec2(gl_FragCoord.xy),0).rgb,1);tall=vec4(reef_.r,0,0,1);return;}
  vec2 rel=vec2(uv.x-.5,.5-uv.y)*view;rel=vec2(rel.x*rot.x-rel.y*rot.y,rel.x*rot.y+rel.y*rot.x);vec2 p=cam+rel;vec4 m=vec4(0);
  const float rock=0.,high=0.;
  // Ridges have height: high points look nearer to you, so they shift when you swim over them.
@@ -201,7 +202,7 @@ void main(){
 
  {vec4 l=textureLod(LAYS,p/W,0.);c*=mix(vec3(1),vec3(.50,.56,.64),smoothstep(.25,.75,max(l.r,l.g)));}   // below a ledge less light comes from the water
  {vec2 sr=p-cam;sr=vec2(sr.x*rot.x+sr.y*rot.y,sr.y*rot.x-sr.x*rot.y);c*=mix(vec3(.52,.56,.60),vec3(1.),sunSoft(sr,tall.r*110.));}
- o=vec4(c,1);}`;
+ o=vec4(texelFetch(CC,ivec2(gl_FragCoord.xy),0).rgb+c*(1.-reef_.g),1);tall=vec4(reef_.r+tall.r*(1.-reef_.g),0,0,1);}`;
 
 // The reef does not change, so each part of it is calculated one time, in blocks, and kept (keepFloor in game.js). Three pictures:
 // o SHAPE: above 0 = rock, how far it hangs over, how much lace, level. o1 FACE: slope x, y, light areas, dark areas. o2 LIES: how closed in, pile of sand, sand on the rock, low rock
@@ -397,7 +398,7 @@ void seastar(){vec2 p=q*1.04;bool dark=col.r<0.;vec4 s=starAt(p);float px=fwidth
  vec3 c=skin*(.62+.5*f1+.25*f2);c=mix(c,skin*.62,(1.-s.z)*(1.-s.w)*.4);c=mix(c,mix(skin,pale,.55),s.z*.5);c=mix(c,pale,s.w*.8);c=mix(c,pale*.85,smoothstep(.05,.015,s.y)*.55);   // pale row of plates along the edge
  if(k.z>0.)c=mix(c,pale_sand(),smoothstep(.30,.75,rn(p*70.+3.)+.35*smoothstep(.25,.75,length(p))-.45*s.x*3.)*.55);   // a thin layer of grains
  vec3 l=fishLight(c,n,.06).rgb*mix(.62,1.,smoothstep(.0,.10,s.y));o=vec4(l*al,al)*col.a;tall=vec4(mix(hi.x,hi.y,min(s.x*3.4,1.))/110.,0,0,1)*o.a;}
-void main(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
+void draw_(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
  if(kind==4){stingray();return;}
  if(kind==7){seastar();return;}
  if(kind==8){turtle();return;}
@@ -415,7 +416,7 @@ void main(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
      vec2 v=(w-c)/R_;float sq=1.+.15*sin(time*9.5+f*2.1+k.y*3.),va=atan(v.y,v.x);v*=vec2(sq,1./sq);float dd=length(v)*(1.+.045*sin(va*3.+time*12.3+f)+.030*sin(va*4.-time*15.1+k.y));if(dd<d1){d2=d1;ap2=ap1;d1=dd;lq=v;R1=R_;ap1=ap;}else if(dd<d2){d2=dd;ap2=ap;}}
    float in_=1.-smoothstep(1.-aa/R1,1.+aa/R1,d1),seam=d2-d1,fin=.03/(.03+aa);/* fin: a line that is thinner than a pixel must be weaker, not wider */vec2 n=lq/max(d1,.001);
    // the rim: wider on one side, because the caps lean
-   float win=length(lq+up_*.13)/(.70+.10*(rn(lq*1.7+k.y*7.+t1*.3)-.5)),edge_=aa/R1*1.6,rim=smoothstep(1.-edge_,1.+edge_,win)*in_,band=clamp((d1-.62)/.38,0.,1.);
+   float win=length(lq+up_*.13)/(.86+.08*(rn(lq*1.7+k.y*7.+t1*.3)-.5)),edge_=aa/R1*1.6,rim=smoothstep(1.-edge_,1.+edge_,win)*in_,band=clamp((d1-.62)/.38,0.,1.);
    float light=0.,dark=0.,sunny=dot(n,sd);
    dark+=rim*(.50-.22*band)*(.85-.25*sunny);light+=rim*smoothstep(.18,.0,abs(band-.62))*(.10+.13*max(sunny,0.));                       // smooth mirror with one soft light band
    light+=in_*smoothstep(1.-3.2*aa/R1,1.-.6*aa/R1,d1)*(.22+.60*max(sunny,0.))*fin*1.2;   // thin bright outside line
@@ -423,7 +424,9 @@ void main(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
    vec2 tr=vec2(sin(lq.y*3.9+time*10.3+k.y)+.6*sin(lq.x*5.1-lq.y*2.3-time*14.1),sin(lq.x*3.5-time*11.7+k.y*2.)+.6*sin(lq.y*5.7+lq.x*2.1+time*16.3));
    float mid_=in_*(1.-rim);vec3 hv=normalize(sunIn+vec3(0,0,1)),m1=normalize(vec3(lq*.80+tr*.17,.75)),m2=normalize(vec3(-lq*.70+tr.yx*.20,.80));
    float s1=max(dot(m1,hv),0.),s2=max(dot(m2,hv),0.),fl=.70+.30*sin(time*19.+k.y*7.+lq.x*2.);
-   light+=mid_*(pow(s1,22.)*.26+pow(s1,120.)*1.15*fl+pow(s2,30.)*.20+pow(s2,160.)*.80*(1.4-fl)+.02);dark+=mid_*(.10+.10*smoothstep(.2,-.6,tr.x*lq.x+tr.y*lq.y));
+   // flat like a drop of mercury: bright and dark patches of the sky and the water, with soft folds that run over it
+   vec2 fo=lq*vec2(1.25,1.7)+tr*.16+k.y*5.;float e1=rn(fo+vec2(t1*1.9,-t1*1.3)),e2=rn(fo*2.3+vec2(e1*1.6,-t1*2.7)),sil=smoothstep(.30,.72,e1*.62+e2*.38+.10*dot(lq,sd));
+   light+=mid_*(sil*.62+.07+smoothstep(.60,.80,e2)*sil*.30*fl+pow(s2,160.)*.35*(1.4-fl));dark+=mid_*(.50-.26*sil);
    light+=in_*smoothstep(2.2*edge_,0.,abs(win-1.))*fin*1.2*(.10+.38*smoothstep(.35,.8,rn(n*2.+k.y+t1*.4)));                                        // bright line where the mirror stops
    // where two caps touch: two or three bright lines beside each other, with a dark line between them
    if(d2<1.6){float j=seam*R1,l1=exp(-pow(j/(.020+aa),2.)),l2=exp(-pow((j-.075)/(.012+aa*.8),2.)),l3=exp(-pow((j-.12)/(.010+aa*.7),2.)),kk=in_*smoothstep(1.35,1.02,d2)*min(ap1,ap2);light+=kk*(l1*.62+l2*.36+l3*.20)*fin;dark+=kk*exp(-pow((j-.045)/(.016+aa*.6),2.))*.42;}
@@ -438,14 +441,15 @@ void main(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
   float th=atan(q.y,q.x),big=clamp(k.z*1.25,0.,1.),R1=.86*(1.+k.z*(.12*sin(th*2.+k.y+time*9.1)+.075*sin(th*3.-k.y*2.+time*12.7)+.036*sin(th*5.+k.y*4.-time*16.3))),x=r/R1,aa=fwidth(x);if(x>1.+aa)discard;
   vec2 u=q/R1,dir=u/max(x,.001),rp=u*2.3+k.y*3.7;float t1=time*1.7;
   vec2 rip=vec2(rn(rp+vec2(t1,0.))-.5,rn(rp+vec2(31.,-t1))-.5)*big*.62+vec2(rn(rp*2.3+vec2(0.,t1*1.6))-.5,rn(rp*2.3+vec2(-t1*1.4,17.))-.5)*big*.26;
-  vec2 m=dir*x*(1.-big*.46*(1.-x*x*x))+rip*(1.-x*x*x*x);float sn=clamp(length(m),.0001,.9995),nz=sqrt(1.-sn*sn);vec2 md=m/sn;
+  vec2 m=dir*x*(1.-(.42+big*.22)*(1.-x*x*x))+rip*(1.-x*x*x*x);float sn=clamp(length(m),.0001,.9995),nz=sqrt(1.-sn*sn);vec2 md=m/sn;
   // The middle is clear: you see the bottom through it. Near the edge the light turns away, so there is a thin dark ring, and outside it a bright line where the edge is a mirror.
   vec2 sd=normalize(sunIn.xy);float small=smoothstep(.03,.22,aa),face=dot(md,sd),ring=smoothstep(.60,.86,sn)*(1.-smoothstep(.90,.99,sn)),line=smoothstep(.90,.965,sn)*(1.-.5*smoothstep(.985,1.,sn));
   vec3 h=normalize(sunIn+vec3(0,0,1));float g1=pow(max(dot(vec3(m,nz),h),0.),mix(520.,60.,small)),g3=pow(max(dot(vec3(m,nz),h),0.),30.);
   // the sun shines through and collects in a bright curve on the far side
   float cres=smoothstep(.55,.80,sn)*(1.-smoothstep(.84,.93,sn))*smoothstep(.30,.95,-face)*(.75+.5*rn(vec2(th*4.+k.y,t1*1.4)));
   float fl=.62+.38*sin(time*17.+k.y*9.);vec2 tr=vec2(sin(u.y*3.+time*11.+k.y),sin(u.x*3.3-time*13.+k.y))*.16*(.35+big);float g4=pow(max(dot(normalize(vec3(m*.8+tr,nz)),h),0.),mix(150.,40.,small));   // a reflection that dances
-  float light=g1*(.7+.9*fl)+g4*1.0*fl+g3*.16+cres*(.55+.6*(1.-fl))+line*(.34+.62*max(face,0.)),dark=ring*(.46-.16*max(-face,0.))*(1.-.6*small);
+  float light=g1*(.7+.9*fl)+g4*1.0*fl+cres*.16+line*(.34+.62*max(face,0.)),dark=ring*(.40-.16*max(-face,0.))*(1.-.6*small);
+  float e1=rn(u*1.5+tr*2.+k.y*5.+vec2(t1*2.1,-t1*1.4)),sil=smoothstep(.30,.68,e1+.10*dot(u,sd)),flat_=1.-smoothstep(.72,.90,sn);light+=flat_*(sil*.52+.06);dark+=flat_*(.42-.24*sil)*(1.-.5*small);   // the same silver skin
   float cover=1.-smoothstep(1.-aa,1.+aa*.2,x);light=min(light,1.);float al=clamp(light+dark*(1.-light),0.,1.);
   o=vec4(vec3(.97,1.,.99)*light+vec3(.03,.13,.16)*dark*(1.-light),al)*cover*col.a;return;}
 
@@ -481,7 +485,10 @@ void main(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
   if(col.r>1.5)s.rgb=min(s.rgb*vec3(1.30,1.20,1.06),s.a);   // broken coral that you can take: clean white, so you see it between the olive stones
   s*=vis;}
  if(col.r<0.)o=vec4((vec3(.05,.085,.13)*s.a+(kind==1?s.rgb*(1.-s.a)*1.3:vec3(0)))*col.a,s.a*col.a);   /* the shadow of a thin shell has some of its colour */ else{o=vec4(s.rgb*(kind==1?vec3(1):col.rgb),s.a)*col.a;
-  float z=hi.y+hi.z*(kind==2?max(0.,1.-w.y*w.y*18.):max(0.,1.-dot(w,w)));tall=vec4(z/110.,0,0,1)*s.a*col.a;}}`;
+  float z=hi.y+hi.z*(kind==2?max(0.,1.-w.y*w.y*18.):max(0.,1.-dot(w,w)));tall=vec4(z/110.,0,0,1)*s.a*col.a;}}
+// What swims below a branch is hidden there; what lies on the sand is hidden by all of the reef. below: 1 = these things lie on the sand
+uniform sampler2D CH;uniform float below;
+void main(){float hide=0.;if(k.x<4.5||k.x>6.5){vec2 h=texelFetch(CH,ivec2(gl_FragCoord.xy),0).rg;hide=h.g*(below>.5||h.r*110.>(hi.y+.3)*h.g?1.:0.);if(hide>.99)discard;}draw_();o*=1.-hide;tall*=1.-hide;}`;
 
 // Light on the sea floor. A flat sheet of sunlight (a grid) goes through moving waves and is bent; where the sheet folds over itself, the light adds up.
 // This is how the light net in real water is made. The picture is one tile that repeats over the sea.
@@ -553,7 +560,7 @@ void main(){if(sunview>.5)return;what=a_;tint=b_.xyz;cm=b_.w;tip=c_.xyz;spin=d_;
   if(what.w>=.999)c=ruin(c,0.);else if(what.w>.42){vec2 z=q.xy*what.y/14.;float k=textureLod(SKIN,vec3(z*.16+what.xw,15.),2.).g+textureLod(SKIN,vec3(z*.05+.3,15.),2.).r*.8;k=smoothstep(.0,.10,k-1.02+what.w*.20)*smoothstep(.2,.7,n.z);c=mix(c,textureLod(SKIN,vec3(z,15.),4.).rgb/max(tint,.3)*.8,k);}}
  float patch_=(textureLod(SKIN,vec3(at.xy*cm/110.+tint.xy*7.,15.),4.5).g-.453)*1.6;
  vec3 col=c*tint*clamp(1.+patch_*2.6,.62,1.28)*mix(.80,1.08,clamp(at.z/max(scale.y*scale.z,1.),0.,1.));col=mix(col,tip*(.55+.9*dot(c,vec3(.4,.4,.2))),pale_.x*.85*(cap?0.:1.));if(what.w>=.999)col=mix(col,SAND,dust(q.xy,what.w-1.,n.z,SKIN));float ao=pale_.y,sun=max(dot(n,toSun),0.),sh=sun1(world.xy,world.z)*smoothstep(.02,.28,ao);
- o=vec4(col*(vec3(.72,.76,.80)*(.62+.38*ao)*(.86+.14*n.z)+vec3(1.10,1.04,.95)*sun*sh*1.02+vec3(.16,.14,.11)*(1.-ao)*ao),1.);tall=vec4(clamp(world.z/110.,0.,1.),0,0,1);}
+ o=vec4(col*(vec3(.72,.76,.80)*(.62+.38*ao)*(.86+.14*n.z)+vec3(1.10,1.04,.95)*sun*sh*1.02+vec3(.16,.14,.11)*(1.-ao)*ao),1.);tall=vec4(clamp(world.z/110.,0.,1.),1,0,1);}
 #else
 void main(){what=a_;tint=b_.xyz;cm=b_.w;tip=c_.xyz;spin=d_;scale=e_;int L=int(what.x+.5);float edge=1.;float cut=what.z;vec4 c;vec2 b=vec2(0);vec3 N=normalize(nor),n=N;
  const bool some=NET==1;bool net=some&&cut>.5&&(L==12?uv.x>9.:abs(uv.x)+abs(uv.y)>.001),cap=L==11;
@@ -578,7 +585,7 @@ void main(){what=a_;tint=b_.xyz;cm=b_.w;tip=c_.xyz;spin=d_;scale=e_;int L=int(wh
  if(net){sun=mix(sun,.75,.45);}   // light goes through a thin net
  vec3 lit=vec3(.72,.76,.80)*(.62+.38*ao)*(.86+.14*n.z)+vec3(1.10,1.04,.95)*sun*sh*1.02+vec3(.16,.14,.11)*(1.-ao)*ao;
  vec3 out_=col*lit;
- o=vec4(out_,edge);tall=vec4(clamp(world.z/110.,0.,1.),0,0,1);}
+ o=vec4(out_,edge);tall=vec4(clamp(world.z/110.,0.,1.),1,0,1);}
 #endif
 `;
 
@@ -633,7 +640,7 @@ void main(){if(sunview>.5)return;vec3 n=normalize(nor),a=pow(abs(n),vec3(7.));a/
  c=mix(c,pale*vec3(.62,.605,.58)*mix(.82,1.10,hi.x)*(1.+((gr-.5)*.55-step(.93,gr)*.5)*gk),s);b=normalize(mix(b,mix(n,vec3(0.,0.,1.),toe*.8),s*.75));pit=mix(pit,1.,s*.8);
  float sun=max(dot(b,toSun),0.),sh=sunAt(world.xy,world.z);
  vec3 lit=vec3(.62,.72,.82)*(.27+.68*ao*ao)*(.62+.38*b.z)*mix(.70,1.,pit)+vec3(1.24,1.14,1.00)*sun*sh*(.30+.70*ao)*mix(.62,1.15,pit);
- o=vec4(c*lit*1.12,1.);tall=vec4(clamp(world.z/110.,0.,1.),0,0,1);}`;
+ o=vec4(c*lit*1.12,1.);tall=vec4(clamp(world.z/110.,0.,1.),1,0,1);}`;
 
 const FS_JOIN = `#version 300 es
 precision highp float;out vec4 o;uniform sampler2D a,b,c;void main(){ivec2 p=ivec2(gl_FragCoord.xy);o=vec4(texelFetch(a,p,0).r,texelFetch(b,p,0).r,texelFetch(c,p,0).r,1);}`;
