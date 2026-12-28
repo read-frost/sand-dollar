@@ -98,7 +98,7 @@ const GUIDE = (() => {
   ], PAGES = PLACE.map(p => [Object.keys(p)]), NAMED = { ray: -.27, turtle: -.05 };      // NAMED: the name is not below the middle
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), $ = i => document.getElementById(i), CW = 360, CH = 540, NEAR = 2.8;      // the size of a card, and how much larger it is when it is near
   let seen = [], fresh = [], page = 0, cb = {}, img = null, loading = null, press = null, made = false, rolled = 0, rollT = 0, spots = [], zoomed = null, pics = [];
-  const load = () => loading || (loading = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'cards.js?v=3527e34f'; s.onload = () => { const i = new Image(); i.onload = () => { img = i; (i.decode ? i.decode().catch(() => 0) : Promise.resolve()).then(ok); }; i.onerror = no; i.src = CARDS.src; }; s.onerror = no; document.head.append(s); }).catch(() => { loading = null; }));
+  const load = () => loading || (loading = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'cards.js?v=90644f62'; s.onload = () => { const i = new Image(); i.onload = () => { img = i; (i.decode ? i.decode().catch(() => 0) : Promise.resolve()).then(ok); }; i.onerror = no; i.src = CARDS.src; }; s.onerror = no; document.head.append(s); }).catch(() => { loading = null; }));
   const find = n => PAGES.findIndex(p => p.some(r => r.includes(n))), hash = n => { let h = 7; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 9973; return h / 9973; };
   const FONT = '"Helvetica Neue",Helvetica,Arial,sans-serif';
   const plan = p => Object.entries(p).map(([n, [x, y, w, t]]) => ({ n, x, y, w, h: w * SHAPES[n][1] / SHAPES[n][0], turn: 0, lines: t.split('|'), named: x + (NAMED[n] || 0) * w }));
@@ -109,7 +109,7 @@ const GUIDE = (() => {
   // quick: small, all at once, so a card is never empty. Else it is made in parts, one in each picture (see work)
   function draw(i, quick) { const j = build(i, quick); while (!j.next().done); }
   function* build(i, quick) {
-    const c = document.createElement('canvas'), S = quick ? 2 : Math.min((devicePixelRatio || 1) * 1.9, 5.6); c.width = CW * S | 0; c.height = CH * S | 0;
+    const c = document.createElement('canvas'), S = quick ? 2 : Math.min((devicePixelRatio || 1) * 1.9, 3.4); c.width = CW * S | 0; c.height = CH * S | 0;
     const g = c.getContext('2d'); g.setTransform(S, 0, 0, S, 0, 0); g.clearRect(0, 0, CW, CH); g.imageSmoothingQuality = 'high'; const list = spots[i] ||= plan(PLACE[i]);
     // the title, and a sand dollar as the mark of the maker
     g.fillStyle = '#17242c'; g.textAlign = 'center'; g.font = `italic 700 20px ${FONT}`; g.fillText('Reef Life', 160, 44); g.fillText('of the Caribbean', 160, 65); g.font = `700 9px ${FONT}`; g.fillText('CARD ' + 'AB'[i], 36, 69);
