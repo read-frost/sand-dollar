@@ -281,7 +281,7 @@ function* piece(ci, cj, bare) {      // bare: without the rock mesh, which comes
   const weeds = weedy(x0 + SIZE / 2, y0 + SIZE / 2); props = [];
   for (const q of rs) { R = rngFrom(q.s); yield* growReef(q); } R = C;
   for (let i = times(26 + 60 * weeds); i--;) prop('loose', rx(), ry(), .55 + R() * .6);
-  for (let i = times(14); i--;) prop('starfish', rx(), ry(), .7 + R() * .6);
+  for (let i = times(2); i--;) prop('starfish', rx(), ry(), .7 + R() * .6);
   yield;
   // Small tufts of wispy brown seaweed that grow in the wavy sand, often two or three together
   for (let i = times(900); i--;) { const x = rx(), y = ry(), m = floorAt(x, y); if (i % 8 === 7) yield; if (m[2] > .02 || m[0] < .28 || R() > .25 + step(.40, .62, vnoise(x / 700, y / 700, 0, seed + 126))) continue; for (let k = 1 + R() ** 2 * 4 | 0; k--;) prop('tuft', x + (R() - .5) * 50, y + (R() - .5) * 50, .85 + R() ** 1.6 * .95); }
