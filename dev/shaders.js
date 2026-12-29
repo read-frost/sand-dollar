@@ -217,11 +217,13 @@ const FS_PAINT = (() => { let t = FS_FLOOR; const put = (a, b, c) => { const i =
   put('{vec2 sr=p-cam;', ' o=vec4(texelFetch', ''); return t.slice(0, t.indexOf(' o=vec4(texelFetch(CC,here_,0).rgb+c')) + ' o=vec4(c,clamp(tall.r*110./28.,0.,1.));}'; })();
 // The sand of one picture: two maps, wide (GA) and near you with all grains (GB), and the shadows of the reef
 const FS_GROUND = `#version 300 es
-precision highp float;precision highp int;in vec2 uv;out vec4 o;uniform vec2 cam,view,rot,near_;uniform float W,eye,deep;uniform sampler2D GA,GB;   /* near_: how far GB is painted, and how wide its soft edge is */
+precision highp float;precision highp int;in vec2 uv;out vec4 o;uniform vec2 cam,view,rot;uniform float W,eye,deep;uniform sampler2D GA,GB,READY;   /* READY: how much each tile of GB shows. A new tile comes softly, so there is no line */
 ${SHADOW}
 void main(){vec2 s=vec2(uv.x-.5,.5-uv.y)*view,rel=vec2(s.x*rot.x-s.y*rot.y,s.x*rot.y+s.y*rot.x);
  float h=0.;for(int i=0;i<2;i++)h=textureLod(GA,(cam+rel*(1.-h/eye))*3./W,0.).a*28.;   /* high sand is nearer to you, so it moves when you swim over it */
- float k=1.-h/eye;vec2 p=cam+rel*k;vec3 c=textureLod(GA,p*3./W,0.).rgb;float n=deep*(1.-smoothstep(near_.x-near_.y,near_.x,max(abs(rel.x),abs(rel.y))));if(n>0.)c=mix(c,textureLod(GB,p*9./W,0.).rgb,n);
+ float k=1.-h/eye;vec2 p=cam+rel*k;vec3 c=textureLod(GA,p*3./W,0.).rgb;float n=deep*smoothstep(0.,1.,textureLod(READY,p*9./W,0.).r);
+ c*=mix(vec3(1.),mix(vec3(1.06,1.06,1.085),vec3(.93,.94,.97),smoothstep(.2,.95,dot(c,vec3(.33)))),deep);   /* in a dive the wide map has the mean colour of the grains, as the near map */
+ if(n>0.)c=mix(c,textureLod(GB,p*9./W,0.).rgb,n);
  o=vec4(c*mix(vec3(.52,.56,.60),vec3(1.),sunSoft(s*k,h)),h/110.);}`;
 const FS_KEEP = FS_FLOOR.slice(0, FS_FLOOR.indexOf('void main(){')).replace('layout(location=0)out vec4 o;layout(location=1)out vec4 tall;', 'layout(location=0)out vec4 o1;layout(location=1)out vec4 o2;') + `
 float dome(float l){return sqrt(l*(2.-l));}
@@ -669,7 +671,7 @@ uniform float size;
 #define SOFTER (size>90.?1.05:.7)   /* the wide map is for the surface: no single grains there */
 #else
 #define SOFTER .7
-uniform vec2 at,sea;uniform vec3 near_;uniform sampler2D RA,RB;   /* the painted rock: RA wide, RB near you with all detail. a: how high the painted rock is, 1 = 150 units, from 40 below the sand. sea: the corner of this piece in the sea */
+uniform vec2 at,sea,near_;uniform sampler2D RA,RB,READY;   /* near_: how much the detailed map shows at this depth, and 1 = the painted rock is in use */   /* the painted rock: RA wide, RB near you with all detail. a: how high the painted rock is, 1 = 150 units, from 40 below the sand. sea: the corner of this piece in the sea */
 #endif
 #ifdef FADE
 uniform vec2 rot;
@@ -687,8 +689,8 @@ void main(){if(sunview>.5)return;
  vec3 dx=dFdx(here),dy=dFdy(here);
 #ifndef PAINT
  // The skin of the rock is painted before, seen from above (see paintRock). It is only read here, if the painted rock is this rock and not a ledge above it, and if it is not a wall
- if(near_.z>.5&&n.z>.42){vec2 q=sea+here.xy,e=abs(at+here.xy);float k=1.-smoothstep(near_.x-near_.y,near_.x,max(e.x,e.y)),z=(here.z+40.)/150.,most=(3.5+5.*(1.-n.z))/150.;vec4 A=textureLod(RA,q*3./6400.,0.),B=k>0.?textureLod(RB,q*9./6400.,0.):A;
-  if((k>=1.||abs(A.a-z)<most)&&(k<=0.||abs(B.a-z)<most)){o=vec4(mix(A.rgb,B.rgb,k)*mix(dim,vec3(1.),sunAt(world.xy,world.z)),clamp(world.z/110.,0.,1.));return;}}
+ if(near_.y>.5&&n.z>.42){vec2 q=sea+here.xy;float k=near_.x>0.?near_.x*smoothstep(0.,1.,textureLod(READY,q*9./6400.,0.).r):0.,z=(here.z+40.)/150.,most=(3.5+5.*(1.-n.z))/150.;vec4 A=textureLod(RA,q*3./6400.,0.),B=k>0.?textureLod(RB,q*9./6400.,0.):A;
+  if((k>=1.||abs(A.a-z)<most)&&(k<=0.||abs(B.a-z)<most)){A.rgb*=mix(1.,mix(1.05,.92,smoothstep(.12,.7,A.g)),near_.x);o=vec4(mix(A.rgb,B.rgb,k)*mix(dim,vec3(1.),sunAt(world.xy,world.z)),clamp(world.z/110.,0.,1.));return;}}
 #endif
  vec3 a=pow(abs(n),vec3(7.));a/=a.x+a.y+a.z;a=max(a-.32,0.);a/=a.x+a.y+a.z;
  float toe=1.-smoothstep(3.,17.,here.z);   /* the last bit of rock before the sand */
