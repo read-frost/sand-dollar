@@ -671,7 +671,7 @@ uniform float size;
 #define SOFTER (size>90.?1.05:.7)   /* the wide map is for the surface: no single grains there */
 #else
 #define SOFTER .7
-uniform vec2 at,sea,near_;uniform sampler2D RA,RB,READY;   /* near_: how much the detailed map shows at this depth, and 1 = the painted rock is in use */   /* the painted rock: RA wide, RB near you with all detail. a: how high the painted rock is, 1 = 150 units, from 40 below the sand. sea: the corner of this piece in the sea */
+uniform vec2 at,sea,near_;uniform sampler2D RA,RB,READY;   /* near_: how much the detailed map shows at this depth, and 1 = the painted rock is in use, 2 = and walls are simpler */   /* the painted rock: RA wide, RB near you with all detail. a: how high the painted rock is, 1 = 150 units, from 40 below the sand. sea: the corner of this piece in the sea */
 #endif
 #ifdef FADE
 uniform vec2 rot;
@@ -689,10 +689,15 @@ void main(){if(sunview>.5)return;
  vec3 dx=dFdx(here),dy=dFdy(here);
 #ifndef PAINT
  // The skin of the rock is painted before, seen from above (see paintRock). It is only read here, if the painted rock is this rock and not a ledge above it, and if it is not a wall
- if(near_.y>.5&&n.z>.42){vec2 q=sea+here.xy;float k=near_.x>0.?near_.x*smoothstep(0.,1.,textureLod(READY,q*9./6400.,0.).r):0.,z=(here.z+40.)/150.,most=(3.5+5.*(1.-n.z))/150.;vec4 A=textureLod(RA,q*3./6400.,0.),B=k>0.?textureLod(RB,q*9./6400.,0.):A;
+ if(near_.y>.5&&n.z>(near_.y>1.5?.34:.42)){vec2 q=sea+here.xy;float k=near_.x>0.?near_.x*smoothstep(0.,1.,textureLod(READY,q*9./6400.,0.).r):0.,z=(here.z+40.)/150.,most=(near_.y>1.5?4.5+8.*(1.-n.z):3.5+5.*(1.-n.z))/150.;vec4 A=textureLod(RA,q*3./6400.,0.),B=k>0.?textureLod(RB,q*9./6400.,0.):A;
   if((k>=1.||abs(A.a-z)<most)&&(k<=0.||abs(B.a-z)<most)){A.rgb*=mix(1.,mix(1.05,.92,smoothstep(.12,.7,A.g)),near_.x);o=vec4(mix(A.rgb,B.rgb,k)*mix(dim,vec3(1.),sunAt(world.xy,world.z)),clamp(world.z/110.,0.,1.));return;}}
 #endif
  vec3 a=pow(abs(n),vec3(7.));a/=a.x+a.y+a.z;a=max(a-.32,0.);a/=a.x+a.y+a.z;
+#ifdef PAINT
+ const bool wall=false;
+#else
+ bool wall=near_.y>1.5;if(wall)a=a.z>=max(a.x,a.y)?vec3(0.,0.,1.):a.x>a.y?vec3(1.,0.,0.):vec3(0.,1.,0.);   /* what is left is steep or lies in the dark: the skin comes from one side only */
+#endif
  float toe=1.-smoothstep(3.,17.,here.z);   /* the last bit of rock before the sand */
  float px=max(length(abs(dx)+abs(dy))*SOFTER,.04),l1=max(0.,log2(px*1024./200.)-.6),l2=max(0.,log2(px*1024./800.)-.6),l3=max(0.,log2(px/1.5));
  vec3 w3=here+vec3(org,0.),f=vec3(0);vec4 R_=textureLod(ROCKS,(w3.xy+w3.z*vec2(.7,.5))/1600.,l3);vec2 hi=vec2(0),lo=vec2(0);   /* hi: height, lo: 0 deep in a pit, 1 on a crest. x fine, y large */
@@ -706,7 +711,7 @@ void main(){if(sunview>.5)return;
  c=mix(c,vec3(.30,.185,.195),smoothstep(.60,.72,p2)*(.62-.42*down_));c=mix(c,vec3(.165,.112,.082),smoothstep(.40,.30,p2)*(.62-.40*down_));c=mix(c,vec3(.165,.17,.10),min(1.,smoothstep(.66,.76,mat.y)*smoothstep(.62,.48,p2)*(.55-.35*up)));c=mix(c,mix(vec3(.17,.175,.085),vec3(.36,.36,.17),h),down_*smoothstep(.38,.58,mat.y+(R_.z-.5)*.5)*.60);
  c*=mix(1.12,.80,raw)*mix(.40,1.08,pit)*mix(.80,1.22,smoothstep(.45,.75,lo.x));
  // living skins that grow flat over the rock: star coral, brain coral and others, in small round patches with an edge
- {float g=(R_.z-.5)*.06+(h-.5)*.16,w1=smoothstep(.72,.78,mat.z+g)*step(.25,n.z),w2=smoothstep(.25,.19,mat.z+g)*step(.25,n.z);float k=w1+w2;
+ if(!wall||n.z>.5){float g=(R_.z-.5)*.06+(h-.5)*.16,w1=smoothstep(.72,.78,mat.z+g)*step(.25,n.z),w2=smoothstep(.25,.19,mat.z+g)*step(.25,n.z);float k=w1+w2;
   if(k>.01){float L=w1>w2?3.:1.;vec3 x=vec3(here.xy/(w1>w2?16.:20.),L);float lx=max(0.,log2(px*512./(w1>w2?16.:20.)));vec4 s1=textureLod(SKIN,x,lx);vec2 b1=textureLod(BUMP,x,lx).xy*2.-1.;vec3 v=s1.rgb*(w1>w2?mix(vec3(.50,.37,.26),vec3(.48,.34,.32),step(.5,mat.y)):mix(vec3(.48,.38,.24),vec3(.37,.37,.26),step(.62,mat.y)));c=mix(c,v,k*.9);b=normalize(mix(b,normalize(n-f*.35+vec3(b1*1.1,0.)),k));}}
  // sand: small puddles in the low places, a thin dust round them, and single grains
  float lie=smoothstep(.72,.92,n.z)*smoothstep(.25,.6,ao),low_=.52-h,foot=1.-smoothstep(5.,27.,here.z),f0=mat.w*.42+(R_.y-.5)*.5+low_*.95+.20+foot*.20+down_*(.02+(R_.x-.5)*.9)-up*.10,s=lie*max(smoothstep(.36,.44,f0)*.95,smoothstep(.10+.14*down_,.42+.08*down_,f0+(.5-lo.x)*.9)*(.66-.22*down_));

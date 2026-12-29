@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-dev="39"><head><meta charset="utf-8">
+<html lang="en" data-dev="40"><head><meta charset="utf-8">
 <title>Sand dollars dev</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <script>
@@ -11,7 +11,7 @@
 </script>
 <script>
 // If the last start did not come to its end, the phone stopped it. stop: how far it came. A part that stopped the phone (bad) is not done again after the start, only when it is needed. fails: how many starts one after the other stopped
-window.START = (() => { const K = 'sand-dollar-start-39'; let o; try { o = JSON.parse(localStorage[K]); } catch (_) { } o = { fails: 0, at: '', stop: '', bad: [], ...o }; if (o.at) { o.fails++; o.stop = o.at; if (!o.bad.includes(o.at)) o.bad.push(o.at); }
+window.START = (() => { const K = 'sand-dollar-start-40'; let o; try { o = JSON.parse(localStorage[K]); } catch (_) { } o = { fails: 0, at: '', stop: '', bad: [], ...o }; if (o.at) { o.fails++; o.stop = o.at; if (!o.bad.includes(o.at)) o.bad.push(o.at); }
   const put = () => { try { localStorage[K] = JSON.stringify(o); } catch (_) { } }; let on = true, away = false; const s = { fails: o.fails, info: o, bad: n => o.bad.includes(n), at(t) { if (on && !away && t !== o.at) { o.at = t; put(); } }, done() { on = false; o.at = ''; o.fails = 0; put(); } };
   const leave = () => { if (on) { away = true; o.at = ''; put(); } }; addEventListener('pagehide', leave); document.addEventListener('visibilitychange', () => document.hidden && leave()); s.at('files'); return s; })();
 // loadinfo, only in the dev version: what the loading screen does, and each error
@@ -136,7 +136,7 @@ dialog::backdrop{background:none}
 <dialog id="shelf" tabindex="-1" autofocus aria-label="Your finds"><canvas id="behind" aria-hidden="true"></canvas><canvas id="net" role="img"></canvas><div id="cards"></div><div id="dots" aria-hidden="true"></div><button class="close" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" stroke="#f6fffb" stroke-width="2" stroke-linecap="round"><path d="M3 3l14 14M17 3 3 17"/></svg></button><button id="todeck" aria-label="Put your finds on the deck to dry"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="#f6fffb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="9" width="40" height="13" rx="1.5"/><rect x="4" y="26" width="40" height="13" rx="1.5"/><path d="M10 15.5h.01M38 15.5h.01M10 32.5h.01M38 32.5h.01M17 14c5-1.4 9 1.6 14 0M18 18c4 .8 7-.8 11 0M17 31c5 1.4 9-1.6 14 0M19 35c4-.8 7 .8 10 0" stroke-width="1.7"/></svg></button></dialog>
 <dialog id="deck" tabindex="-1" aria-label="The deck, where your finds dry"><canvas id="rail" role="img"></canvas><canvas id="look" aria-hidden="true"></canvas><button class="close" aria-label="Close"><svg width="29" height="29" viewBox="0 0 20 20" stroke="#5a3d28" stroke-width="2.1" stroke-linecap="round"><path d="M3 3l14 14M17 3 3 17"/></svg></button></dialog>
 <div id="nogl" role="img" aria-label="This game needs WebGL 2. Please use a current browser." hidden><svg width="90" height="90" viewBox="0 0 90 90"><circle cx="45" cy="45" r="42" fill="#ff6b52"/><path d="m24 34 12 12m0-12L24 46m30-12 12 12m0-12L54 46" stroke="#2a1016" stroke-width="6" stroke-linecap="round"/></svg></div>
-<script src="art.js?v=178aabb4"></script><script src="shaders.js?v=c834ca08"></script><script src="life.js?v=b803cc97"></script><script src="fish.js?v=dee7af1a"></script>
+<script src="art.js?v=178aabb4"></script><script src="shaders.js?v=fb7a1670"></script><script src="life.js?v=b803cc97"></script><script src="fish.js?v=dee7af1a"></script>
 <script src="net.js?v=c950b5b6"></script><script src="guide.js?v=6fb8f394"></script><script src="look.js?v=2a8bf733"></script><script src="deck.js?v=0f91fdbb"></script><script src="sound.js?v=bb50513e"></script>
-<script src="world.js?v=bf1d64fd"></script><script src="game.js?v=b628cfa0"></script>
+<script src="world.js?v=bf1d64fd"></script><script src="game.js?v=5a80c41a"></script>
 </body></html>
