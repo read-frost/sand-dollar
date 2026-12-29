@@ -178,6 +178,12 @@ void main(){ivec3 here_=half_();vec4 reef_=texelFetch(CH,here_,0);if(reef_.g>.99
    float sand=mix(1.02,.17,sqrt(much))+(n3-.5)*.10*g3,up=b.a-sand,on=smoothstep(-.03,.24,up+(n4-.5)*.26*g4+(n3-.5)*.10*g3);b.rgb=mix(c,b.rgb,smoothstep(-.02,.34,up+(n4-.5)*.20*g4)*.75+.25);   /* the sand goes up on a stone little by little, grain by grain */
    float lit=(rubH(p+sunv*.9,two,l)-(deep>0.?rubH(p-sunv*.9,two,l):b.a))*(deep>0.?1.:1.7),hs=rubH(p-sunv*2.6,two,l);if(deep>0.)hs=max(hs,rubH(p-sunv*4.6,two,l)-.12);float sh=smoothstep(.05,.40,hs-max(b.a,sand))*smoothstep(-.02,.14,hs-sand);lit*=smoothstep(.0,.25,up);
    c*=mix(vec3(1),vec3(.93,.92,.86),much*.6);c=mix(c,mix(b.rgb*1.34,c,.16)*clamp(1.+lit*1.7,.5,1.4)*(1.+(n4-.5)*.18*g4),on);c*=mix(vec3(1),vec3(.60,.65,.71),sh*.65);}}}
+ // below the plants of a bed: flat, painted sprouts and a thin film of algae
+ {float bed=max(0.,-textureLod(LAYS,p/W,0.).r);if(bed>.02&&reef<.05){const float cz=6.25;vec2 g=p/cz,f0=floor(g-.5);float d=9.,tip_=0.,dk=0.;
+  c=mix(c,c*vec3(.80,.83,.66),bed*.75*smoothstep(.30,.72,vt(p*.05+vec2(31,7))*.6+vt(p*.21)*.4+(n3-.5)*.2*g3));
+  for(int i=0;i<4;i++){vec2 e=f0+vec2(i&1,i>>1);vec4 q=cell(e),q2=cell(e+vec2(71,133));float cl=smoothstep(.34,.66,vt(e*.23+vec2(9,77))),sz=.45+1.15*q2.x*q2.x;if(q.y>(.10+.85*cl)*bed)continue;vec2 v=(g-e-.05-.9*fract(q2.xy*vec2(5.3,3.7)+q.x))*cz/sz;dk=max(dk,(1.-smoothstep(.2,3.4,length(v+sunv*1.1)))*sz);
+   for(int k=0;k<5;k++){float rk_=fract(q2.y*7.+float(k)*.618+q.x*3.),a=(q.x*3.+float(k)*.19+rk_*.22)*T,l=.8+3.2*rk_;vec2 u=vec2(cos(a),sin(a)),n=vec2(-u.y,u.x);float t=clamp(dot(v,u)/l,0.,1.),w=length(v-u*l*t-n*t*t*(rk_-.5)*2.4)-.27*(1.-.75*t);w*=sz;if(w<d){d=w;tip_=t;}}}
+  float e_=max(px*.7,.13),k=1.-smoothstep(-e_,e_,d);c*=mix(vec3(1),vec3(.62,.68,.72),dk*.6*(1.-k));c=mix(c,mix(vec3(.13,.14,.06),vec3(.46,.42,.22),tip_)*(.85+(n3-.5)*.5*g3),k*.9);}}
  // little sand volcanoes from ghost shrimp
  if(sm>.01){vec2 mq=p/160.,mi=floor(mq);if(h1(mi,W/160.,21u)<.4){
   vec2 mf=(fract(mq)-.5-(vec2(h1(mi,W/160.,22u),h1(mi,W/160.,23u))-.5)*.6)*160.;float md=length(mf)+n3*2.,ms=sm*(1.-smoothstep(.0,.2,reef));
@@ -658,12 +664,12 @@ const VS_PIC = `#version 300 es
 precision highp float;precision highp sampler2DArray;
 layout(location=0)in vec2 q0;layout(location=4)in vec4 w0;layout(location=5)in vec4 w1;layout(location=6)in vec4 w2;layout(location=7)in vec4 w3;layout(location=8)in vec4 w4;layout(location=9)in vec4 w5;layout(location=10)in vec4 w6;
 uniform vec2 view,rot;uniform float eye;uniform vec4 pic;uniform vec3 many;uniform float low;uniform sampler2DArray PICS;   /* pic: layer of its first picture, half of its width, height of the model, blur for the height. many: views in one direction, how far the last one leans */
-flat out float foot,size_;flat out vec4 a_,b_,c_;flat out vec3 d_,e_;out vec2 at2,uv2,uv3,flat_;out vec2 s2;flat out float lay,lay2,mix2;
+flat out float foot,size_;flat out vec4 a_,b_,c_;flat out vec3 d_,e_;out vec2 at2,uv2,uv3,flat_;out vec2 s2;flat out float lay,lay2,mix2;flat out vec2 ln1,ln2;
 vec2 back(vec2 v){return vec2(v.x*w2.x+v.y*w2.y,(v.y*w2.x-v.x*w2.y)*w2.z);}
-void main(){foot=w0.z;size_=w0.w;d_=w2.xyz;e_=w3.xyz;b_=vec4(w5.xyz,w2.w);c_=w6;a_=vec4(w4.w,w5.w,c_.w,w3.w);float tall=w3.z,h=pic.z;
- vec2 lean=back(w0.xy)/(eye-foot)*tall,v=many.x>1.5?clamp(floor(lean/many.y+.5),-1.,1.):vec2(0),lean0=v*many.y;lay=pic.x+(many.x>1.5?(v.y+1.)*3.+v.x+1.:0.);
+void main(){foot=w0.z;size_=w0.w;d_=w2.xyz;e_=w3.xyz;b_=vec4(w5.xyz,w2.w);c_=w6;a_=vec4(w4.w,w5.w,c_.w,w3.w);float tall=w3.z,h=pic.z,half_=(many.x-1.)*.5;
+ vec2 lean=back(w0.xy)/(eye-foot)*tall,v=many.x>1.5?clamp(floor(lean/many.y+.5),-half_,half_):vec2(0),lean0=v*many.y;lay=pic.x+(v.y+half_)*many.x+v.x+half_;
  /* near the middle between two pictures, both show, so the change is soft */
- vec2 f=lean/many.y-v,o=abs(f.x)>abs(f.y)?vec2(sign(f.x),0.):vec2(0.,sign(f.y)),v2=clamp(v+o,-1.,1.);mix2=many.x>1.5&&v2!=v?.5*smoothstep(.26,.5,max(abs(f.x),abs(f.y))):0.;lay2=pic.x+(v2.y+1.)*3.+v2.x+1.;
+ vec2 f=lean/many.y-v,o=abs(f.x)>abs(f.y)?vec2(sign(f.x),0.):vec2(0.,sign(f.y)),v2=clamp(v+o,-half_,half_);mix2=many.x>1.5&&v2!=v?.5*smoothstep(.36,.5,max(abs(f.x),abs(f.y))):0.;lay2=pic.x+(v2.y+half_)*many.x+v2.x+half_;ln1=lean0;ln2=v2*many.y;
  uv2=q0*.5+.5;vec4 g=textureLod(PICS,vec3(uv2,lay),pic.w);float cov=g.a,k=mix(.45,cov>.004?clamp(g.b/cov,0.,1.):.4,many.z);   /* many.z: 0 at the surface. Then the plant is flat, and one square is enough */
  vec2 c=q0*pic.y+lean0*h*.5;flat_=q0*pic.y;   /* the point on the ground plane that this corner shows in the picture */
  /* a sea fan: the picture shows its flat front, and here it stands up on its foot, like in VS_CORAL */
@@ -678,6 +684,20 @@ const FS_PIC = FS_CORAL.replace('in vec3 at,nor;in vec2 uv,pale_;in vec3 world;'
  .replace('clamp(world.z/110.,0.,1.));}\n#else', 'cover);}\n#else')
  .replace('if(what.w>=.999)c=ruin(c,0.);else', 'if(what.x>11.5)c=lum>0.?net_:texture(SKIN,vec3(flat_*.11,8.)).rgb;else if(what.w>=.999)c=ruin(c,0.);else')
  .replace('sun=max(dot(n,toSun),0.),sh=', 'sun=lum>0.?mix(max(dot(n,toSun),0.),.75,.45):max(dot(n,toSun),0.),sh=');
+// Solid corals as pictures from 25 directions. Near the middle between two directions each point takes one of the two pictures (fine noise), so nothing is there twice and only one picture is read.
+// The height gives the true place of each point on the coral, so its skin does not move when the picture changes
+const FS_SOLID = FS_CORAL.replace('in vec3 at,nor;in vec2 uv,pale_;in vec3 world;', 'in vec2 at2,uv2,uv3,s2,flat_;uniform vec3 lay_;uniform float pts;flat in vec2 ln1,ln2;flat in float size_,lay,lay2,mix2;uniform sampler2DArray PICS,PICK;vec3 at,nor,world;vec2 uv,pale_;float cover;').replace('#version 300 es', '#version 300 es\n#define FAR 1')
+ .replace('#if FAR\n', '#if FAR\nfloat deep_(float z){float w=(eye-z)/eye,mm=max(1.-150./eye,.3),B=-2./(1./mm-1.);return clamp(((1.-B)+B/w)*.5+.5,0.,1.);}\n')
+ .replace('if(sunview>.5)return;what=a_;', `{vec2 cell_=floor(uv2*pts*2.6);bool two=mix2>.004&&fract(sin(dot(cell_,vec2(12.9898,78.233)))*43758.5453)<mix2;vec2 u_=two?uv3:uv2,ln=two?ln2:ln1;float l_=two?lay2:lay,sh_=max(0.,log2(length(fwidth(uv2))*.75*pts));
+ vec4 g=textureLod(PICS,vec3(u_,l_),sh_);cover=clamp((g.a-.5)/max(length(fwidth(uv2))*pts*.55,.24)+.5,0.,1.);if(cover<.04)discard;float one=max(g.a,.05);g/=one;pale_=min(textureLod(PICK,vec3(u_,l_),sh_).rg/one,1.);
+ vec3 m=vec3(g.xy*2.-1.,0.);m.z=sqrt(max(.02,1.-dot(m.xy,m.xy)));m.y*=d_.z;vec2 pl=(u_*2.-1.)*lay_.z-ln*lay_.y*(g.b-.5);uv=vec2(0);at=vec3(pl.x,pl.y*d_.z,g.b*lay_.y*e_.z);
+ vec3 q=at*b_.w/a_.y,k=abs(m);float l=max(0.,log2(length(fwidth(flat_))*b_.w/a_.y*.7*512.)),near=1.-smoothstep(1.2,3.,l);if(near>0.){vec2 b=textureLod(BUMP,vec3(k.z>max(k.x,k.y)*.8?q.xy:k.x>k.y?q.yz:q.xz,a_.x),l).xy*2.-1.;m=normalize(m+(k.z>max(k.x,k.y)*.8?vec3(b,0.):k.x>k.y?vec3(0.,b):vec3(b.x,0.,b.y))*1.35*near);}
+ nor=vec3(m.x*d_.x-m.y*d_.y,m.x*d_.y+m.y*d_.x,m.z/e_.z);world=vec3(s2,foot+at.z*size_);gl_FragDepth=deep_(world.z);}what=a_;`)
+ .replace('float l=max(0.,log2(length(fwidth(q))*.7*512.));', 'float l=max(0.,log2(length(fwidth(flat_))*b_.w/a_.y*.7*512.));').replace('clamp(world.z/110.,0.,1.));}\n#else', 'cover);}\n#else');
+// Only the height of these corals, for the light and the colour of the water. A second, very short drawing, because the first one needs the alpha for soft edges
+const FS_HIGH = `#version 300 es
+precision highp float;precision highp sampler2DArray;in vec2 uv2,uv3;uniform vec3 lay_;uniform float pts,eye;float deep_(float z){float w=(eye-z)/eye,mm=max(1.-150./eye,.3),B=-2./(1./mm-1.);return clamp(((1.-B)+B/w)*.5+.5,0.,1.);}flat in float foot,size_,lay,lay2,mix2;flat in vec3 e_;uniform sampler2DArray PICS;out vec4 o;
+void main(){vec2 cell_=floor(uv2*pts*2.6);bool two=mix2>.004&&fract(sin(dot(cell_,vec2(12.9898,78.233)))*43758.5453)<mix2;vec4 g=texture(PICS,vec3(uv2,lay));if(two)g=texture(PICS,vec3(uv3,lay2));if(g.a<.5)discard;float z=foot+g.b/g.a*lay_.y*e_.z*size_;gl_FragDepth=deep_(z+.25);o=vec4(0,0,0,clamp(z/110.,0.,1.));}`;
 
 // The rock of the reefs: one mesh for each piece of the sea (rockMesh in world.js)
 const VS_ROCK = `#version 300 es
