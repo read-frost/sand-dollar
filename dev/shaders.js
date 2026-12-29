@@ -306,7 +306,7 @@ void fish(){
  float w=dark?hi.w:0.,soft_=0.;if(dark){for(int i=-2;i<3;i++){float a=float(i),at=u+a*w*.75,g=exp(-.5*a*a);vec4 Pi=textureLod(FP,vec2((clamp(at,0.,1.)*62.+.5)/64.,row),0.);float Ri=length(vec2(Pi.z*C,Pi.y*S))*smoothstep(1.,Q.w-.04,at),e=1.5*w+.01;soft_+=g*step(0.,at)*step(at,1.)*(smoothstep(-e,e,s+Ri)-smoothstep(-e,e,s-Ri));}soft_/=2.484;
   if(w>.09){soft_*=col.a;if(soft_<.003)discard;o=vec4(vec3(.05,.085,.13)*soft_,soft_);return;}}
  float x0=P.z*C,y0=P.y*S,R=sqrt(x0*x0+y0*y0)+1e-5,kk=(s-P.x*S)/R,D=-9.;bool in_=u>0.&&u<Q.w+.02&&abs(kk)<1.;
- float lean=S+.15*tanh(col.g*9.+.6);           // the thin fins never stand exactly on edge, so you can always see them a little
+ float lean=S+.40*tanh(col.g*4.5+.6);           // the thin fins never stand exactly on edge, so you can always see them a little
  float tl=S*.8+.11*tanh(col.g*9.+.6)+.03,tail=smoothstep(Q.w-.07,Q.w+.03,u),fs=mix(lean,tl,tail)*mix(1.,.58,step(4.,abs(col.r))*smoothstep(Q.w-.12,Q.w-.02,u));   // the barracuda has a small tail
  vec4 body=vec4(0);
  if(in_){
@@ -326,11 +326,11 @@ void fish(){
   H=D;}
  // side fins, below the body
  {float up=.255;vec4 A0=textureLod(FP,vec2((up*62.+.5)/64.,row),0.);float dx=u-up;if(dx>min(-.08,-Q.x*.62)&&dx<Q.x*1.05)for(int i=0;i<2;i++){float side=i==0?1.:-1.;float dy=(s-side*A0.z*.85*C-(A0.x-A0.y*.13)*S)*side,r=length(vec2(dx,dy))/Q.x,g=(atan(dy,dx)-Q.y-(dark?0.:hi.w)*(.5+.5*sin(k.y*1.7+side*.7)))/(Q.z-Q.y);
-  if(r<1.&&g>0.&&g<1.&&dy>0.){vec2 uv=box.xy+half_*vec2(mix(.875,.995,g),r*.5);vec4 c=textureLod(FC,uv,min(lod,2.));if(dark){sum+=vec4(0,0,0,c.a*.55)*(1.-sum.a);continue;}vec3 b=textureLod(FN,uv,min(lod,2.)).rgb;vec2 bp=(b.xy-.5)*2.5;vec3 n=normalize(vec3(bp.y*.6,bp.x*side,1.));vec3 l=fishLight(c.rgb/max(c.a,.02),n,.35).rgb;sum=vec4(l*c.a,c.a)*(1.-sum.a)+sum;}}}
+  if(r<1.&&g>0.&&g<1.&&dy>0.){vec2 uv=box.xy+half_*vec2(mix(.875,.995,g),r*.5);vec4 c=textureLod(FC,uv,min(lod,2.));if(!dark&&c.a>.01){float a=1.-pow(1.-min(c.a,1.),1.6);c*=a/c.a;}if(dark){sum+=vec4(0,0,0,c.a*.55)*(1.-sum.a);continue;}vec3 b=textureLod(FN,uv,min(lod,2.)).rgb;vec2 bp=(b.xy-.5)*2.5;vec3 n=normalize(vec3(bp.y*.6,bp.x*side,1.));vec3 l=fishLight(c.rgb/max(c.a,.02),n,.35).rgb;sum=vec4(l*c.a,c.a)*(1.-sum.a)+sum;}}}
  sum=body+sum*(1.-body.a);
  // fins on the back, below, and the tail: one thin sheet in the middle of the fish
  {float h=s/fs;{float sg=fs<0.?-1.:1.,s_=s*sg,up_=s_-P.x*S*sg>0.?1.:-1.,hb=P.x+up_*P.y*.90,edge=P.x*S*sg+up_*R*.86,at=hb*abs(fs);if(at*up_>edge*up_&&edge*up_>.001){float h2=s_*up_<edge*up_?s_*hb/edge:hb+(s_-edge)/abs(fs);h=mix(h2,h,tail);}}   /* the fins start at the edge of the body, never outside it */
-  if(abs(h)<FR&&u>0.&&u<1.){float Df=h*C;{bool below=in_&&Df<=D-.004&&tail<=.6;vec2 uv=box.xy+half_*vec2(u,.75-h/FR*.25);uv.y=clamp(uv.y,box.y+half_.y*.52,box.w);vec4 c=textureLod(FC,uv,min(lod,2.5));if(h<0.&&in_&&tail<.6)c*=0.;
+  if(abs(h)<FR&&u>0.&&u<1.){float Df=h*C;{bool below=in_&&Df<=D-.004&&tail<=.6;vec2 uv=box.xy+half_*vec2(u,.75-h/FR*.25);uv.y=clamp(uv.y,box.y+half_.y*.52,box.w);vec4 c=textureLod(FC,uv,min(lod,2.5));if(h<0.&&in_&&tail<.6)c*=0.;if(!dark&&c.a>.01){float a=1.-pow(1.-min(c.a,1.),1.9);c*=a/c.a;}
   if(dark)c=vec4(0,0,0,c.a*.7);else if(c.a>.01){vec3 b=textureLod(FN,uv,min(lod,2.5)).rgb;vec2 bp=(b.xy-.5)*2.5;vec3 n=normalize(vec3(bp.x,bp.y*sign(fs),1.));c.rgb=fishLight(c.rgb/c.a,n,.4).rgb*c.a;}
   sum=below?sum+c*(1.-sum.a):c+sum*(1.-c.a);}}}
  if(dark)sum.a=mix(sum.a,soft_,smoothstep(.02,.09,w));if(sum.a<.004)discard;
