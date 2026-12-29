@@ -641,6 +641,41 @@ void main(){vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;uv2=(c
 const FS_FLAT = FS_CORAL.replace('in vec3 at,nor;in vec2 uv,pale_;in vec3 world;', 'in vec2 at2,uv2,s2;flat in float size_;uniform sampler2DArray ATLAS;uniform float gone;vec3 at,nor,world;vec2 uv,pale_;').replace('#version 300 es', '#version 300 es\n#define FAR 1')
  .replace('if(sunview>.5)return;what=a_;', 'if(sunview>.5)return;{vec4 g1=texture(ATLAS,vec3(uv2,0.)),g2=texture(ATLAS,vec3(uv2,1.));if(g2.b<.5)discard;g1/=g2.b;vec3 m=g1.xyz*2.-1.;m.y*=d_.z;nor=vec3(m.x*d_.x-m.y*d_.y,m.x*d_.y+m.y*d_.x,m.z/e_.z);at=vec3(at2,g1.a*e_.y*e_.z);pale_=g2.xy/g2.b;uv=vec2(0);world=vec3(s2,foot+at.z*size_);if(gone>0.&&melt(world)<gone)discard;}what=a_;');
 
+// Plants as pictures (impostors). Each model of grass and seaweed has pictures of itself from above and leaning to all sides, with the surface direction, height, tip colour, shade and cover of each point.
+// In the game it is a small net of squares with the picture that fits best. The height moves each corner of the net, so the plant leans as you swim past and bends in the swell. Two layers for each picture: normal and height; tip, shade, cover
+const VS_SNAP = `#version 300 es
+layout(location=0)in vec3 p;layout(location=1)in vec2 u;layout(location=2)in vec2 t;layout(location=3)in vec3 n;uniform vec4 size,turn,put_;uniform vec2 lean;out vec3 n_,t_;out vec2 u_;
+void main(){vec3 q=p*size.x,m=n;u_=u*32.;
+ q=vec3(q.x*turn.x-q.y*turn.y,q.x*turn.y+q.y*turn.x,q.z)*turn.zzw+vec3(put_.xy,0.);n_=normalize(vec3(m.x*turn.x-m.y*turn.y,m.x*turn.y+m.y*turn.x,m.z)/turn.zzw);t_=vec3(t.x,t.y*put_.z,clamp((q.z-size.w)/size.y,0.,1.));gl_Position=vec4((q.xy+lean*(max(q.z,0.)-size.y*.5))/size.z,1.-2.*t_.z*.98-.01,1.);}`;
+// o: direction x and y, height, cover. o1: tip, shade, 1 = net (the game adds its holes)
+const FS_SNAP = `#version 300 es
+precision highp float;precision highp sampler2DArray;in vec3 n_,t_;in vec2 u_;uniform sampler2DArray SKIN;uniform float net;layout(location=0)out vec4 o;layout(location=1)out vec4 o1;
+void main(){float l=0.;if(net>.5&&u_.x>9.){if(textureLod(SKIN,vec3(u_,12.),4.5).a<.20)discard;l=1.;}vec3 n=normalize(n_);if(n.z<0.)n=-n;o=vec4(n.xy*.5+.5,t_.z,1.);o1=vec4(t_.xy,l,1.);}`;
+const VS_PIC = `#version 300 es
+precision highp float;precision highp sampler2DArray;
+layout(location=0)in vec2 q0;layout(location=4)in vec4 w0;layout(location=5)in vec4 w1;layout(location=6)in vec4 w2;layout(location=7)in vec4 w3;layout(location=8)in vec4 w4;layout(location=9)in vec4 w5;layout(location=10)in vec4 w6;
+uniform vec2 view,rot;uniform float eye;uniform vec4 pic;uniform vec3 many;uniform float low;uniform sampler2DArray PICS;   /* pic: layer of its first picture, half of its width, height of the model, blur for the height. many: views in one direction, how far the last one leans */
+flat out float foot,size_;flat out vec4 a_,b_,c_;flat out vec3 d_,e_;out vec2 at2,uv2,uv3,flat_;out vec2 s2;flat out float lay,lay2,mix2;
+vec2 back(vec2 v){return vec2(v.x*w2.x+v.y*w2.y,(v.y*w2.x-v.x*w2.y)*w2.z);}
+void main(){foot=w0.z;size_=w0.w;d_=w2.xyz;e_=w3.xyz;b_=vec4(w5.xyz,w2.w);c_=w6;a_=vec4(w4.w,w5.w,c_.w,w3.w);float tall=w3.z,h=pic.z;
+ vec2 lean=back(w0.xy)/(eye-foot)*tall,v=many.x>1.5?clamp(floor(lean/many.y+.5),-1.,1.):vec2(0),lean0=v*many.y;lay=pic.x+(many.x>1.5?(v.y+1.)*3.+v.x+1.:0.);
+ /* near the middle between two pictures, both show, so the change is soft */
+ vec2 f=lean/many.y-v,o=abs(f.x)>abs(f.y)?vec2(sign(f.x),0.):vec2(0.,sign(f.y)),v2=clamp(v+o,-1.,1.);mix2=many.x>1.5&&v2!=v?.5*smoothstep(.26,.5,max(abs(f.x),abs(f.y))):0.;lay2=pic.x+(v2.y+1.)*3.+v2.x+1.;
+ uv2=q0*.5+.5;vec4 g=textureLod(PICS,vec3(uv2,lay),pic.w);float cov=g.a,k=mix(.45,cov>.004?clamp(g.b/cov,0.,1.):.4,many.z);   /* many.z: 0 at the surface. Then the plant is flat, and one square is enough */
+ vec2 c=q0*pic.y+lean0*h*.5;flat_=q0*pic.y;   /* the point on the ground plane that this corner shows in the picture */
+ /* a sea fan: the picture shows its flat front, and here it stands up on its foot, like in VS_CORAL */
+ vec2 c0=c;float kz=k*h+low;if(w4.x>0.){vec3 a=vec3(c.x-w4.z,c.y,kz);c=vec2(a.x*w4.y-a.z*w4.x+w4.z*.35,c.y);kz=a.x*w4.x+a.z*w4.y;k=clamp(kz/w3.y,0.,1.);lean0=vec2(0);}
+ vec2 sway=back(w1.xy)*k*k*(1.+.35*sin(w1.z+c.x*.13+c.y*.09))/size_+w1.w*k*k*vec2(sin(w1.z*1.3+c.y*.2),cos(w1.z*1.1+c.x*.2))/size_;
+ float z=max(kz,-6.)*tall*size_;vec2 base=c-lean0*h*k+sway;at2=base;   /* base: where this point really stands, seen from straight above */
+ uv3=(c0-lean0*h*k+v2*many.y*h*(k-.5))/pic.y*.5+.5;   /* the same point of the plant in the other picture */
+ base.y*=w2.z;vec2 q=w0.xy+vec2(base.x*w2.x-base.y*w2.y,base.x*w2.y+base.y*w2.x)*size_;s2=vec2(q.x*rot.x+q.y*rot.y,q.y*rot.x-q.x*rot.y);
+ float zz=foot+z,w=(eye-zz)/eye,mm=max(1.-150./eye,.3),B=-2./(1./mm-1.);gl_Position=vec4(s2.x/view.x*2.,-s2.y/view.y*2.,(1.-B)*w+B,w);}`;
+const FS_PIC = FS_CORAL.replace('in vec3 at,nor;in vec2 uv,pale_;in vec3 world;', 'in vec2 at2,uv2,uv3,s2,flat_;uniform float rough,netk;uniform vec3 lay_,st_;flat in float size_,lay,lay2,mix2;uniform sampler2DArray PICS,PICK;vec3 at,nor,world;vec2 uv,pale_;vec3 net_;float cover,lum,ga_;').replace('#version 300 es', '#version 300 es\n#define FAR 1')
+ .replace('if(sunview>.5)return;what=a_;', '{vec4 g=texture(PICS,vec3(uv2,lay));vec2 at_=uv2;float l_=lay,w_=1.;if(mix2>.004){vec4 h=texture(PICS,vec3(uv3,lay2));if(h.a*2.*mix2>g.a){g=h;at_=uv3;l_=lay2;w_=2.*mix2;}}cover=g.a*w_;ga_=cover;cover=clamp((cover-.5)/max(fwidth(cover),.06)+.5,0.,1.);if(cover<.03)discard;g/=max(g.a,.05);vec4 g0=texture(PICK,vec3(at_,l_));vec3 g1=g0.rgb/max(g0.a,.05),m=vec3(g.xy*2.-1.,0.);m.z=sqrt(max(.02,1.-dot(m.xy,m.xy)));m.y*=d_.z;pale_=min(g1.xy,1.);uv=vec2(0);at=vec3(at2.x,at2.y*d_.z,g.b*lay_.y*e_.z);float up=foot+at.z*size_;lum=-1.;\n if(a_.x>11.5){if(g1.z>.5){vec4 k=texture(SKIN,vec3(flat_*netk,12.));lum=1.;net_=k.rgb;cover*=clamp((k.a-.42)/max(fwidth(k.a),.02)+.5,0.,1.);if(cover<.03)discard;vec2 b=texture(BUMP,vec3(flat_*netk,12.)).xy*2.-1.;m=normalize(m+vec3(b*1.3,0.));}\n  else{vec2 b=texture(BUMP,vec3(flat_*.11,8.)).xy*2.-1.;m=normalize(m+vec3(b*1.5,0.));}\n  float zz=g.b*lay_.y+lay_.x,x=flat_.x-st_.z;at.z=(x*st_.x+zz*st_.y)*e_.z;up=foot+at.z*size_;m.xz=vec2(m.x*st_.y-m.z*st_.x,m.x*st_.x+m.z*st_.y);if(m.z<0.)m=-m;}\n else{vec2 b=vec2(0);if(rough>.5){vec2 z=(l_==lay?uv2:uv3)*lay_.z*2./.62,f=floor(z);float d1=9.;vec2 o1=vec2(0);for(int i=0;i<9;i++){vec2 e=f+vec2(i%3-1,i/3-1),r_=fract(sin(vec2(dot(e,vec2(12.99,78.23)),dot(e,vec2(39.35,11.14))))*vec2(4375.85,2347.61)),v=z-e-.15-.7*r_;float d=dot(v,v);if(d<d1){d1=d;o1=v;}}\n   float p=1.-smoothstep(.02,.42,d1),near=1.-smoothstep(.35,.8,max(fwidth(z.x),fwidth(z.y)));m=normalize(m+vec3(o1*p*2.6*near,0.));pale_.y*=mix(1.,.45+.75*p,near);pale_.x=min(1.,pale_.x+.30*p*p*near);cover*=mix(1.,smoothstep(-.30,.10,p-(1.-smoothstep(.45,.75,ga_))*.62),near);if(cover<.03)discard;}\n  else{b=texture(BUMP,vec3(flat_*.13,a_.x)).xy*2.-1.;m=normalize(m+vec3(b*.8,0.));}}\n m.y*=d_.z;nor=vec3(m.x*d_.x-m.y*d_.y,m.x*d_.y+m.y*d_.x,m.z/e_.z);world=vec3(s2,up);}what=a_;')
+ .replace('clamp(world.z/110.,0.,1.));}\n#else', 'cover);}\n#else')
+ .replace('if(what.w>=.999)c=ruin(c,0.);else', 'if(what.x>11.5)c=lum>0.?net_:texture(SKIN,vec3(flat_*.11,8.)).rgb;else if(what.w>=.999)c=ruin(c,0.);else')
+ .replace('sun=max(dot(n,toSun),0.),sh=', 'sun=lum>0.?mix(max(dot(n,toSun),0.),.75,.45):max(dot(n,toSun),0.),sh=');
+
 // The rock of the reefs: one mesh for each piece of the sea (rockMesh in world.js)
 const VS_ROCK = `#version 300 es
 layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec4 m;layout(location=3)in vec3 p2;layout(location=4)in vec3 n2;layout(location=5)in vec4 m2;uniform vec2 at,view,rot,sview,scast;uniform float eye,sunview,morph;out vec3 here,nor,world;out vec4 mat;

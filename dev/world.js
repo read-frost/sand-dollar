@@ -286,7 +286,10 @@ function* piece(ci, cj, bare) {      // bare: without the rock mesh, which comes
   // Small tufts of wispy brown seaweed that grow in the wavy sand, often two or three together
   for (let i = times(900); i--;) { const x = rx(), y = ry(), m = floorAt(x, y); if (i % 8 === 7) yield; if (m[2] > .02 || m[0] < .28 || R() > .25 + step(.40, .62, vnoise(x / 700, y / 700, 0, seed + 126))) continue; for (let k = 1 + R() ** 2 * 4 | 0; k--;) prop('tuft', x + (R() - .5) * 50, y + (R() - .5) * 50, .85 + R() ** 1.6 * .95); }
   // Beds of seagrass with brown seaweed in them. They end at a small drop in the sand
-  if (barsOf(ci, cj).some(q => q.n % 100 <= 60)) { const n = 38, w = SIZE / n; for (let j = 0; j < n; j++) { yield; for (let i = 0; i < n; i++) { const x = x0 + (i + R()) * w, y = y0 + (j + R()) * w, b = barNear(x, y), k = bedOf(b, x, y), edge = b ? 1 - step(20, 75, b.d) : 0; if (R() > k * lerp(.62, 1, edge) || floorAt(x, y)[2] > .02) continue;
+  // Most of a bed is a thin carpet: wide mats of small sprouts. On it stand single plants, close together only at the edge
+  if (barsOf(ci, cj).some(q => q.n % 100 <= 60)) { const n = 38, w = SIZE / n, N = 12, w2 = SIZE / N;
+    for (let j = 0; j < N; j++) { yield; for (let i = 0; i < N; i++) { const x = x0 + (i + R()) * w2, y = y0 + (j + R()) * w2, b = barNear(x, y), k = bedOf(b, x, y); if (R() > k * 1.15 || !b || b.d < 24 || floorAt(x, y)[2] > .02) continue; const p = prop('grass', x, y, .8 + R() * .35); p.mat = 1; p.bed = 1; p.tall = .8 + R() * .4; p.r = 44 * p.s; p.h = 6; p.bend *= .5; } }
+    for (let j = 0; j < n; j++) { yield; for (let i = 0; i < n; i++) { const x = x0 + (i + R()) * w, y = y0 + (j + R()) * w, b = barNear(x, y), k = bedOf(b, x, y), edge = b ? 1 - step(20, 75, b.d) : 0; if (R() > k * lerp(.17, 1, edge) || floorAt(x, y)[2] > .02) continue;
     for (let t = edge > .4 && R() < .75 ? 2 : 1; t--;) { const p = R() < .28 ? prop('algae', x + t * 9, y + t * 7, .7 + R() * .5) : prop('grass', x + t * 9, y + t * 7, .72 + R() * .42 + edge * .18); p.bed = 1; } } } }
   // Between the larger reefs: broken, bleached and olive balls and branches of old coral, half in the sand, with small pieces round them
   // Most are small pieces that lie close together. Only a few are larger. The finest pieces are part of the ground: rubble() in FS_FLOOR
