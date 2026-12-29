@@ -3,11 +3,11 @@
 // pair: they visit one coral after the other. rest: it sits near the bottom. hide: below a coral. hover: it hangs in one place. roam: alone along the edge of the reef. cruise: open water, away from the reefs.
 // shy: how near you can come. paddle: fish that swim with their side fins. deep: height above the ground.
 function makeFish(sea) {
-const { R, W, wrap, near, over, clamp, lerp, ease, step, floorAt, reefs, props, me, bits, ROCK, bitten } = sea, CM = 1.27;      // CM: length of one centimetre in the sea. It is the same for all fish, and it agrees with the size of the corals.
+const { baseAt, R, W, wrap, near, over, clamp, lerp, ease, step, floorAt, rockAt, reefs, me, bits, ROCK, bitten, cloud } = sea, CM = 1.27;      // CM: length of one centimetre in the sea. It is the same for all fish, and it agrees with the size of the corals.
 const PARROT = /parrot|stoplight|princess|redband|midnight/;      // you can hear these eat
 const PADDLE = new Set('stoplight stoplight2 queenparrot princess princess2 redband rainbowparrot blueparrot midnight bluehead bluehead2 hogfish spanishhog queenangel frenchangel grayangel rockbeauty foureye banded tang tang2 surgeon trigger sergeant'.split(' '));
 const groups = [], rnd = (a, b) => a + R() * (b - a), int = (a, b) => Math.floor(rnd(a, b + 1)), any = a => a[Math.floor(R() * a.length)], turn = d => Math.atan2(Math.sin(d), Math.cos(d));
-const ground = (x, y) => ROCK * .9 * step(.25, .65, floorAt(x, y)[2]);
+const ground = (x, y) => rockAt(x, y);
 // How high a fish swims. Most stay in the usual zone of their type; some go much higher. Fish that hide, rest, or eat from the sand stay low.
 const height = (mode, [lo, hi]) => { const h = rnd(lo, hi); return mode === 'rest' || mode === 'hide' || mode === 'sand' ? h : mode === 'graze' ? h + R() ** 3 * 26 : h + R() ** 2 * (mode === 'cruise' ? 70 : 64) - R() * 8; };
 function add(mode, names, x, y, o = {}) {
@@ -15,7 +15,7 @@ function add(mode, names, x, y, o = {}) {
   for (const n of names) {
     const L = FISH[n][5] * CM * rnd(.88, 1.06); let ox = 0, oy = 0;
     for (let k = 0, best = -1; k < 24; k++) { const a = R() * TAU, d = Math.sqrt(R()) * (o.wide || 60), x = Math.cos(a) * d * 1.35, y = Math.sin(a) * d * .8; let m = 1e9; for (const f of g.fish) m = Math.min(m, Math.hypot((f.ox - x) * .7, (f.oy - y) * 1.5) - (f.L + L) * .4); if (m > best || !k) { best = m; ox = x; oy = y; } if (m > 4) break; }
-    const f = { n, L, ox, oy, a: g.a, v: 10, ph: R() * 9, own: height(mode, g.deep), wave2: R() * TAU, z: 30, s: R(), t: rnd(0, 5), roll: 0, bend: 0, tail: 0, rate: 3, w: 0, w0: 0, wave: .3, flap: .3, bite: 0, fear: 0, p: PADDLE.has(n), sx: 0, sy: 0 };
+    const f = { n, L, ox, oy, a: g.a, v: 10, ph: R() * 9, own: height(mode, g.deep), wave2: R() * TAU, z: 30, s: R(), t: rnd(0, 5), roll: 0, bend: 0, tail: 0, rate: 3, w: 0, w0: 0, wave: .3, flap: .3, bite: 0, fear: 0, wary: 0, hold: 0, fx: 0, fy: 0, look: 0, p: PADDLE.has(n), sx: 0, sy: 0 };
     f.x = wrap(g.x + ox); f.y = wrap(g.y + oy); f.gx = f.x; f.gy = f.y; f.z = ground(f.x, f.y) + f.own; g.fish.push(f);
   }
   groups.push(g); return g;
@@ -23,41 +23,44 @@ function add(mode, names, x, y, o = {}) {
 const many = (n, c) => Array(c).fill(n);
 // a place on the reef; lo, hi: how much rock is there
 function onReef(q, lo, hi, far = 2) { let x, y; for (let t = 0; t < 40; t++) { const a = R() * TAU, d = Math.sqrt(R()) * q.r * far; x = q.x + Math.cos(a) * d; y = q.y + Math.sin(a) * d; const m = floorAt(x, y)[2]; if (m >= lo && m <= hi) break; } return [x, y]; }
-const corals = q => props.filter(p => p.q === q && p.m && p.h > 9);
-for (const q of reefs) {
+const corals = q => q.corals;
+// The fish of one reef. A small patch, or a reef with many others near it, has fewer groups. They come one group at a time (yield), long before you see the reef.
+function* settle(q) { const some = q.r < 150 ? .42 : lerp(1, .72, q.g), put = (...a) => R() < some && add(...a);
   const c = corals(q), big = c.filter(p => ['elkhorn', 'staghorn', 'pillar', 'boulder', 'lobedstar', 'mountstar'].includes(p.n)), size = q.r / 230, beside = () => { const p = any(big.length ? big : c); if (!p) return onReef(q, .5, 1); const a = R() * TAU; return [p.x + Math.cos(a) * p.r * .95, p.y + Math.sin(a) * p.r * .95]; };
   // large still schools of grunts and snappers, by day beside the elkhorn
-  add('still', many('frenchgrunt', int(5, 8)), ...beside(), { q, wide: 74, deep: [22, 46] });
-  for (const n of [['bluegrunt', 7], ['whitegrunt', 6], ['schoolmaster', 6], ['graysnapper', 6]].sort(() => R() - .5).slice(0, 1)) add('still', many(n[0], int(n[1] - 3, n[1])), ...beside(), { q, wide: 78, deep: [24, 48], shy: 78 });
-  if (R() < .35) add('still', many('lane', int(4, 7)), ...onReef(q, .01, .2, 1.2), { q, wide: 62, deep: [14, 24], shy: 80 });
-  add('swarm', many('sergeant', int(3, 6)), ...onReef(q, .5, 1), { q, wide: 95, deep: [40, 70], speed: 34 });
-  add('swarm', [...many('bluehead2', int(4, 6)), ...many('bluehead', int(1, 2))], ...onReef(q, .5, 1), { q, wide: 90, deep: [22, 44], speed: 74, shy: 45 });
-  if (R() < .55) add('swarm', many('yellowtail', int(3, 6)), ...onReef(q, .3, 1), { q, wide: 130, deep: [60, 92], speed: 56, shy: 70 });
-  add('swarm', many('spanishhog', int(1, 2)), ...onReef(q, .5, 1), { q, wide: 50, deep: [20, 30], speed: 52 });
+  yield put('still', many('frenchgrunt', int(5, 8)), ...beside(), { q, wide: 74, deep: [22, 46] });
+  for (const n of [['bluegrunt', 7], ['whitegrunt', 6], ['schoolmaster', 6], ['graysnapper', 6]].sort(() => R() - .5).slice(0, 1)) yield put('still', many(n[0], int(n[1] - 3, n[1])), ...beside(), { q, wide: 78, deep: [24, 48], shy: 78 });
+  if (R() < .35) yield put('still', many('lane', int(4, 7)), ...onReef(q, .01, .2, 1.2), { q, wide: 62, deep: [14, 24], shy: 80 });
+  yield put('swarm', many('sergeant', int(3, 6)), ...onReef(q, .5, 1), { q, wide: 95, deep: [40, 70], speed: 34 });
+  yield put('swarm', [...many('bluehead2', int(4, 6)), ...many('bluehead', int(1, 2))], ...onReef(q, .5, 1), { q, wide: 90, deep: [22, 44], speed: 74, shy: 45 });
+  if (R() < .55) yield put('swarm', many('yellowtail', int(3, 6)), ...onReef(q, .3, 1), { q, wide: 130, deep: [60, 92], speed: 56, shy: 70 });
+  yield put('swarm', many('spanishhog', int(1, 2)), ...onReef(q, .5, 1), { q, wide: 50, deep: [20, 30], speed: 52 });
   // grazers
-  add('graze', [...many('tang', int(3, 5)), 'surgeon', ...many('tang2', int(0, 2))], ...onReef(q, .5, 1), { q, wide: 105, deep: [15, 24], speed: 50 });
-  add('graze', ['stoplight', ...many('stoplight2', int(1, 3))], ...onReef(q, .5, 1), { q, wide: 120, deep: [16, 24], speed: 46 });
-  for (const n of [['queenparrot', 'queenparrot'], ['princess', 'princess2', 'princess2', 'princess2'], ['redband', 'redband'], many('midnight', 3)].sort(() => R() - .5).slice(0, 1)) add('graze', n, ...onReef(q, .5, 1), { q, wide: 100, deep: [15, 24], speed: 46 });
-  if (R() < .35) add('graze', ['rainbowparrot'], ...onReef(q, .5, 1), { q, wide: 80, deep: [22, 28], speed: 50, shy: 190 });
+  yield put('graze', [...many('tang', int(3, 5)), 'surgeon', ...many('tang2', int(0, 2))], ...onReef(q, .5, 1), { q, wide: 105, deep: [15, 24], speed: 50 });
+  yield put('graze', ['stoplight', ...many('stoplight2', int(1, 3))], ...onReef(q, .5, 1), { q, wide: 120, deep: [16, 24], speed: 46 });
+  for (const n of [['queenparrot', 'queenparrot'], ['princess', 'princess2', 'princess2', 'princess2'], ['redband', 'redband'], many('midnight', 3)].sort(() => R() - .5).slice(0, 1)) yield put('graze', n, ...onReef(q, .5, 1), { q, wide: 100, deep: [15, 24], speed: 46 });
+  if (R() < .35) yield put('graze', ['rainbowparrot'], ...onReef(q, .5, 1), { q, wide: 80, deep: [22, 28], speed: 50, shy: 190 });
   // fish that eat in the sand beside the reef
-  if (R() < .75) add('sand', many('blueparrot', int(2, 4)), ...onReef(q, 0, .03, 1.25), { q, wide: 95, deep: [15, 18], speed: 48, shy: 80 });
-  if (R() < .3) add('sand', many('surgeon', int(3, 5)), ...onReef(q, 0, .04, 1.25), { q, wide: 80, deep: [12, 16], speed: 44 });
-  add('sand', many('hogfish', R() < .3 ? 2 : 1), ...onReef(q, 0, .04, 1.25), { q, wide: 80, deep: [14, 17], speed: 34, shy: 70 });
+  if (R() < .75) yield put('sand', many('blueparrot', int(2, 4)), ...onReef(q, 0, .03, 1.25), { q, wide: 95, deep: [15, 18], speed: 48, shy: 80 });
+  if (R() < .3) yield put('sand', many('surgeon', int(3, 5)), ...onReef(q, 0, .04, 1.25), { q, wide: 80, deep: [12, 16], speed: 44 });
+  yield put('sand', many('hogfish', R() < .3 ? 2 : 1), ...onReef(q, 0, .04, 1.25), { q, wide: 80, deep: [14, 17], speed: 34, shy: 70 });
   // pairs
-  add('pair', many(any(['frenchangel', 'grayangel']), 2), ...onReef(q, .5, 1), { q, deep: [34, 46], speed: 36, shy: 34 });
-  if (R() < .45) add('pair', many('queenangel', int(1, 2)), ...onReef(q, .5, 1), { q, deep: [30, 42], speed: 38 });
-  add('pair', many('foureye', 2), ...onReef(q, .5, 1), { q, deep: [20, 28], speed: 34, shy: 40 }); if (R() < .4) add('pair', many('banded', 2), ...onReef(q, .5, 1), { q, deep: [20, 28], speed: 34, shy: 40 });
-  add('pair', ['rockbeauty'], ...onReef(q, .6, 1), { q, deep: [22, 30], speed: 40 });
+  yield put('pair', many(any(['frenchangel', 'grayangel']), 2), ...onReef(q, .5, 1), { q, deep: [34, 46], speed: 36, shy: 34 });
+  if (R() < .45) yield put('pair', many('queenangel', int(1, 2)), ...onReef(q, .5, 1), { q, deep: [30, 42], speed: 38 });
+  yield put('pair', many('foureye', 2), ...onReef(q, .5, 1), { q, deep: [20, 28], speed: 34, shy: 40 }); if (R() < .4) yield put('pair', many('banded', 2), ...onReef(q, .5, 1), { q, deep: [20, 28], speed: 34, shy: 40 });
+  yield put('pair', ['rockbeauty'], ...onReef(q, .6, 1), { q, deep: [22, 30], speed: 40 });
+  // below the overhangs of a tall reef: you see them through the holes, and they come out at the edge
+  for (let k = 0, made = 0; k < 14 && made < (q.r > 200 ? 2 : 1); k++) { const [x, y] = onReef(q, .3, 1); if (rockAt(x, y) < 28) continue; made++; const g = add('swarm', many(any(['squirrel', 'frenchgrunt', 'bluehead2', 'bluegrunt']), int(4, 6)), x, y, { q, wide: 125, deep: [8, 12], speed: 34, shy: 36, below: 1 }); for (const f of g.fish) { f.own = rnd(5, 9); f.z = baseAt(x, y) + f.own; } yield; }
   // near the bottom, and below the corals
-  for (const n of ['nassau', ...['redhind', 'coney', 'graysby'].sort(() => R() - .5).slice(0, 2)]) add('rest', [n], ...onReef(q, .1, .9), { q, deep: [7, 9], speed: 60, shy: 66 });
-  if (c.length) { const p = any(c), a = R() * TAU; add('hide', many('squirrel', int(2, 4)), p.x + Math.cos(a) * p.r * .8, p.y + Math.sin(a) * p.r * .8, { q, wide: 34, deep: [10, 14], speed: 24, shy: 40 }); }
-  if (R() < .4 && c.length) { const p = any(c); add('hover', ['lionfish'], p.x + p.r * .7, p.y + p.r * .5, { q, deep: [20, 26], speed: 14, shy: 0 }); }
-  add('hover', [any(['tiger', 'blackgrouper', 'yellowfin'])], ...onReef(q, .5, 1), { q, deep: [38, 54], speed: 46, shy: 96 });
+  for (const n of ['nassau', ...['redhind', 'coney', 'graysby'].sort(() => R() - .5).slice(0, 2)]) yield put('rest', [n], ...onReef(q, .1, .9), { q, deep: [7, 9], speed: 60, shy: 66 });
+  if (c.length) { const p = any(c), a = R() * TAU; yield put('hide', many('squirrel', int(2, 4)), p.x + Math.cos(a) * p.r * .8, p.y + Math.sin(a) * p.r * .8, { q, wide: 34, deep: [10, 14], speed: 24, shy: 40 }); }
+  if (R() < .4 && c.length) { const p = any(c); yield put('hover', ['lionfish'], p.x + p.r * .7, p.y + p.r * .5, { q, deep: [20, 26], speed: 14, shy: 0 }); }
+  yield put('hover', [any(['tiger', 'blackgrouper', 'yellowfin'])], ...onReef(q, .5, 1), { q, deep: [38, 54], speed: 46, shy: 96 });
   // alone along the edge
-  for (const n of ['mutton', 'margate', 'trigger', 'dogsnapper'].sort(() => R() - .5).slice(0, 1)) add('roam', many(n, n === 'margate' ? 2 : 1), q.x + q.r, q.y, { q, wide: 60, deep: [26, 40], speed: 42, shy: 100, far: rnd(.95, 1.15) });
+  for (const n of ['mutton', 'margate', 'trigger', 'dogsnapper'].sort(() => R() - .5).slice(0, 1)) yield put('roam', many(n, n === 'margate' ? 2 : 1), q.x + q.r, q.y, { q, wide: 60, deep: [26, 40], speed: 42, shy: 100, far: rnd(.95, 1.15) });
+  // spadefish and cero circle close to some of the reefs
+  if (q.s % 5 === 1) yield add('swarm', many('spadefish', 7), ...onReef(q, .2, 1, 1.1), { q, wide: 135, deep: [74, 112], speed: 34, shy: 95 }); if (q.s % 5 === 3) yield add('roam', ['cero'], q.x + q.r, q.y, { q, wide: 10, deep: [84, 96], speed: 96, shy: 100, far: 1.15 });
 }
-// spadefish and cero circle close to two of the reefs
-for (const [i, q] of reefs.entries()) { if (i % 5 === 1) add('swarm', many('spadefish', 7), ...onReef(q, .2, 1, 1.1), { q, wide: 135, deep: [74, 112], speed: 34, shy: 95 }); if (i % 5 === 3) add('roam', ['cero'], q.x + q.r, q.y, { q, wide: 10, deep: [84, 96], speed: 96, shy: 100, far: 1.15 }); }
 // open water, away from the reefs: only jacks (and the barracuda)
 const open = () => { let x, y; for (let t = 0; t < 60; t++) { x = R() * W; y = R() * W; if (reefs.every(q => Math.hypot(near(x, q.x), near(y, q.y)) > q.r * 1.5 + 260)) break; } return [x, y]; };
 for (const [n, c, wide, speed, times, deep] of [['horseeye', 15, 190, 82, 2, [70, 118]], ['bluerunner', 12, 130, 112, 2, [66, 104]], ['barjack', 5, 80, 104, 3, [54, 90]], ['yellowjack', 3, 90, 88, 2, [56, 84]]])
@@ -78,8 +81,23 @@ function hang(f, x, y, a, dt) {   // stay in one place and look one way
   steer(f, turn(a - f.a), .8, dt); f.v += (5 - f.v) * ease(1.6, dt); const k = ease(.9, dt); f.x = wrap(f.x + near(x, f.x) * k); f.y = wrap(f.y + near(y, f.y) * k);
 }
 const puff = (f, n, col) => { if (bits.length < 90) for (let i = 0; i < n; i++) { const a = f.a + Math.PI * (Math.random() - .5) * 2, v = 6 + Math.random() * 20, r = f.L * .47; bits.push({ x: f.x + Math.cos(f.a) * r, y: f.y + Math.sin(f.a) * r, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 2 + Math.random() * 5, t: 0, T: .8 + Math.random() * 1.1 }); } };
+// You dive: the fish near you swim away. They wait at a distance, look at you, and come back little by little. A few are curious and come nearer.
+const RING = f => 85 + f.L * .3 + 125 * f.wary;
+let was = 0, looks = 0;
+function alarm(f, g, time, far) { f.wary = 1; f.hold = time + .15 + .4 * f.s; f.fx = me.x; f.fy = me.y; f.look = 0; f.scare = time + far / 520; f.way = Math.atan2(near(f.y, me.y), near(f.x, me.x)) + (Math.random() + Math.random() - 1) * .8; f.soft = 1; }
+const CURIOUS = /angel|trigger|hogfish|spanishhog|nassau|graysby|sergeant|schoolmaster|yellowtail|barjack|margate|mutton/;
+function curious(f, g, i, time, md, dt) {      // it comes, looks at you for some seconds, and goes
+  const quiet = Math.hypot(me.vx, me.vy) < 90, at = 62 + f.L * .55 + 16 * f.s;
+  if (f.look > time) { if (!quiet && md < at * 1.3) { f.look = 0; f.next = time + 12; looks--; return false; }
+    f.side += dt * .10 * (f.s < .5 ? -1 : 1); const x = wrap(me.x + Math.cos(f.side) * at), y = wrap(me.y + Math.sin(f.side) * at), l = Math.hypot(near(x, f.x), near(y, f.y)); if (l > f.L * .6) swim(f, x, y, clamp(l * .55, 14, 46), dt, 1.8); else hang(f, x, y, Math.atan2(near(me.y, f.y), near(me.x, f.x)), dt); return true; }
+  if (f.look) { f.look = 0; f.next = time + 14 + 20 * Math.random(); looks--; }
+  if (me.d > .8 && quiet && looks < 3 && f.wary < .5 && !(f.next > time) && md > at && md < 380 && !g.below && CURIOUS.test(f.n) && f.s < .55 && Math.random() < dt * .16) { f.look = time + 9 + 8 * Math.random(); f.side = Math.atan2(near(f.y, me.y), near(f.x, me.x)); looks++; }
+  return false;
+}
 function update(dt, time) {
-  const danger = me.d > .45 ? step(.45, .9, me.d) : 0;
+  const danger = me.d > .45 ? step(.45, .9, me.d) : 0, dived = danger > 0 && !was; was = danger; if (me.d < .3) { for (const g of groups) for (const f of g.fish) if (f.look) { f.look = 0; f.next = time + 5; } } looks = 0; for (const g of groups) for (const f of g.fish) if (f.look) looks++;
+  const calm_ = lerp(.38, 1, step(50, 130, Math.hypot(me.vx, me.vy)));      // when you are still, they come much nearer before they are afraid
+  if (dived) for (const g of groups) if (g.mode !== 'cruise' && g.mode !== 'hide' && !g.below) for (const f of g.fish) { const d = Math.hypot(near(f.x, me.x), near(f.y, me.y)); if (d < 230) alarm(f, g, time, d); }
   for (const g of groups) {
     const gd = Math.hypot(near(g.x, me.x), near(g.y, me.y)); g.t -= dt;
     if (g.mode === 'cruise') {
@@ -93,7 +111,8 @@ function update(dt, time) {
       if (gd > 1500) continue;
       if (g.t < 0) {          // time for a new place
         const q = g.q;
-        if (g.mode === 'swarm' || g.mode === 'graze') { [g.x, g.y] = onReef(q, .5, 1); g.t = rnd(14, 30); }
+        if (g.mode === 'graze' && !g.dig && R() < (PARROT.test(g.fish[0].n) ? .55 : .15)) { g.dig = true; [g.x, g.y] = onReef(q, 0, .03, 1.2); g.t = rnd(16, 30); for (const f of g.fish) if (!f.bite) f.t = Math.min(f.t, rnd(0, 2.5)); }      // the parrotfish leave the rock for a time, and take mouthfuls of sand beside it
+        else if (g.mode === 'swarm' || g.mode === 'graze') { g.dig = false; [g.x, g.y] = g.below ? onReef(q, .15, 1) : onReef(q, .5, 1); g.t = rnd(14, 30); }
         else if (g.mode === 'sand') { [g.x, g.y] = onReef(q, 0, .03, 1.25); g.t = rnd(20, 40); }
         else if (g.mode === 'pair') { const c = corals(q), p = c.length ? any(c) : g, a = R() * TAU; g.x = wrap(p.x + Math.cos(a) * (p.r || 0) * .7); g.y = wrap(p.y + Math.sin(a) * (p.r || 0) * .7); g.t = rnd(7, 15); }
         else if (g.mode === 'roam') { g.way = (g.way ?? R() * TAU) + (g.dir ||= R() < .5 ? -1 : 1) * rnd(.4, .8); g.x = wrap(q.x + Math.cos(g.way) * q.r * g.far); g.y = wrap(q.y + Math.sin(g.way) * q.r * g.far); g.t = rnd(5, 10); }
@@ -103,13 +122,16 @@ function update(dt, time) {
     }
     const lead = g.fish[0];
     g.fish.forEach((f, i) => {
-      const mx = near(f.x, me.x), my = near(f.y, me.y), md = Math.hypot(mx, my); let want = g.speed * (.85 + .3 * f.s), biting = 0, roll = 0; f.t -= dt;
+      const mx = near(f.x, me.x), my = near(f.y, me.y), md = Math.hypot(mx, my); let want = g.speed * (.85 + .3 * f.s), biting = 0, roll = 0; f.t -= dt; if (f.wary > 0 && time > f.hold) f.wary = Math.max(0, f.wary - dt / (2.6 + 1.3 * f.s));
       // You come near: the first fish starts, and the alarm goes through the school. Each one shoots away in its own direction; later they come together again.
-      if (danger && md < (g.fish.length > 2 ? g.shy * 1.35 : g.shy) + f.L * .3) { if (g.fish.length > 2 && !(time < g.calm)) { g.calm = time + 4.5; for (const h of g.fish) { h.scare = time + Math.hypot(near(h.x, f.x), near(h.y, f.y)) / 800; h.way = Math.atan2(near(h.y, me.y), near(h.x, me.x)) + (Math.random() + Math.random() - 1) * 1.5; } } else if (!f.scare) f.fear = Math.max(f.fear, 1); }
-      if (f.scare && time > f.scare) { f.scare = 0; f.fear = 1.7 + Math.random() * .7; } if (f.fear <= .35) f.way = null; f.fear = Math.max(0, f.fear - dt * .8);
+      if (danger && !f.look && md < (g.fish.length > 2 ? g.shy * 1.35 : g.shy) * calm_ + f.L * .3) { if (g.fish.length > 2 && !(time < g.calm)) { g.calm = time + 4.5; for (const h of g.fish) { h.soft = 0; h.wary = Math.max(h.wary, .55); h.hold = time + .4; h.fx = me.x; h.fy = me.y; h.scare = time + Math.hypot(near(h.x, f.x), near(h.y, f.y)) / 800; h.way = Math.atan2(near(h.y, me.y), near(h.x, me.x)) + (Math.random() + Math.random() - 1) * 1.5; } } else if (!f.scare) f.fear = Math.max(f.fear, 1); }
+      if (f.scare && time > f.scare) { f.scare = 0; f.fear = f.soft ? .66 + .2 * f.s : 1.7 + Math.random() * .7; } if (f.fear <= .35) f.way = null; f.fear = Math.max(0, f.fear - dt * .8);
       if (f.fear > .35) {      // you came too near: a quick start, then calm again
-        const out = f.way ?? Math.atan2(my, mx) + (f.s - .5) * .9; swim(f, f.x + Math.cos(out) * 90, f.y + Math.sin(out) * 90, clamp(130 + f.L * 1.4, 150, 360) * Math.min(1, f.fear) * (g.mode === 'cruise' ? 1.25 : 1) * (g.mode === 'hide' ? .5 : 1), dt, 5.5);
+        const out = f.way ?? Math.atan2(my, mx) + (f.s - .5) * .9; swim(f, f.x + Math.cos(out) * 90, f.y + Math.sin(out) * 90, clamp(130 + f.L * 1.4, 150, 360) * Math.min(1, f.fear) * (g.mode === 'cruise' ? 1.25 : 1) * (g.mode === 'hide' ? .5 : f.soft ? .85 : 1), dt, 5.5);
         if (g.mode === 'rest') { f.gx = f.x; f.gy = f.y; } f.t = Math.max(f.t, .5);
+      } else if (curious(f, g, i, time, md, dt)) {
+      } else if (f.wary > .04 && g.mode !== 'cruise' && g.mode !== 'hide' && !g.below && Math.hypot(near(f.x, f.fx), near(f.y, f.fy)) < RING(f) + 90 && Math.hypot(near(g.x, f.fx), near(g.y, f.fy)) < RING(f) + (g.wide || 60)) {      // it waits, and the circle gets smaller
+        const a = Math.atan2(near(f.y, f.fy), near(f.x, f.fx)) + Math.sin(time * .21 + f.s * 40) * .10, r = RING(f) * (.86 + .28 * f.s), x = wrap(f.fx + Math.cos(a) * r), y = wrap(f.fy + Math.sin(a) * r), l = Math.hypot(near(x, f.x), near(y, f.y)); if (l > f.L * .7) swim(f, x, y, clamp(l * 1.2, 18, want * 1.6), dt, 2.2); else hang(f, x, y, a + Math.PI + (f.s - .5) * 1.5, dt); f.bite = 0; f.gx = f.x; f.gy = f.y;
       } else if (g.mode === 'cruise') {
         const c = Math.cos(g.a), s = Math.sin(g.a), wx = f.ox + Math.sin(time * .5 + f.ph * .1 + i) * 9, wy = f.oy + Math.cos(time * .43 + i * 1.7) * 9, tx = wrap(g.x + wx * c - wy * s), ty = wrap(g.y + wx * s + wy * c), back = near(tx, f.x) * c + near(ty, f.y) * s;
         swim(f, tx + c * 130, ty + s * 130, clamp(g.sp + back * .8, g.sp * .55, g.sp * 1.7), dt, 2.6);
@@ -126,19 +148,29 @@ function update(dt, time) {
       } else {                                        // swarm, graze, sand: each fish has its own next place
         const l = Math.hypot(near(f.gx, f.x), near(f.gy, f.y)); if (f.bite > 0) {
           f.bite -= dt; biting = 1; f.v *= 1 - ease(4, dt); f.w0 *= 1 - ease(6, dt); f.turn = f.w *= 1 - ease(6, dt); const b = Math.sin((f.bite % .9) / .9 * TAU); f.x = wrap(f.x + Math.cos(f.a) * b * 13 * dt); f.y = wrap(f.y + Math.sin(f.a) * b * 13 * dt); roll = (f.s < .5 ? -1 : 1) * .26;
-          if ((f.last = (f.last || 0) - dt) < 0 && b > .8) { f.last = .7; if (g.mode === 'sand') puff(f, 5); else if (Math.random() < .35) puff(f, 1); if (PARROT.test(f.n)) bitten(f); }
+          if ((f.last = (f.last || 0) - dt) < 0 && b > .8) { f.last = .7; if ((g.mode === 'sand' || g.dig) && floorAt(f.x, f.y)[2] < .15) { puff(f, 3); cloud(f.x + Math.cos(f.a) * f.L * .5, f.y + Math.sin(f.a) * f.L * .5, f.a, f.L); } else if (Math.random() < .35) puff(f, 1); if (PARROT.test(f.n)) bitten(f); }
           if (f.bite <= 0) f.t = 0;
         } else if (f.t <= 0 || l < Math.max(9, f.L * .4) + (g.mode === 'swarm' ? 16 + f.L * .6 : 0)) {
-          if (l < Math.max(14, f.L * .45) && g.mode !== 'swarm' && !f.done) { f.bite = rnd(1.8, 4.6); f.done = 1; } else { let best = 9; for (let k = 0; k < 4; k++) { const a = R() * TAU, d = Math.sqrt(R()) * g.wide, x = wrap(g.x + Math.cos(a) * d), y = wrap(g.y + Math.sin(a) * d), dx = near(x, f.x), dy = near(y, f.y), cost = Math.abs(turn(Math.atan2(dy, dx) - f.a)) + (Math.hypot(dx, dy) < f.L ? 2 : 0); if (cost < best) { best = cost; f.gx = x; f.gy = y; } } f.t = rnd(5, 10); f.done = 0; if (g.mode === 'sand' && floorAt(f.gx, f.gy)[2] > .1) f.t = 0; }
+          if (l < Math.max(14, f.L * .45) && g.mode !== 'swarm' && !f.done) { f.bite = rnd(1.8, 4.6); f.done = 1; } else { let best = 9; for (let k = 0; k < 4; k++) { const a = R() * TAU, d = Math.sqrt(R()) * g.wide, x = wrap(g.x + Math.cos(a) * d), y = wrap(g.y + Math.sin(a) * d), dx = near(x, f.x), dy = near(y, f.y), cost = Math.abs(turn(Math.atan2(dy, dx) - f.a)) + (Math.hypot(dx, dy) < f.L ? 2 : 0); if (cost < best) { best = cost; f.gx = x; f.gy = y; } } f.t = rnd(5, 10); f.done = 0; if ((g.mode === 'sand' || g.dig) && floorAt(f.gx, f.gy)[2] > .1) f.t = 0; }
         } else swim(f, f.gx, f.gy, g.mode === 'swarm' ? want : clamp(l * .9, 14, want), dt, g.mode === 'swarm' && g.speed > 60 ? 3.6 : 2);
       }
-      { const low_ = g.mode === 'rest' || g.mode === 'hide' || g.mode === 'sand' || biting === 1, over_ = g.mode === 'rest' || g.mode === 'hide' ? 0 : over(f.x + Math.cos(f.a) * f.v * .4, f.y + Math.sin(f.a) * f.v * .4, 0), to = Math.max(ground(f.x, f.y) + f.own * (biting === 1 ? .75 : 1) * (low_ ? 1 : 1 + .30 * Math.sin(time * .17 + f.wave2) + .12 * Math.sin(time * .41 + f.wave2 * 3)), over_ && over_ + f.L * .12 + 3); f.z += (to - f.z) * ease(to > f.z ? 3 : 1.4, dt); }   // it swims over a solid coral, not through it
+      { const low_ = g.mode === 'rest' || g.mode === 'hide' || g.mode === 'sand' || g.dig || biting === 1, over_ = g.below || g.mode === 'rest' || g.mode === 'hide' ? 0 : over(f.x + Math.cos(f.a) * f.v * .4, f.y + Math.sin(f.a) * f.v * .4, 0), to = Math.max((g.below ? baseAt(f.x, f.y) : ground(f.x, f.y)) + f.own * (biting === 1 ? .75 : 1) * (low_ ? 1 : 1 + .30 * Math.sin(time * .17 + f.wave2) + .12 * Math.sin(time * .41 + f.wave2 * 3)), over_ && over_ + f.L * .12 + 3); f.z += (to - f.z) * ease(to > f.z ? 3 : 1.4, dt); }   // it swims over a solid coral, not through it
       const fast = clamp(f.v / (f.L * 2.2 + 30)); f.roll += (clamp((f.turn || 0) * .16, -.36, .36) + roll + Math.sin(time * 1.1 + f.s * 40) * .05 - f.roll) * ease(3.2, dt); f.bend += (clamp((f.turn || 0) * .30, -.52, .52) - f.bend) * ease(5, dt); f.tail += (f.bend - f.tail) * ease(f.fear > .35 ? 7 : 3, dt); const push_ = Math.min(1, Math.abs(f.w) * .55);   // a turn needs strong beats of the tail
       f.wave += ((f.p ? .20 + .95 * fast * fast : g.mode === 'rest' && f.v < 4 ? .08 : .46 + 1.0 * fast) + push_ * .55 - f.wave) * ease(2.2, dt); f.flap += ((f.p ? .52 : .22) * (1 - fast * .6) - f.flap) * ease(3, dt);
       f.rate += (Math.min(f.fear > .35 ? 24 : 13, 2.2 + f.v * (6.2 / (f.L * .55 + 14)) * (f.p ? .75 : 1) + (f.p ? 1.6 : 0) + push_ * 2.4) - f.rate) * ease(f.fear > .35 ? 8 : 2, dt); f.ph += dt * f.rate;   // the beat changes slowly, so the wave never jumps
     });
   }
 }
-const low = [], high = []; for (const g of groups) for (const f of g.fish) (g.mode === 'rest' || g.mode === 'hide' ? low : high).push(f); high.sort((a, b) => a.own - b.own);
-return { groups, update, low, high, CM };
+const low = [], high = [], sort_ = () => { low.length = high.length = 0; for (const g of groups) for (const f of g.fish) (f.under = !!g.below, g.below || g.mode === 'rest' || g.mode === 'hide' ? low : high).push(f); high.sort((a, b) => a.own - b.own); };
+// Only the reefs near you have fish. The others get them when you come nearer, still far out of view.
+let work = null, dirty = true;
+function drop(q) { if (!q.fish) return; q.fish = false; if (work && work.q === q) work = null; for (let i = groups.length; i--;) if (groups[i].q === q) groups.splice(i, 1); dirty = true; }
+function tend(all) {
+  do {
+    if (work) { if (work.g.next().done) { work = null; dirty = true; } }
+    else { let best = null, bd = 2300; for (const q of reefs) { const d = Math.hypot(near(q.x, me.x), near(q.y, me.y)) - q.r; if (q.fish) { if (d > 2700) drop(q); } else if (d < bd) { bd = d; best = q; } } if (best) { best.fish = true; work = { q: best, g: settle(best) }; } }
+  } while (all && work);
+  if (dirty && !work) { dirty = false; sort_(); }
+}
+return { groups, update, low, high, CM, tend, drop };
 }
