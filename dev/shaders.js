@@ -648,6 +648,13 @@ void main(){if(part==0){o=vec4(high(uv));return;}ivec2 c=ivec2(gl_FragCoord.xy);
 // mat: x how open to the water, y and z patches of colour, w sand that lies there. The skin comes from three sides, so it never stretches. Its squares are 200 and 800 units, so they meet at the edge of a piece
 const FS_ROCK3 = `#version 300 es
 precision highp float;precision highp sampler2DArray;in vec3 here,nor,world;in vec4 mat;layout(location=0)out vec4 o;uniform sampler2DArray SKIN,BUMP;uniform sampler2D ROCKS,CRAG;uniform vec2 org;uniform vec3 toSun,pale;uniform float sunview;
+#ifdef PAINT
+uniform float size;
+#define SOFTER (size>90.?1.05:.7)   /* the wide map is for the surface: no single grains there */
+#else
+#define SOFTER .7
+uniform vec2 at,sea;uniform vec3 near_;uniform sampler2D RA,RB;   /* the painted rock: RA wide, RB near you with all detail. a: how high the painted rock is, 1 = 150 units, from 40 below the sand. sea: the corner of this piece in the sea */
+#endif
 #ifdef FADE
 uniform vec2 rot;
 ${MELT}
@@ -658,9 +665,18 @@ void main(){if(sunview>.5)return;
 #ifdef FADE
  {float g=melt(world);if(part_<=1.?g>=part_:g<part_-1.)discard;}
 #endif
- vec3 n=normalize(nor+vec3(0.,0.,.02)),a=pow(abs(n),vec3(7.));a/=a.x+a.y+a.z;a=max(a-.32,0.);a/=a.x+a.y+a.z;
+ vec3 n=normalize(nor+vec3(0.,0.,.02));
+ // how much light is left in the shade
+ float ma=mix(mat.x,1.,(1.-smoothstep(3.,17.,here.z))*.75);vec3 dim=vec3(.62,.72,.82)*(.27+.68*ma*ma)*(.62+.38*n.z);dim/=dim+vec3(1.24,1.14,1.00)*max(dot(n,toSun),.12)*(.30+.70*ma);
+ vec3 dx=dFdx(here),dy=dFdy(here);
+#ifndef PAINT
+ // The skin of the rock is painted before, seen from above (see paintRock). It is only read here, if the painted rock is this rock and not a ledge above it, and if it is not a wall
+ if(near_.z>.5&&n.z>.42){vec2 q=sea+here.xy,e=abs(at+here.xy);float k=1.-smoothstep(near_.x-near_.y,near_.x,max(e.x,e.y)),z=(here.z+40.)/150.,most=(3.5+5.*(1.-n.z))/150.;vec4 A=textureLod(RA,q*3./6400.,0.),B=k>0.?textureLod(RB,q*9./6400.,0.):A;
+  if((k>=1.||abs(A.a-z)<most)&&(k<=0.||abs(B.a-z)<most)){o=vec4(mix(A.rgb,B.rgb,k)*mix(dim,vec3(1.),sunAt(world.xy,world.z)),clamp(world.z/110.,0.,1.));return;}}
+#endif
+ vec3 a=pow(abs(n),vec3(7.));a/=a.x+a.y+a.z;a=max(a-.32,0.);a/=a.x+a.y+a.z;
  float toe=1.-smoothstep(3.,17.,here.z);   /* the last bit of rock before the sand */
- float px=max(length(fwidth(here))*.7,.04),l1=max(0.,log2(px*1024./200.)-.6),l2=max(0.,log2(px*1024./800.)-.6),l3=max(0.,log2(px/1.5));
+ float px=max(length(abs(dx)+abs(dy))*SOFTER,.04),l1=max(0.,log2(px*1024./200.)-.6),l2=max(0.,log2(px*1024./800.)-.6),l3=max(0.,log2(px/1.5));
  vec3 w3=here+vec3(org,0.),f=vec3(0);vec4 R_=textureLod(ROCKS,(w3.xy+w3.z*vec2(.7,.5))/1600.,l3);vec2 hi=vec2(0),lo=vec2(0);   /* hi: height, lo: 0 deep in a pit, 1 on a crest. x fine, y large */
  float raw=smoothstep(.50,.28,mat.y),k1=mix(.52,.75,raw),k2=mix(.42,.62,raw);
  #define CRAGS(K_,A,B_,Q) if(K_>0.){vec4 v=textureLod(CRAG,w3.A/200.,l1),z=textureLod(CRAG,w3.B_/800.+.37,l2);vec2 g=(v.xy-.5)*5.*k1,g2=(z.xy-.5)*5.*k2;g+=g2.yx;Q;hi+=vec2(v.z,z.z)*K_;lo+=vec2(v.w,z.w)*K_;}
@@ -673,16 +689,24 @@ void main(){if(sunview>.5)return;
  c*=mix(1.12,.80,raw)*mix(.40,1.08,pit)*mix(.80,1.22,smoothstep(.45,.75,lo.x));
  // living skins that grow flat over the rock: star coral, brain coral and others, in small round patches with an edge
  {float g=(R_.z-.5)*.06+(h-.5)*.16,w1=smoothstep(.72,.78,mat.z+g)*step(.25,n.z),w2=smoothstep(.25,.19,mat.z+g)*step(.25,n.z);float k=w1+w2;
-  if(k>.01){float L=w1>w2?3.:1.;vec3 x=vec3(here.xy/(w1>w2?16.:20.),L);vec4 s1=texture(SKIN,x);vec2 b1=texture(BUMP,x).xy*2.-1.;vec3 v=s1.rgb*(w1>w2?mix(vec3(.50,.37,.26),vec3(.48,.34,.32),step(.5,mat.y)):mix(vec3(.48,.38,.24),vec3(.37,.37,.26),step(.62,mat.y)));c=mix(c,v,k*.9);b=normalize(mix(b,normalize(n-f*.35+vec3(b1*1.1,0.)),k));}}
+  if(k>.01){float L=w1>w2?3.:1.;vec3 x=vec3(here.xy/(w1>w2?16.:20.),L);float lx=max(0.,log2(px*512./(w1>w2?16.:20.)));vec4 s1=textureLod(SKIN,x,lx);vec2 b1=textureLod(BUMP,x,lx).xy*2.-1.;vec3 v=s1.rgb*(w1>w2?mix(vec3(.50,.37,.26),vec3(.48,.34,.32),step(.5,mat.y)):mix(vec3(.48,.38,.24),vec3(.37,.37,.26),step(.62,mat.y)));c=mix(c,v,k*.9);b=normalize(mix(b,normalize(n-f*.35+vec3(b1*1.1,0.)),k));}}
  // sand: small puddles in the low places, a thin dust round them, and single grains
  float lie=smoothstep(.72,.92,n.z)*smoothstep(.25,.6,ao),low_=.52-h,foot=1.-smoothstep(5.,27.,here.z),f0=mat.w*.42+(R_.y-.5)*.5+low_*.95+.20+foot*.20+down_*(.02+(R_.x-.5)*.9)-up*.10,s=lie*max(smoothstep(.36,.44,f0)*.95,smoothstep(.10+.14*down_,.42+.08*down_,f0+(.5-lo.x)*.9)*(.66-.22*down_));
  vec2 gq=floor(w3.xy*1.7);float gr=fract(sin(dot(mod(gq,1360.),vec2(12.9898,78.233)))*43758.547),gk=smoothstep(.9,.35,px);
  s=max(s,smoothstep(.0,.30,.62-here.z*.082+(R_.x-.5)*1.5+low_*1.5+(.5-hi.x)*.9+(gr-.5)*.35*gk)*.94*mix(smoothstep(.40,.75,n.z),1.,1.-smoothstep(2.,9.,here.z)));ao=mix(ao,1.,toe*.75);   /* the foot goes into the sand grain by grain */
  c=mix(c,mix(vec3(.21,.215,.115),vec3(.40,.40,.235),h),toe*.75);   /* olive at the foot */
  c=mix(c,pale*vec3(.62,.605,.58)*mix(.82,1.10,hi.x)*(1.+((gr-.5)*.55-step(.93,gr)*.5)*gk),s);b=normalize(mix(b,mix(n,vec3(0.,0.,1.),toe*.8),s*.75));pit=mix(pit,1.,s*.8);
- float sun=max(dot(b,toSun),0.),sh=sunAt(world.xy,world.z);
- vec3 lit=vec3(.62,.72,.82)*(.27+.68*ao*ao)*(.62+.38*b.z)*mix(.70,1.,pit)+vec3(1.24,1.14,1.00)*sun*sh*(.30+.70*ao)*mix(.62,1.15,pit);
- o=vec4(c*lit*1.12,clamp(world.z/110.,0.,1.));}`;
+ float sun=max(dot(b,toSun),0.);
+ vec3 lit=vec3(.62,.72,.82)*(.27+.68*ao*ao)*(.62+.38*b.z)*mix(.70,1.,pit)+vec3(1.24,1.14,1.00)*sun*(.30+.70*ao)*mix(.62,1.15,pit);
+
+#ifdef PAINT
+ o=vec4(c*lit*1.12,clamp((here.z+40.)/150.,0.,1.));}
+#else
+ o=vec4(min(c*lit*1.12,1.)*mix(dim,vec3(1.),sunAt(world.xy,world.z)),clamp(world.z/110.,0.,1.));}
+#endif
+`;
+// The same rock, painted from straight above on one tile. size: how wide the tile is in the sea
+const VS_ROCKP = VS_ROCK.slice(0, VS_ROCK.indexOf('void main()')) + 'uniform float size;void main(){here=p/32.;nor=n;mat=m;world=here;vec2 g=at+here.xy;gl_Position=vec4(g/size*2.-1.,1.-(here.z+40.)/75.,1.);}';
 
 const FS_JOIN = `#version 300 es
 precision highp float;out vec4 o;uniform sampler2D a,b,c;void main(){ivec2 p=ivec2(gl_FragCoord.xy);o=vec4(texelFetch(a,p,0).r,texelFetch(b,p,0).r,texelFetch(c,p,0).r,1);}`;
