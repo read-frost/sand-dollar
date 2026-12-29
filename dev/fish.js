@@ -15,7 +15,7 @@ function add(mode, names, x, y, o = {}) {
   for (const n of names) {
     const L = FISH[n][5] * CM * rnd(.88, 1.06); let ox = 0, oy = 0;
     for (let k = 0, best = -1; k < 24; k++) { const a = R() * TAU, d = Math.sqrt(R()) * (o.wide || 60), x = Math.cos(a) * d * 1.35, y = Math.sin(a) * d * .8; let m = 1e9; for (const f of g.fish) m = Math.min(m, Math.hypot((f.ox - x) * .7, (f.oy - y) * 1.5) - (f.L + L) * .4); if (m > best || !k) { best = m; ox = x; oy = y; } if (m > 4) break; }
-    const f = { n, L, ox, oy, a: g.a, v: 10, ph: R() * 9, own: height(mode, g.deep), wave2: R() * TAU, z: 30, s: R(), t: rnd(0, 5), roll: 0, bend: 0, tail: 0, rate: 3, w: 0, w0: 0, wave: .3, flap: .3, bite: 0, fear: 0, wary: 0, hold: 0, fx: 0, fy: 0, look: 0, p: PADDLE.has(n), sx: 0, sy: 0 };
+    const f = { n, L, ox, oy, a: g.a, v: 10, ph: R() * 9, own: height(mode, g.deep), wave2: R() * TAU, z: 30, s: R(), t: rnd(0, 5), roll: 0, bend: 0, tail: 0, rate: 3, w: 0, w0: 0, wave: .3, flap: .3, brake: 0, vs: 10, bite: 0, fear: 0, wary: 0, hold: 0, fx: 0, fy: 0, look: 0, p: PADDLE.has(n), sx: 0, sy: 0 };
     f.x = wrap(g.x + ox); f.y = wrap(g.y + oy); f.gx = f.x; f.gy = f.y; f.z = ground(f.x, f.y) + f.own; g.fish.push(f);
   }
   groups.push(g); return g;
@@ -168,7 +168,7 @@ function update(dt, time) {
       }
       { const low_ = g.mode === 'rest' || g.mode === 'hide' || g.mode === 'sand' || g.dig || biting === 1, over_ = g.below || g.mode === 'rest' || g.mode === 'hide' ? 0 : over(f.x + Math.cos(f.a) * f.v * .4, f.y + Math.sin(f.a) * f.v * .4, 0), to = Math.max((g.below ? baseAt(f.x, f.y) : ground(f.x, f.y)) + f.own * (biting === 1 ? .75 : 1) * (low_ ? 1 : 1 + .30 * Math.sin(time * .17 + f.wave2) + .12 * Math.sin(time * .41 + f.wave2 * 3)), over_ && over_ + f.L * .12 + 3); f.z += (to - f.z) * ease(to > f.z ? 3 : 1.4, dt); }   // it swims over a solid coral, not through it
       const fast = clamp(f.v / (f.L * 2.2 + 30)); f.roll += (clamp((f.turn || 0) * .16, -.36, .36) + roll + Math.sin(time * 1.1 + f.s * 40) * .05 - f.roll) * ease(3.2, dt); f.bend += (clamp((f.turn || 0) * .30, -.52, .52) - f.bend) * ease(5, dt); f.tail += (f.bend - f.tail) * ease(f.fear > .35 ? 7 : 3, dt); const push_ = Math.min(1, Math.abs(f.w) * .55);   // a turn needs strong beats of the tail
-      f.wave += ((f.p ? .20 + .95 * fast * fast : g.mode === 'rest' && f.v < 4 ? .08 : .46 + 1.0 * fast) + push_ * .55 - f.wave) * ease(2.2, dt); f.flap += ((f.p ? .52 : .22) * (1 - fast * .6) - f.flap) * ease(3, dt);
+      f.wave += ((f.p ? .20 + .95 * fast * fast : g.mode === 'rest' && f.v < 4 ? .08 : .46 + 1.0 * fast) + push_ * .55 - f.wave) * ease(2.2, dt); f.flap += ((f.p ? .52 : .22) * (1 - fast * .6) - f.flap) * ease(3, dt); f.vs += (f.v - f.vs) * ease(1.3, dt); { const b = clamp(Math.max((f.vs - f.v) / (f.L * .15 + 1) - .06, .34 * (1 - f.v / (f.L * .45)))); f.brake += (b - f.brake) * ease(b > f.brake ? 9 : 2.6, dt); }
       f.rate += (Math.min(f.fear > .35 ? 24 : 13, 2.2 + f.v * (6.2 / (f.L * .55 + 14)) * (f.p ? .75 : 1) + (f.p ? 1.6 : 0) + push_ * 2.4) - f.rate) * ease(f.fear > .35 ? 8 : 2, dt); f.ph += dt * f.rate;   // the beat changes slowly, so the wave never jumps
     });
   }
