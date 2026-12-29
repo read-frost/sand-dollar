@@ -622,6 +622,22 @@ void main(){
 #endif
 `;
 
+// Flat corals, a test: a small coral that is far away is one square with a picture of its model from above (atlas, two layers: normal and height; colour of the tips, shade, cover), 10 numbers instead of hundreds of triangles
+const VS_BAKE = `#version 300 es
+layout(location=0)in vec3 p;layout(location=2)in vec2 t;layout(location=3)in vec3 n;uniform vec4 size;out vec3 n_;out vec3 t_;
+void main(){n_=n;t_=vec3(t,clamp(p.z*size.x/size.y,0.,1.));gl_Position=vec4(p.xy*size.x/size.z,1.-2.*t_.z*.98-.01,1.);}`;
+const FS_BAKE = `#version 300 es
+precision highp float;in vec3 n_,t_;layout(location=0)out vec4 o;layout(location=1)out vec4 o1;void main(){o=vec4(normalize(n_)*.5+.5,t_.z);o1=vec4(t_.xy,1.,1.);}`;
+const VS_FLAT = `#version 300 es
+layout(location=4)in vec4 w0;layout(location=5)in vec4 w1;layout(location=6)in vec4 w2;layout(location=7)in vec4 w3;layout(location=8)in vec4 w4;layout(location=9)in vec4 w5;layout(location=10)in vec4 w6;
+uniform vec2 view,rot;uniform float eye;uniform vec4 cell;   /* cell: place in the atlas, how wide, radius of the model */
+flat out float foot,size_;flat out vec4 a_,b_,c_;flat out vec3 d_,e_;out vec2 at2,uv2;out vec2 s2;
+void main(){vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;uv2=(cell.xy+(q*.5+.5))*cell.z;vec2 c=q*cell.w;c.y*=w2.z;at2=c;foot=w0.z;size_=w0.w;d_=w2.xyz;e_=w3.xyz;b_=vec4(w5.xyz,w2.w);c_=w6;a_=vec4(w4.w,w5.w,c_.w,w3.w);
+ vec2 g=w0.xy+vec2(c.x*w2.x-c.y*w2.y,c.x*w2.y+c.y*w2.x)*w0.w+w1.xy*.3;float z=foot+w3.y*w3.z*w0.w*.6;s2=vec2(g.x*rot.x+g.y*rot.y,g.y*rot.x-g.x*rot.y);
+ float w=(eye-z)/eye,mm=max(1.-150./eye,.3),B=-2./(1./mm-1.);gl_Position=vec4(s2.x/view.x*2.,-s2.y/view.y*2.,(1.-B)*w+B,w);}`;
+const FS_FLAT = FS_CORAL.replace('in vec3 at,nor;in vec2 uv,pale_;in vec3 world;', 'in vec2 at2,uv2,s2;flat in float size_;uniform sampler2DArray ATLAS;uniform float gone;vec3 at,nor,world;vec2 uv,pale_;').replace('#version 300 es', '#version 300 es\n#define FAR 1')
+ .replace('if(sunview>.5)return;what=a_;', 'if(sunview>.5)return;{vec4 g1=texture(ATLAS,vec3(uv2,0.)),g2=texture(ATLAS,vec3(uv2,1.));if(g2.b<.5)discard;g1/=g2.b;vec3 m=g1.xyz*2.-1.;m.y*=d_.z;nor=vec3(m.x*d_.x-m.y*d_.y,m.x*d_.y+m.y*d_.x,m.z/e_.z);at=vec3(at2,g1.a*e_.y*e_.z);pale_=g2.xy/g2.b;uv=vec2(0);world=vec3(s2,foot+at.z*size_);if(gone>0.&&melt(world)<gone)discard;}what=a_;');
+
 // The rock of the reefs: one mesh for each piece of the sea (rockMesh in world.js)
 const VS_ROCK = `#version 300 es
 layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec4 m;layout(location=3)in vec3 p2;layout(location=4)in vec3 n2;layout(location=5)in vec4 m2;uniform vec2 at,view,rot,sview,scast;uniform float eye,sunview,morph;out vec3 here,nor,world;out vec4 mat;
@@ -760,7 +776,8 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
 face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(dust,side.g));   // face: more sand here than on the side of the sun, so this side gets the light
   c=mix(c,vec3(.885,.872,.845)*(1.+(n-.5)*mix(.20,.46,young))*mix(vec3(.78,.815,.85),vec3(1.13,1.12,1.10),smoothstep(.04,.62,top)),cl*mix(.72,.95,top));   /* the top is near the light, the lower part is darker */}
  vec2 q=(cam+turned(vec2(u.x-.5,.5-u.y)*view)*(1.-h/eye)+sun*h*.9)*8./W;
- float dp=sl.x,soft=blur+.9*dp;
+ float dp=sl.x,soft=blur-.5+1.9*dp+1.3*(1.-clamp(h/78.,0.,1.));   /* the farther below the surface, the softer the net of light: sharp on a high reef, wide and faint in a deep place */
+
  float k=textureLod(L,q,soft).r*5.*.78+textureLod(L,vec2(q.y,-q.x)*2.+.37,soft+1.3).r*5.*.22; // the main net, and a finer and fainter one. 1 = normal sunlight
  k=1.+(min(k,1.)-1.)*.75+2.1*(1.-exp(-max(k-1.,0.)/2.1));
  vec2 beam=texture(B,uv).rg;float over=beam.g;   // sun rays and the shadows of the clouds, see FS_BEAM
@@ -788,6 +805,92 @@ face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(du
  c=mix(vec3(.5),c,mix(1.05,1.13,d));float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,mix(1.05,1.14,d));
  // soft shafts of sunlight in the water
  float shaft=beam.r;
+ c+=beamc*shaft*mix(mix(.50,.36,day.a),mix(.040,.055,day.a),mix(d,1.-pow(1.-min(d,1.),2.6),day.a))*(1.-.9*over);
+ c*=1.-r2*mix(.12,.42,d);
+ c=mix(c,vec3(dot(c,vec3(.3,.59,.11))),low*.38);c*=1.-min(low*1.15,1.)*.92*smoothstep(mix(.40,.16,low),mix(.92,.68,low),length(e));   // little air left: colours get weaker, and black closes in softly from the edges
+ float top=mix(.72,.80,d);vec3 hi=max(c-top,0.);c=min(c,top)+(.98-top)*(1.-exp(-hi/(.98-top))); // soft highlights
+ o=vec4(c,1);}`;
+// The cheaper water in two steps. FS_WET, half as wide and high: all that is soft (light on the bottom, shadows, rays, clouds of sand). o: light, cloud shadow, rays, how much the shadows leave. o1: the sand in the water
+const FS_WET = `#version 300 es
+precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;layout(location=0)out vec4 o;layout(location=1)out vec4 o1;uniform sampler2D S,L,B,R,D,F,FH,SH;uniform float shady,shoal,eye,blur,sharp;uniform vec4 mb;uniform vec4 you;uniform vec2 rot1;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot;   /* S: the picture of the bottom, rgb: colour, a: height. It is made for this same frame */
+uniform float W,d,time,low,still,silty;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;   /* day: colour of the sunlight, and how low the sun is */
+const float T=6.2831853;
+// Clouds of sand: the sand in the water (H.g) is smooth. One pattern of swirls, which goes through all of it, gives it folds and torn edges.
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);return texture(R,(i+f*f*(3.-2.*f)+.5)/256.).r;}
+float folds(vec2 p){return vn(p/36.+time*.03)*.68+vn(p.yx/13.+20.)*.32;}
+float torn(float a,float n){float t=clamp(a*1.05+(n-.5)*1.9*a*(1.25-a),0.,1.);return t*(1.+t-t*t);}
+// The camera turns: rot = cosine and sine of its angle.
+vec2 turned(vec2 v){return vec2(v.x*rot.x-v.y*rot.y,v.x*rot.y+v.y*rot.x);}
+// The animals (F: colour, FH: height) are new in each picture. What is higher than they are hides them.
+void fish_(inout vec3 c,inout float h,inout float slope,vec2 w,vec2 b){if(shoal<.5)return;bool on=sharp<.01&&dot(b,b)>4e-7;if(on)w+=b*(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.33;vec4 f=texture(F,w);if(on)f=(f+texture(F,w+b*.33)+texture(F,w-b*.33))/3.;if(f.a<.004)return;
+ float z=texture(FH,w).r;if(on)z=(z+texture(FH,w+b*.33).r+texture(FH,w-b*.33).r)/3.;if(sharp>.01){vec2 t=1./vec2(textureSize(F,0));f.rgb=clamp(f.rgb+(f.rgb-(texture(F,w+vec2(t.x,0)).rgb+texture(F,w-vec2(t.x,0)).rgb+texture(F,w+vec2(0,t.y)).rgb+texture(F,w-vec2(0,t.y)).rgb)*.25)*sharp*.7,0.,f.a);}
+ z*=110./f.a;f*=1.-smoothstep(z+.3,z+2.,h);c=c*(1.-f.a)+f.rgb;h=mix(h,z,f.a);slope*=1.-f.a;}
+void main(){vec2 sc=sc_,p=cam+sc;vec3 sl=sl_;vec2 u=clamp(fu+wob,.001,.999);
+ vec2 sv=vec2(sun.x*rot.x+sun.y*rot.y,sun.x*rot.y-sun.y*rot.x)/view;vec2 hs=vec2(0);float h=texture(S,u).a*110.,slope=(texture(S,u+sv*7.).a*110.-h)/7.,dim=1.,thick=0.;vec3 sand=vec3(0);
+ if(shady>.5)dim=1.-texture(SH,u).a;
+ vec2 du=clamp(fu+wob,.001,.999);float cl=0.,face=0.,dust=0.,young=0.;if(silty>.5){vec3 a=texture(D,du).rgb;hs=a.rg;dust=a.g;young=min(a.b/max(a.g,.02),1.);}
+ if(dust>.004){vec2 side=texture(D,du-sv*26.).rg;float top=clamp(hs.r/max(dust,.16),0.,1.);float n=.5+(folds(place+sc_)-.5)*mix(.62,.10,smooth_)*smoothstep(.08,.75,dust);
+  if(young>.02){vec2 q=place+sc_;q+=(vec2(vn(q/19.+time*.55),vn(q/19.+vec2(40.,9.)-time*.5))-.5)*21.;float f=vn(q/12.)*.50+vn(q.yx/5.6+30.)*.31+vn(q/2.7+60.)*.19;n=mix(n,.5+(f-.5)*3.6,young);}   /* new sand boils up in rough folds; in two seconds they are gone */
+  /* high and thin: the folds are gone, one even haze */
+  cl=torn(dust,n);{float hide=1.-smoothstep(0.,.45,cl);h*=hide;slope*=hide;}   /* the shape below goes away softly with the thickness of the cloud, so there is no edge in the light */
+face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(dust,side.g));   // face: more sand here than on the side of the sun, so this side gets the light
+  sand=vec3(.885,.872,.845)*(1.+(n-.5)*mix(.20,.46,young))*mix(vec3(.78,.815,.85),vec3(1.13,1.12,1.10),smoothstep(.04,.62,top));thick=cl*mix(.72,.95,top);   /* the top is near the light, the lower part is darker */}
+ vec2 q=(cam+turned(vec2(u.x-.5,.5-u.y)*view)*(1.-h/eye)+sun*h*.9)*8./W;
+ float dp=sl.x,soft=blur-.5+1.9*dp+1.3*(1.-clamp(h/78.,0.,1.));   /* the farther below the surface, the softer the net of light: sharp on a high reef, wide and faint in a deep place */
+
+ float k=textureLod(L,q,soft).r*5.*.78+textureLod(L,vec2(q.y,-q.x)*2.+.37,soft+1.3).r*5.*.22; // the main net, and a finer and fainter one. 1 = normal sunlight
+ k=1.+(min(k,1.)-1.)*.75+2.1*(1.-exp(-max(k-1.,0.)/2.1));
+ vec2 beam=texture(B,uv).rg;float over=beam.g;   // sun rays and the shadows of the clouds, see FS_BEAM
+ k=mix(k,.80,over*.80);float rays=k;k=mix(k,1.,cl*.85);   // a sand cloud hides the light on the bottom
+ float lit=(k-1.)*(1.-.28*day.a)*clamp(1.+slope*1.1*(1.-smoothstep(0.,.08,cl)),.3,1.6);
+
+ if(silty>.5){float a=texture(D,du-sv*(16.+loft*.62)).g*.55+texture(D,du-sv*(20.+loft*1.05)).g*.45;dim*=1.-.42*torn(a,.5)*(1.-cl);}
+ if(cl>.02){sand*=mix(vec3(1.),mix(vec3(.955,.985,.97),vec3(.82,.853,.84),smoothstep(.25,1.,cl)),smoothstep(.02,.3,cl))*(1.+clamp(face*.55,-.20,.12)*smoothstep(.04,.6,cl));sand+=.05*max(rays-1.,0.)*smoothstep(.1,.5,cl)*(1.-cl*.5);
+  vec2 g=(p+vec2(time*3.,time*1.7))/2.3,id=floor(g),f=fract(g)-.5;vec3 hh=fract(id.xyx*vec3(.1031,.1030,.0973));hh+=dot(hh,hh.yzx+33.33);hh=fract((hh.xxy+hh.yzz)*hh.zyx);float a=hh.x,b=hh.y;
+  float flash=pow(max(0.,sin(time*(1.2+2.2*b)+a*40.)),10.)*step(.72,b)*(.3+.7*hh.z*hh.z)*smoothstep(.12+.2*hh.z,.0,length(f-(hh.zx-.5)*.5));
+  sand+=vec3(1.,.98,.92)*flash*smoothstep(.05,.4,cl)*mix(.55,1.6,clamp(rays-.6,0.,1.));}
+ o=vec4(clamp((lit+1.)/4.,0.,1.),over,beam.r,dim);o1=vec4(clamp(sand*.8,0.,1.)*thick,thick);}`;
+// FS_WATER2, full size: the picture of the bottom and the animals, with the light from FS_WET, then the colour of the water
+const FS_WATER2 = `#version 300 es
+precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;out vec4 o;uniform sampler2D S,L,B,R,D,F,FH,SH;uniform sampler2D W0,W1;uniform float shady,shoal,eye,blur,sharp;uniform vec4 mb;uniform vec4 you;uniform vec2 rot1;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot;   /* S: the picture of the bottom, rgb: colour, a: height. It is made for this same frame */
+uniform float W,d,time,low,still,silty;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;   /* day: colour of the sunlight, and how low the sun is */
+const float T=6.2831853;
+// Clouds of sand: the sand in the water (H.g) is smooth. One pattern of swirls, which goes through all of it, gives it folds and torn edges.
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);return texture(R,(i+f*f*(3.-2.*f)+.5)/256.).r;}
+float folds(vec2 p){return vn(p/36.+time*.03)*.68+vn(p.yx/13.+20.)*.32;}
+float torn(float a,float n){float t=clamp(a*1.05+(n-.5)*1.9*a*(1.25-a),0.,1.);return t*(1.+t-t*t);}
+// The camera turns: rot = cosine and sine of its angle.
+vec2 turned(vec2 v){return vec2(v.x*rot.x-v.y*rot.y,v.x*rot.y+v.y*rot.x);}
+// The animals (F: colour, FH: height) are new in each picture. What is higher than they are hides them.
+void fish_(inout vec3 c,inout float h,inout float slope,vec2 w,vec2 b){if(shoal<.5)return;bool on=sharp<.01&&dot(b,b)>4e-7;if(on)w+=b*(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.33;vec4 f=texture(F,w);if(on)f=(f+texture(F,w+b*.33)+texture(F,w-b*.33))/3.;if(f.a<.004)return;
+ float z=texture(FH,w).r;if(on)z=(z+texture(FH,w+b*.33).r+texture(FH,w-b*.33).r)/3.;if(sharp>.01){vec2 t=1./vec2(textureSize(F,0));f.rgb=clamp(f.rgb+(f.rgb-(texture(F,w+vec2(t.x,0)).rgb+texture(F,w-vec2(t.x,0)).rgb+texture(F,w+vec2(0,t.y)).rgb+texture(F,w-vec2(0,t.y)).rgb)*.25)*sharp*.7,0.,f.a);}
+ z*=110./f.a;f*=1.-smoothstep(z+.3,z+2.,h);c=c*(1.-f.a)+f.rgb;h=mix(h,z,f.a);slope*=1.-f.a;}
+void main(){vec2 e=uv-.5;float r2=dot(e,e);
+ vec2 sc=sc_,p=cam+sc;vec3 sl=sl_;vec2 u=clamp(fu+wob,.001,.999);
+ vec4 S1=texture(S,u);vec3 c=S1.rgb;
+ if(sharp>.01){vec2 t=1./vec2(textureSize(S,0));vec3 a1=texture(S,u+vec2(t.x,0)).rgb,a2=texture(S,u-vec2(t.x,0)).rgb,a3=texture(S,u+vec2(0,t.y)).rgb,a4=texture(S,u-vec2(0,t.y)).rgb;   // small details get more contrast, but never brighter or darker than the points beside them
+  vec3 lo=min(min(a1,a2),min(a3,a4)),hi=max(max(a1,a2),max(a3,a4)),room=(hi-lo)*.35;c=clamp(c+(c-(a1+a2+a3+a4)*.25)*sharp,min(c,lo-room),max(c,hi+room));}
+ vec2 q_=(u-.5)*view,b_=mb.xy-(vec2(-q_.y,q_.x)*mb.z+q_*mb.w)/view;{if(sharp<.01&&dot(b_,b_)>4e-7){float j=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.2;c=(texture(S,u+b_*j).rgb+texture(S,u+b_*(j+.2)).rgb+texture(S,u+b_*(j-.2)).rgb+texture(S,u+b_*(j+.4)).rgb+texture(S,u+b_*(j-.4)).rgb)*.2;}}   /* sharp is 0 while the blur is on: one of the two is enough. Motion blur: the way that this point moves over the screen: xy: you swim, z: you turn, w: you dive */
+ // The light falls on the shape below: a high point catches it earlier, and a side that faces the sun gets more of it.
+ float h=S1.a*110.,slope=0.,cl=0.;vec4 w0=texture(W0,uv);c=mix(vec3(.05,.09,.15),c,w0.a);
+ {vec2 v=sc_-you.xy,a=vec2(rot1.y,-rot1.x),n=vec2(rot1.x,rot1.y);v=vec2(dot(v,a),dot(v,n))/you.z;float a1=smoothstep(1.,0.,length((v-vec2(.1,0.))/vec2(1.,.55)))*.22,a2=smoothstep(1.,0.,length((v+vec2(.75,0.))/vec2(.8+you.w,.4)))*.13;c=mix(c,vec3(.05,.10,.20),a1+a2-a1*a2);}   /* your own shadow: soft, always with its head to the top of the screen */
+ fish_(c,h,slope,clamp(fu+wob,.001,.999),b_);
+ float dp=sl.x,over=w0.g,lit=w0.r*4.-1.;if(silty>.5){vec4 w1=texture(W1,uv);cl=min(w1.a*1.1,1.);h*=1.-smoothstep(0.,.45,cl);c=c*(1.-w1.a)+w1.rgb*1.25;}
+ c*=1.+lit*mix(.25,.11,d);c+=lit*mix(.05,.02,d)*(1.-smoothstep(.2,.7,dot(c,vec3(.33))));   // dark coral shows the light too
+ c*=mix(vec3(.68,.93,1.04),vec3(.852,.888,.912),d);
+ c*=side_;
+ c*=mix(mix(vec3(1.07,1.03,1.),vec3(.60,.80,.90),dp),mix(vec3(1.05,1.03,1.01),vec3(.80,.89,.95),dp),d);
+ // water takes out the red light first: strong reds and oranges lose some of their colour
+ c*=mix(vec3(1.),mix(vec3(.56,.66,.74),vec3(.60,.66,.71),d),over);
+ /* the less water above a thing, the less red the water takes: high reefs keep their warm colours, deep parts become cooler */
+ float high=clamp(h/78.+(.5-dp)*.55,0.,1.);{float red=max(c.r-max(c.g,c.b),0.);c+=vec3(-.36,.07,.09)*red*(1.-high*.95);c*=mix(vec3(1.),mix(vec3(.83,.985,1.04),vec3(1.19,1.02,.90),high),mix(.55,1.,d)*(1.-cl));}
+ {float lime=max(0.,min(c.g-c.b,(c.g-c.r*.90)*2.2));c+=vec3(.10,-.30,.12)*lime;}   /* no lime: where the water took the red from a yellow thing, it stays olive */
+ c*=mix(mix(shade,day.rgb,smoothstep(.12,.72,dot(c,vec3(.3,.59,.11)))),vec3(1.),d*.38);   // low sun: what the sun touches becomes warm, what lies in the shade becomes cooler and bluer
+ float fog=mix(.24+.28*dp,.030+.035*dp,smoothstep(0.,1.,d))+r2*mix(.30,.20,d);fog*=1.+day.a*mix(.50,.35,d);
+ c=mix(c,mix(scatter,deep,r2*1.1),clamp(fog,0.,1.));
+ c=mix(vec3(.5),c,mix(1.05,1.13,d));float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,mix(1.05,1.14,d));
+ // soft shafts of sunlight in the water
+ float shaft=w0.b;
  c+=beamc*shaft*mix(mix(.50,.36,day.a),mix(.040,.055,day.a),mix(d,1.-pow(1.-min(d,1.),2.6),day.a))*(1.-.9*over);
  c*=1.-r2*mix(.12,.42,d);
  c=mix(c,vec3(dot(c,vec3(.3,.59,.11))),low*.38);c*=1.-min(low*1.15,1.)*.92*smoothstep(mix(.40,.16,low),mix(.92,.68,low),length(e));   // little air left: colours get weaker, and black closes in softly from the edges

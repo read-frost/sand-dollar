@@ -226,7 +226,9 @@ function* rockMesh(ci, cj) {
   const ranges = []; let at_ = 0; for (const b of [...blocks, ...far]) { ranges.push(at_, b.length); at_ += b.length; } const idx = new Uint32Array(at_); at_ = 0; for (const b of [...blocks, ...far]) { idx.set(b, at_); at_ += b.length; }
   // The same point in the simple mesh, for each point
   const buf2 = new ArrayBuffer(n * 16), u1 = new Uint32Array(buf), u2 = new Uint32Array(buf2); for (let v = 0; v < n; v++) { const a = v * 4, b = to[v] * 4; u2[a] = u1[b]; u2[a + 1] = u1[b + 1]; u2[a + 2] = u1[b + 2]; u2[a + 3] = u1[b + 3]; }
-  return { buf, buf2, idx, ranges, top };
+  // on: where there really is rock, on the grid of the layers. Sand has the shade of a ledge only there
+  const NG = 512 / (W / SIZE), on = new Uint8Array(NG * NG); for (let v = 0; v < n; v++) { if (P[v * 3 + 2] < 8) continue; const i = Math.min(NG - 1, Math.max(0, P[v * 3] / SIZE * NG | 0)), j = Math.min(NG - 1, Math.max(0, P[v * 3 + 1] / SIZE * NG | 0)); on[j * NG + i] = 1; }
+  return { buf, buf2, idx, ranges, top, on };
 }
 
 // ---------- what lies and grows there ----------
