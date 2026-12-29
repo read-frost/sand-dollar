@@ -68,7 +68,7 @@ float lobes(vec2 p,float n,float s_){vec2 q=p*n/W,i=floor(q),f=fract(q);float d=
 uniform sampler2D FACE,LIES;   /* the low rock on the sand, kept in two pictures: see FS_KEEP */
 uniform highp sampler2D LAYS;   /* where the upper layers of the reef are */
 float bank(vec2 p,out float d,out float wide,out vec2 gr){vec4 b=textureLod(BARS,p/W,0.);d=-999.;wide=40.;gr=vec2(0);if(b.g<.004)return 0.;
- vec2 sn=slow(p,2.).rg;d=b.r+(sn.y-.5)*9.;wide=mix(74.,17.,smoothstep(.25,.75,sn.x*.45+sn.y*.55));if(d>275.||d<-wide-380.)return 0.;gr=normalize(b.ba);return b.g;}
+ vec2 sn=slow(p,2.).rg;d=b.r+(sn.y-.5)*9.;wide=mix(50.,13.,smoothstep(.25,.75,sn.x*.45+sn.y*.55));if(d>275.||d<-wide-380.)return 0.;gr=normalize(b.ba);return b.g;}
 // Its height: a front that is steep in some places and slow in others, a round crest, a long back, and slightly lower sand in front
 const float HIGH=15.;
 float bankH(float d,float w){float up=smoothstep(-w,9.,d);return up*(1.-smoothstep(5.,270.,d))-.30*(1.-up)*exp(-max(-d-w,0.)/90.);}
@@ -139,9 +139,10 @@ void main(){ivec3 here_=half_();vec4 reef_=texelFetch(CH,here_,0);if(reef_.g>.99
  if(hard>0.){ // The light on a bar comes from its real slope and the place of the sun, so a steep front is dark and a slow one is only a little darker
   float hh=bankH(lipD,wide),sl0=(bankH(lipD+2.,wide)-bankH(lipD-2.,wide))/4.*hard*HIGH;vec3 nb=normalize(vec3(-upw*sl0*1.45,1.));float sunny=dot(nb,toSun)/toSun.z;
   // its shadow: is there higher sand on the way to the sun? The edge gets softer with the distance
-  float dn=-dot(upw,sunv),cast_=0.;for(int i=1;i<=3;i++){float t=float(i*i)*4.+3.;cast_=max(cast_,smoothstep(0.,.5+t*.09,(bankH(lipD+dn*t,wide)-hh)*hard*HIGH-t*.40/sunl));}
+  float dn=-dot(upw,sunv),cast_=0.;for(int i=1;i<=3;i++){float t=float(i*i)*4.+3.;cast_=max(cast_,smoothstep(0.,.5+t*.09,(bankH(lipD+dn*t,wide)-hh)*hard*HIGH-t*.27/sunl));}
   float front=smoothstep(-wide-4.,-wide*.6,lipD)*(1.-smoothstep(-6.,12.,lipD))*hard,run=vt(vec2(dot(p,vec2(1,.5)),dot(p,vec2(-.5,1)))/6.25)*.5+n3*.5;   // small slides of sand on the front
-  float dark=1.-exp(-(max(1.-sunny,0.)*.95+cast_*.16)*mix(.85,1.15,vt(p/50.+vec2(3,44))));dark*=mix(1.,.72,smoothstep(-wide*.35,-wide,lipD));c*=mix(vec3(1),vec3(.44,.49,.565),dark);   // light from the sand in front comes back to the footc*=1.+max(sunny-1.,0.)*.40+front*(run-.5)*.12;
+  float dark=1.-exp(-(max(1.-sunny,0.)*1.35+cast_*.75)*mix(.85,1.15,vt(p/50.+vec2(3,44))));dark*=mix(1.,.72,smoothstep(-wide*.35,-wide,lipD));c*=mix(vec3(1),vec3(.44,.49,.565),dark);   // light from the sand in front comes back to the foot
+  c*=1.+max(sunny-1.,0.)*.40+front*(run-.5)*.12;
   c*=mix(vec3(1),vec3(.84,.90,.95),clamp(-hh*3.3,0.,1.)*hard*.75);   // a little deeper in front of the bar
   tall.r=max(0.,tall.r+hard*hh*HIGH/110.);}
  // small ripples and soft lumps on the smooth sand
@@ -685,7 +686,8 @@ void main(){if(sunview>.5)return;
 #endif
  vec3 n=normalize(nor+vec3(0.,0.,.02));
  // how much light is left in the shade
- float ma=mix(mat.x,1.,(1.-smoothstep(3.,17.,here.z))*.75);vec3 dim=vec3(.62,.72,.82)*(.27+.68*ma*ma)*(.62+.38*n.z);dim/=dim+vec3(1.24,1.14,1.00)*max(dot(n,toSun),.12)*(.30+.70*ma);
+ float ma=mix(mat.x,1.,(1.-smoothstep(1.,9.,here.z))*.30*smoothstep(.45,.85,n.z));   /* only the thin edge in the sand is open: a wall has its shade down to its foot */
+ vec3 dim=vec3(.62,.72,.82)*(.27+.68*ma*ma)*(.62+.38*n.z);dim/=dim+vec3(1.24,1.14,1.00)*max(dot(n,toSun),.12)*(.30+.70*ma);
  vec3 dx=dFdx(here),dy=dFdy(here);
 #ifndef PAINT
  // The skin of the rock is painted before, seen from above (see paintRock). It is only read here, if the painted rock is this rock and not a ledge above it, and if it is not a wall
@@ -716,10 +718,10 @@ void main(){if(sunview>.5)return;
  // sand: small puddles in the low places, a thin dust round them, and single grains
  float lie=smoothstep(.72,.92,n.z)*smoothstep(.25,.6,ao),low_=.52-h,foot=1.-smoothstep(5.,27.,here.z),f0=mat.w*.42+(R_.y-.5)*.5+low_*.95+.20+foot*.20+down_*(.02+(R_.x-.5)*.9)-up*.10,s=lie*max(smoothstep(.36,.44,f0)*.95,smoothstep(.10+.14*down_,.42+.08*down_,f0+(.5-lo.x)*.9)*(.66-.22*down_));
  vec2 gq=floor(w3.xy*1.7);float gr=fract(sin(dot(mod(gq,1360.),vec2(12.9898,78.233)))*43758.547),gk=smoothstep(.9,.35,px);
- s=max(s,smoothstep(.0,.30,.62-here.z*.082+(R_.x-.5)*1.5+low_*1.5+(.5-hi.x)*.9+(gr-.5)*.35*gk)*.94*mix(smoothstep(.40,.75,n.z),1.,1.-smoothstep(2.,9.,here.z)));ao=mix(ao,1.,toe*.75);   /* the foot goes into the sand grain by grain */
+ s=max(s,smoothstep(.0,.30,.62-here.z*.082+(R_.x-.5)*1.5+low_*1.5+(.5-hi.x)*.9+(gr-.5)*.35*gk)*.94*mix(smoothstep(.40,.75,n.z),1.,1.-smoothstep(2.,9.,here.z)));ao=ma;   /* the foot goes into the sand grain by grain */
  c=mix(c,mix(vec3(.21,.215,.115),vec3(.40,.40,.235),h),toe*.75);   /* olive at the foot */
- c=mix(c,pale*vec3(.62,.605,.58)*mix(.82,1.10,hi.x)*(1.+((gr-.5)*.55-step(.93,gr)*.5)*gk),s);b=normalize(mix(b,mix(n,vec3(0.,0.,1.),toe*.8),s*.75));pit=mix(pit,1.,s*.8);
- float sun=max(dot(b,toSun),0.);
+ c=mix(c,pale*vec3(.62,.605,.58)*mix(.82,1.10,hi.x)*(1.+((gr-.5)*.55-step(.93,gr)*.5)*gk),s);b=normalize(mix(b,mix(n,vec3(0.,0.,1.),toe*.8*smoothstep(.55,.90,n.z)),s*.75));pit=mix(pit,1.,s*.8);
+ float sun=max(dot(b,toSun),0.)*mix(1.,smoothstep(-.05,.45,dot(n,toSun)),.75);   /* the whole side that looks away from the sun is in shade, not only its small bumps */
  vec3 lit=vec3(.62,.72,.82)*(.27+.68*ao*ao)*(.62+.38*b.z)*mix(.70,1.,pit)+vec3(1.24,1.14,1.00)*sun*(.30+.70*ao)*mix(.62,1.15,pit);
 
 #ifdef PAINT

@@ -79,7 +79,7 @@ function floorHash(x, y, s) { let h = (Math.imul(x, 374761393) + Math.imul(y, 66
 function floorNoise(x, y, per, s) { const i = Math.floor(x), j = Math.floor(y), m = n => (n % per + per) % per, e = t => t * t * (3 - 2 * t), f = e(x - i), g = e(y - j), h = (a, b) => floorHash(m(i + a), m(j + b), s); return lerp(lerp(h(0, 0), h(1, 0), f), lerp(h(0, 1), h(1, 1), f), g); }
 function bankAt(x, y) {
   const b = barNear(x, y); if (b && b.k > 0) b.k = Math.min(b.k, barK(x, y)); if (!b || b.k <= 0) return { k: 0, d: -999, nx: 0, ny: 0, h: 0, foot: 0 };
-  const n1 = floorNoise(x / 640, y / 640, 10, 31), n2 = floorNoise(x / 160, y / 160, 40, 32), wide = lerp(74, 17, step(.25, .75, n1 * .45 + n2 * .55)), d = b.d + (n2 - .5) * 9, up = step(-wide, 9, d);
+  const n1 = floorNoise(x / 640, y / 640, 10, 31), n2 = floorNoise(x / 160, y / 160, 40, 32), wide = lerp(50, 13, step(.25, .75, n1 * .45 + n2 * .55)), d = b.d + (n2 - .5) * 9, up = step(-wide, 9, d);
   return { k: b.k, d, nx: b.nx, ny: b.ny, foot: -wide, h: b.k * HIGH * (up * (1 - step(5, 270, d)) - .30 * (1 - up) * Math.exp(-Math.max(-d - wide, 0) / 90)) };
 }
 
