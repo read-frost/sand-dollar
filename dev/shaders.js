@@ -178,11 +178,14 @@ void main(){ivec3 here_=half_();vec4 reef_=texelFetch(CH,here_,0);if(reef_.g>.99
    float sand=mix(1.02,.17,sqrt(much))+(n3-.5)*.10*g3,up=b.a-sand,on=smoothstep(-.03,.24,up+(n4-.5)*.26*g4+(n3-.5)*.10*g3);b.rgb=mix(c,b.rgb,smoothstep(-.02,.34,up+(n4-.5)*.20*g4)*.75+.25);   /* the sand goes up on a stone little by little, grain by grain */
    float lit=(rubH(p+sunv*.9,two,l)-(deep>0.?rubH(p-sunv*.9,two,l):b.a))*(deep>0.?1.:1.7),hs=rubH(p-sunv*2.6,two,l);if(deep>0.)hs=max(hs,rubH(p-sunv*4.6,two,l)-.12);float sh=smoothstep(.05,.40,hs-max(b.a,sand))*smoothstep(-.02,.14,hs-sand);lit*=smoothstep(.0,.25,up);
    c*=mix(vec3(1),vec3(.93,.92,.86),much*.6);c=mix(c,mix(b.rgb*1.34,c,.16)*clamp(1.+lit*1.7,.5,1.4)*(1.+(n4-.5)*.18*g4),on);c*=mix(vec3(1),vec3(.60,.65,.71),sh*.65);}}}
- // below the plants of a bed: flat, painted sprouts and a thin film of algae
+ // below the plants of a bed: straight runners (the thin stems that join the plants of a seagrass, with short leaves in a row on them) and flat, painted sprouts
  {float bed=max(0.,-textureLod(LAYS,p/W,0.).r);if(bed>.02&&reef<.05){const float cz=6.25;vec2 g=p/cz,f0=floor(g-.5);float d=9.,tip_=0.,dk=0.;
-  c=mix(c,c*vec3(.80,.83,.66),bed*.75*smoothstep(.30,.72,vt(p*.05+vec2(31,7))*.6+vt(p*.21)*.4+(n3-.5)*.2*g3));
+  {float rt=0.,lf=9.,up_=0.,e_=max(px*.7,.12);const float R_=24.;vec2 e0=floor(p/R_);for(int i=0;i<18;i++){int o_=i%9;vec2 e=e0+vec2(o_%3-1,o_/3-1);vec4 q=cell(e+vec2(19,57)+(i>8?vec2(311,87):vec2(0)));if(q.z>.15+bed*.85)continue;float a=q.x*T,L=9.+14.*q.y;vec2 u=vec2(cos(a),sin(a)),v=p-(e+vec2(fract(q.w*7.),fract(q.x*9.)))*R_;float x=dot(v,u),y=dot(v,vec2(-u.y,u.x))+x*x*.006*(q.w-.5);if(abs(x)>L||abs(y)>5.)continue;
+    float show=smoothstep(1.,.75,abs(x)/L)*smoothstep(.25,.6,vt(vec2(x*.16+q.w*50.,q.x*90.)));rt=max(rt,(1.-smoothstep(-e_,e_,abs(y)-.15-.10*q.y))*show);   /* a straight root: in some places the sand covers it */
+    float n_=floor(x/3.4),h=fract(sin(n_*12.9+q.x*78.)*437.5),h2=fract(h*17.3);if(h<.45){float s_=h2>.5?1.:-1.,l=1.8+3.2*fract(h*41.),t=y*s_/l;if(t>0.&&t<1.){float w=abs(x-(n_+.2+.4*h2)*3.4-t*t*(1.2*h2+.5))-.20*(1.-.6*t*t*t);if(w<lf){lf=w;up_=t;}}}}
+   float bl=1.-smoothstep(-e_,e_,lf);c*=1.-.22*bed*(1.-smoothstep(0.,1.,lf));c=mix(c,vec3(.40,.32,.21)*(.85+(n3-.5)*.5*g3),rt*.95);c=mix(c,mix(vec3(.17,.19,.08),vec3(.44,.43,.21),up_),bl*.85);}
   for(int i=0;i<4;i++){vec2 e=f0+vec2(i&1,i>>1);vec4 q=cell(e),q2=cell(e+vec2(71,133));float cl=smoothstep(.34,.66,vt(e*.23+vec2(9,77))),sz=.45+1.15*q2.x*q2.x;if(q.y>(.10+.85*cl)*bed)continue;vec2 v=(g-e-.05-.9*fract(q2.xy*vec2(5.3,3.7)+q.x))*cz/sz;dk=max(dk,(1.-smoothstep(.2,3.4,length(v+sunv*1.1)))*sz);
-   for(int k=0;k<5;k++){float rk_=fract(q2.y*7.+float(k)*.618+q.x*3.),a=(q.x*3.+float(k)*.19+rk_*.22)*T,l=.8+3.2*rk_;vec2 u=vec2(cos(a),sin(a)),n=vec2(-u.y,u.x);float t=clamp(dot(v,u)/l,0.,1.),w=length(v-u*l*t-n*t*t*(rk_-.5)*2.4)-.27*(1.-.75*t);w*=sz;if(w<d){d=w;tip_=t;}}}
+   for(int k=0;k<5;k++){float rk_=fract(q2.y*7.+float(k)*.618+q.x*3.),a=(q.x*3.+float(k)*.19+rk_*.22)*T,l=.8+3.2*rk_;vec2 u=vec2(cos(a),sin(a)),n=vec2(-u.y,u.x);float t=clamp(dot(v,u)/l,0.,1.),w=length(v-u*l*t-n*t*t*(rk_-.5)*4.2)-.21*(1.-.2*t);w*=sz;if(w<d){d=w;tip_=t;}}}
   float e_=max(px*.7,.13),k=1.-smoothstep(-e_,e_,d);c*=mix(vec3(1),vec3(.62,.68,.72),dk*.6*(1.-k));c=mix(c,mix(vec3(.13,.14,.06),vec3(.46,.42,.22),tip_)*(.85+(n3-.5)*.5*g3),k*.9);}}
  // little sand volcanoes from ghost shrimp
  if(sm>.01){vec2 mq=p/160.,mi=floor(mq);if(h1(mi,W/160.,21u)<.4){
@@ -691,17 +694,17 @@ const FS_PIC = FS_CORAL.replace('in vec3 at,nor;in vec2 uv,pale_;in vec3 world;'
 // Everything goes on without a step when you swim: the net, the bend in the swell and the height come from all pictures near your direction together, with the same weights. So a change of the picture does not move anything.
 // Each point takes one of the pictures (fine noise), so nothing is there twice and only one picture is read. The height gives the true place of each point on the coral
 // The 5 directions on each side: straight down, a small lean and a large lean (0, .5, 1.4: about 27 degrees between them). Each picture is only as wide as its lean needs
-const LEANS = `uniform vec3 lay_;vec2 lean_(vec2 V){vec2 v=V-2.,a=abs(v);return sign(v)*mix(a*.5,a*.9-.4,step(1.,a));}
+const LEANS = `uniform vec3 lay_,many;vec2 lean_(vec2 V){vec2 v=V-(many.x-1.)*.5,a=abs(v);return sign(v)*mix(a*.5,a*.9-.4,step(1.,a));}
 float wide_(vec2 L){return lay_.z+max(abs(L.x),abs(L.y))*lay_.y*.5;}
-vec2 spot_(vec2 L){vec2 a=abs(L);return sign(L)*mix(a*2.,(a+.4)/.9,step(.5,a))+2.;}`;
+vec2 spot_(vec2 L){vec2 a=abs(L);return sign(L)*mix(a*2.,(a+.4)/.9,step(.5,a))+(many.x-1.)*.5;}`;
 const VS_SOLID = `#version 300 es
 precision highp float;precision highp sampler2DArray;${LEANS}
 layout(location=0)in vec2 q0;layout(location=4)in vec4 w0;layout(location=5)in vec4 w1;layout(location=6)in vec4 w2;layout(location=7)in vec4 w3;layout(location=8)in vec4 w4;layout(location=9)in vec4 w5;layout(location=10)in vec4 w6;
-uniform vec2 view,rot;uniform float eye;uniform vec4 pic;uniform vec3 many;uniform sampler2DArray PICS;
+uniform vec2 view,rot;uniform float eye;uniform vec4 pic;uniform sampler2DArray PICS;
 flat out float foot,size_,first;flat out vec4 a_,b_,c_;flat out vec3 d_,e_;flat out vec2 from_,part,now_;out vec3 at3;out vec2 s2;
 vec2 back(vec2 v){return vec2(v.x*w2.x+v.y*w2.y,(v.y*w2.x-v.x*w2.y)*w2.z);}
 void main(){foot=w0.z;size_=w0.w;first=pic.x;d_=w2.xyz;e_=w3.xyz;b_=vec4(w5.xyz,w2.w);c_=w6;a_=vec4(w4.w,w5.w,c_.w,w3.w);float tall=w3.z,h=pic.z,n=many.x-1.;
- vec2 lean=back(w0.xy)/(eye-foot)*tall,f=clamp(spot_(lean),vec2(0),vec2(n-.001));now_=lean;from_=floor(f);part=smoothstep(.43,.57,f-from_);
+ vec2 lean=back(w0.xy)/(eye-foot)*tall,f=clamp(spot_(lean),vec2(0),vec2(max(n-.001,0.)));now_=lean;from_=floor(f);part=smoothstep(.43,.57,f-from_);
  float W_=wide_(lean),k=.5;for(int j=0;j<2;j++){float a=0.,b=0.;for(int i=0;i<4;i++){vec2 e=vec2(i&1,i>>1),t=mix(1.-part,part,e);float w=t.x*t.y;if(w<.004)continue;vec2 V=from_+e,L=lean_(V);vec4 g=textureLod(PICS,vec3((q0*W_+(L-lean)*h*(k-.5))/wide_(L)*.5+.5,pic.x+V.y*many.x+V.x),pic.w);a+=g.b*w;b+=g.a*w;}k=b>.004?clamp(a/b,0.,1.):.4;}
  k=mix(.45,k,many.z);vec2 p=q0*W_-lean*h*(k-.5);at3=vec3(p,k);   /* the place on the coral, before the swell bends it */
  vec2 sway=back(w1.xy)*k*k*(1.+.35*sin(w1.z+p.x*.13+p.y*.09))/size_+w1.w*k*k*vec2(sin(w1.z*1.3+p.y*.2),cos(w1.z*1.1+p.x*.2))/size_;
@@ -712,7 +715,7 @@ vec3 picked(out vec2 ln,out float wd){vec2 z=floor(at3.xy/lay_.z*pts*1.3),r=frac
  /* the net is only near the true surface. The height in the picture itself says where this line of sight meets the coral, so all pictures lie on each other */
  vec2 e=at3.xy+now_*lay_.y*(at3.z-.5),d=(ln-now_)*lay_.y;float k=at3.z,l=first+V.y*many.x+V.x;for(int i=0;i<2;i++){vec4 g=textureLod(PICS,vec3((e+d*(k-.5))/wd*.5+.5,l),1.);if(g.a<.2)break;k=mix(k,g.b/g.a,.8);}
  return vec3((e+d*(k-.5))/wd*.5+.5,l);}`;
-const FS_SOLID = FS_CORAL.replace('in vec3 at,nor;in vec2 uv,pale_;in vec3 world;', 'in vec3 at3;in vec2 s2;uniform vec3 many;uniform float pts;flat in vec2 from_,part,now_;flat in float size_,first;uniform sampler2DArray PICS,PICK;vec3 at,nor,world;vec2 uv,pale_;float cover,skin_;').replace('#version 300 es', '#version 300 es\n#define FAR 1')
+const FS_SOLID = FS_CORAL.replace('in vec3 at,nor;in vec2 uv,pale_;in vec3 world;', 'in vec3 at3;in vec2 s2;uniform float pts;flat in vec2 from_,part,now_;flat in float size_,first;uniform sampler2DArray PICS,PICK;vec3 at,nor,world;vec2 uv,pale_;float cover,skin_;').replace('#version 300 es', '#version 300 es\n#define FAR 1')
  .replace('#if FAR\n', '#if FAR\n' + LEANS + '\n' + PICKED + '\n')
  .replace('if(sunview>.5)return;what=a_;', `{vec2 ln;float wd;vec3 w=picked(ln,wd);float fw=length(fwidth(at3.xy))/wd*.5*pts,sh_=max(0.,log2(fw*.75));
  vec4 g=textureLod(PICS,w,sh_);cover=clamp((g.a-.5)/max(fw*.55,.24)+.5,0.,1.);if(cover<.04)discard;float one=max(g.a,.05);g/=one;vec3 t=min(textureLod(PICK,w,sh_).rgb/one,1.);pale_=t.rb;skin_=t.g;
@@ -722,9 +725,11 @@ const FS_SOLID = FS_CORAL.replace('in vec3 at,nor;in vec2 uv,pale_;in vec3 world
  .replace(/c=textureLod\(SKIN,vec3\(m\.z>max\(m\.x,m\.y\)\*\.8\?q\.xy:m\.x>m\.y\?q\.yz:q\.xz,what\.x\),l\)\.rgb;/, x => `vec3 mid=textureLod(SKIN,vec3(.5,.5,what.x),9.).rgb;c=mid*pow(skin_*2.,1.3);   /* the skin from the picture. Very near you the fine skin comes to it */
  if(near>.01){vec2 z=m.z>max(m.x,m.y)*.8?q.xy:m.x>m.y?q.yz:q.xz;vec3 e=textureLod(SKIN,vec3(z,what.x),l).rgb;vec2 b=textureLod(BUMP,vec3(z,what.x),l).xy*2.-1.;c=mix(c,e,near*.9);vec3 b3=m.z>max(m.x,m.y)*.8?vec3(b,0.):m.x>m.y?vec3(0.,b):vec3(b.x,0.,b.y);n=normalize(n+vec3(b3.x*spin.x-b3.y*spin.y,b3.x*spin.y+b3.y*spin.x,b3.z)*1.1*near);}`)
  .replace('clamp(world.z/110.,0.,1.));}\n#else', 'cover);}\n#else');
+// Grass and seaweed as pictures: the same, but lighter. The net gives the depth, the fine skin is only in the picture, and thin leaves far away get a softer edge in place of going away
+const FS_PLANT = FS_SOLID.replace('gl_FragDepth=deep_(world.z);', '').replace('near=1.-smoothstep(2.,3.7,l);', 'near=0.;').replace('for(int i=0;i<2;i++){vec4 g=textureLod(PICS', 'for(int i=0;i<1;i++){vec4 g=textureLod(PICS').replace('(g.a-.5)/max(fw*.55,.24)', '(g.a-.60)/max(fw*.55,.24)').replace('if(cover<.04)discard;', 'cover=mix(cover,min(1.,g.a*1.3),smoothstep(.1,1.4,sh_));if(cover<.04)discard;');
 // Only the height of these corals, for the light and the colour of the water. A second, very short drawing, because the first one needs the alpha for soft edges
 const FS_HIGH = `#version 300 es
-precision highp float;precision highp sampler2DArray;in vec3 at3;uniform vec3 many;uniform float pts,eye;flat in vec2 from_,part,now_;flat in float foot,size_,first;flat in vec3 e_;uniform sampler2DArray PICS;out vec4 o;
+precision highp float;precision highp sampler2DArray;in vec3 at3;uniform float pts,eye;flat in vec2 from_,part,now_;flat in float foot,size_,first;flat in vec3 e_;uniform sampler2DArray PICS;out vec4 o;
 ${LEANS}
 ${PICKED}
 void main(){vec2 ln;float wd;vec4 g=texture(PICS,picked(ln,wd));if(g.a<.5)discard;float z=foot+g.b/g.a*lay_.y*e_.z*size_;gl_FragDepth=deep_(z+.25);o=vec4(0,0,0,clamp(z/110.,0.,1.));}`;

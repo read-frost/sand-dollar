@@ -233,13 +233,13 @@ function* rockMesh(ci, cj) {
 }
 
 // ---------- what lies and grows there ----------
-const CMS = 1.9, OTHER = { starfish: [27, 4], weed: [74, 6], loose: [60, 5], rubble: [8, 1], scrap: [15, 1.6], dead: [38, 9] }, COLONY = .69, SMALL = { elkhorn: .76, staghorn: .70, rod: .74, finger: .74, plume: .85, urchin: .85 };      // CMS: one centimetre in the sea, for corals and fish. COLONY: size of the corals
+const CMS = 1.9, OTHER = { starfish: [27, 4], weed: [31, 5], loose: [28, 4], rubble: [8, 1], scrap: [15, 1.6], dead: [25, 7] }, COLONY = .69, SMALL = { elkhorn: .76, staghorn: .70, rod: .74, finger: .74, plume: .85, urchin: .85 };      // CMS: one centimetre in the sea, for corals and fish. COLONY: size of the corals
 // Colour of each coral, and of its tips and edges (one or more choices), and how far the water bends it.
 const LOOK = { grooved: [[1.02, .98, .9]], symbrain: [[1, 1, 1], [1.05, .95, .85]], boulder: [[1, 1, 1], [1.05, 1, .92]], knobby: [[1.02, .97, .82]], greatstar: [[1.05, 1, .95], [.86, .98, .80], [1.15, .86, .72]], mountstar: [[1.05, 1, .92], [.96, 1, .86], [1.1, .95, .85]], starlet: [[1.05, 1, .95], [.92, .95, .95]], mustard: [[1, 1, 1], [.92, 1, .85]],
   lobedstar: [[1.1, 1.02, .92], [1, 1, .9]], elkhorn: [[1.06, .98, .86]], staghorn: [[1.05, .97, .86], [1.1, .95, .75]], finger: [[.88, .82, .78], [.80, .74, .88]], pillar: [[.86, .76, .58]], tubes: [[.74, .66, .84], [.70, .66, .78]], barrel: [[.70, .43, .36], [.62, .46, .46]], vase: [[.86, .56, .74]], lettuce: [[.82, .78, .72], [.95, .82, .62]], fireblade: [[1.15, .95, .55]], flower: [[1, 1, .92], [1.08, .92, .78]],
-  fan: [[.76, .62, .84], [.70, .56, .78], [1.02, .88, .54]], plume: [[.74, .64, .78], [.92, .82, .66]], rod: [[.78, .66, .58]], anemone: [[.84, .84, .62]], urchin: [[1, 1, 1]], whip: [[.58, .43, .28], [.46, .34, .23], [.66, .52, .32], [.48, .36, .34]], algae: [[.50, .37, .19], [.42, .33, .16], [.58, .43, .23]], tuft: [[.74, .53, .30], [.62, .44, .26], [.86, .64, .35], [.66, .54, .29]], grass: [[.74, .72, .36], [.62, .64, .32], [.84, .74, .38], [.78, .62, .33]], antler: [[1, 1, 1]] };
-const SPREAD = new Set(['elkhorn', 'staghorn', 'fan', 'plume', 'rod', 'finger', 'anemone', 'urchin', 'whip', 'algae', 'tuft', 'grass', 'antler']);   // open corals: small fish swim between the branches
-const TIP = { elkhorn: [.90, .80, .60], staghorn: [.95, .90, .80], finger: [.80, .76, .72], pillar: [.72, .64, .50], tubes: [.72, .64, .82], barrel: [.72, .50, .43], vase: [.45, .55, .85], lettuce: [.86, .78, .60], fireblade: [.97, .93, .80], plume: [.82, .72, .82], rod: [.76, .68, .60], anemone: [.72, .42, .66], urchin: [.42, .38, .50], whip: [.70, .56, .38], algae: [.52, .40, .20], tuft: [.86, .68, .40], grass: [.90, .76, .46] }, BEND = { fan: 9, plume: 11, rod: 8, anemone: 4, whip: 25, algae: 4.500, tuft: 6, grass: 7 };
+  fan: [[.76, .62, .84], [.70, .56, .78], [1.02, .88, .54]], plume: [[.74, .64, .78], [.92, .82, .66]], rod: [[.78, .66, .58]], anemone: [[.84, .84, .62]], urchin: [[1, 1, 1]], whip: [[.58, .43, .28], [.46, .34, .23], [.66, .52, .32], [.48, .36, .34]], algae: [[.50, .37, .19], [.42, .33, .16], [.58, .43, .23]], tuft: [[.74, .53, .30], [.62, .44, .26], [.86, .64, .35], [.66, .54, .29]], grass: [[.74, .72, .36], [.62, .64, .32], [.84, .74, .38], [.78, .62, .33]], antler: [[1, 1, 1]], sarg: [[.74, .52, .20], [.62, .43, .17], [.50, .36, .17]] };
+const SPREAD = new Set(['elkhorn', 'staghorn', 'fan', 'plume', 'rod', 'finger', 'anemone', 'urchin', 'whip', 'algae', 'tuft', 'grass', 'antler', 'sarg']);   // open corals: small fish swim between the branches
+const TIP = { elkhorn: [.90, .80, .60], staghorn: [.95, .90, .80], finger: [.80, .76, .72], pillar: [.72, .64, .50], tubes: [.72, .64, .82], barrel: [.72, .50, .43], vase: [.45, .55, .85], lettuce: [.86, .78, .60], fireblade: [.97, .93, .80], plume: [.82, .72, .82], rod: [.76, .68, .60], anemone: [.72, .42, .66], urchin: [.42, .38, .50], whip: [.70, .56, .38], algae: [.52, .40, .20], tuft: [.86, .68, .40], grass: [.90, .76, .46], sarg: [.78, .62, .32] }, BEND = { sarg: 3, fan: 9, plume: 11, rod: 8, anemone: 4, whip: 25, algae: 4.500, tuft: 6, grass: 9 };
 const BONE = [[1.10, 1.08, 1.05], [1.0, .97, .93], [1.06, 1.0, .97], [.88, .85, .80]], DEAD = [.50, .44, .56], FRESH = [1, 1, 1.04], pick_ = a => a[R() * a.length | 0];      // old seaweed is very dark, almost purple
 let props = [], R = Math.random;
 const prop = (n, x, y, s = 1, q) => {
@@ -277,7 +277,7 @@ function* growReef(q) {
     const n = pick(R, [['tubes', 2], ['finger', 3], ['mustard', 3], ['flower', 2], ['plume', 2], ['fan', 2], ['anemone', 2], ['greatstar', 2], ['symbrain', 2], ['lettuce', 2]]), s = .42 + R() * .36, r = Math.max(...shapes[n].map(m => m.r)) * CMS * COLONY * (SMALL[n] || 1) * s;
     if (!mine_(x, y, r) || under.some(o => Math.hypot(near(o.x, x), near(o.y, y)) < (o.r + r) * .8)) continue; const p = prop(n, x, y, s, q), k = Math.min(1, 13 / p.h); p.low = 1; p.tier = up ? 1 : 0; if (k < 1) { p.tall *= k; p.h *= k; } under.push(p); } }
   yield; const ga = R() * TAU;                           // a bed of sargassum on one side, past a ring of clean sand
-  for (let i = 0; i < 10; i++) { const a = ga + (R() + R() - 1) * 1.3, d = q.r * 1.5 + 30 + R() * 190, x = q.x + Math.cos(a) * d, y = q.y + Math.sin(a) * d; if (floorAt(x, y)[2] < .03) prop('weed', x, y, .5 + R() * .7); }
+  for (let i = 0; i < 26; i++) { const a = ga + (R() + R() - 1) * 1.3, d = q.r * 1.5 + 30 + R() * 190, x = q.x + Math.cos(a) * d, y = q.y + Math.sin(a) * d; if (floorAt(x, y)[2] < .03) { if (R() < .7) prop('sarg', x, y, .6 + R() * .5); else prop('weed', x, y, .5 + R() * .7); } }
 
 }
 const dip = (x, y) => { const m = floorAt(x, y), k = TAU / W, l = Math.hypot(...K), ph = (K[0] * x + K[1] * y) * k + m[1], d = Math.atan2(Math.sin(Math.PI - ph), Math.cos(Math.PI - ph)) * .8 / (k * l); return [x + K[0] / l * d, y + K[1] / l * d]; };
@@ -288,7 +288,7 @@ function* piece(ci, cj, bare) {      // bare: without the rock mesh, which comes
   const mine = makeTile(ci, cj).next().value, rs = reefsOf(ci, cj).filter(q => inside(q, ci, cj)), bs = barsOf(ci, cj).filter(q => inside(q, ci, cj)), all = [], C = cellRng(ci, cj, 3), rx = () => x0 + R() * SIZE, ry = () => y0 + R() * SIZE, area = (SIZE / W) ** 2, times = n => { n *= area; return Math.floor(n) + (R() < n % 1 ? 1 : 0); };      // times: n is the number for 6400 x 6400 units
   const weeds = weedy(x0 + SIZE / 2, y0 + SIZE / 2); props = [];
   for (const q of rs) { R = rngFrom(q.s); yield* growReef(q); } R = C;
-  for (let i = times(26 + 60 * weeds); i--;) prop('loose', rx(), ry(), .55 + R() * .6);
+  for (let i = times(60 + 130 * weeds); i--;) prop(R() < .6 ? 'sarg' : 'loose', rx(), ry(), .55 + R() * .6);
   for (let i = times(2); i--;) prop('starfish', rx(), ry(), .7 + R() * .6);
   yield;
   // Small tufts of wispy brown seaweed that grow in the wavy sand, often two or three together
@@ -308,7 +308,7 @@ function* piece(ci, cj, bare) {      // bare: without the rock mesh, which comes
   // Fields of sargassum on the open sand: long, uneven patches, thick in the middle, with old dark pieces at the edges
   for (let i = times(4 + 34 * weeds); i--;) {
     const x = rx(), y = ry(), r = 170 + R() * 150, a = R() * TAU, long = 1.2 + R() * .8, ph = R() * 9; if (reefsBy(x, y, 1100).some(q => Math.hypot(q.x - x, q.y - y) < q.r * 1.6 + r + 90)) continue; const first = props.length;
-    for (let k = 0, n = r * .075; k < n; k++) { const t = R() * TAU, d = Math.sqrt(R()) * r * (.75 + .3 * Math.sin(t * 2 + ph) + .2 * Math.sin(t * 3 + ph * 2)), u = Math.cos(t) * d * long, v = Math.sin(t) * d / long * 1.3, px = x + u * Math.cos(a) - v * Math.sin(a), py = y + u * Math.sin(a) + v * Math.cos(a), s = (.60 + R() * .70) * (1.15 - d / r * .4); if (floorAt(px, py)[2] < .02) prop('weed', px, py, s); }
+    for (let k = 0, n = r * .2; k < n; k++) { const t = R() * TAU, d = Math.sqrt(R()) * r * (.75 + .3 * Math.sin(t * 2 + ph) + .2 * Math.sin(t * 3 + ph * 2)), u = Math.cos(t) * d * long, v = Math.sin(t) * d / long * 1.3, px = x + u * Math.cos(a) - v * Math.sin(a), py = y + u * Math.sin(a) + v * Math.cos(a), s = (.60 + R() * .70) * (1.15 - d / r * .4); if (floorAt(px, py)[2] < .02) { if (R() < .7) prop('sarg', px, py, s * 1.05); else prop('weed', px, py, s); } }
     for (const p of props.slice(first)) p.rot = a + (R() - .5) * .8 + (R() < .5 ? Math.PI : 0);   // the mats lie along the field
     for (let k = 0; k < 9; k++) { const t = R() * TAU, d = r * (.8 + R() * .7), px = x + Math.cos(t) * d * long, py = y + Math.sin(t) * d; if (floorAt(px, py)[2] < .02) prop('dead', px, py, .4 + R() * .6); }
     yield;
