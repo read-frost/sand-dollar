@@ -140,6 +140,10 @@ void main(){ivec3 here_=half_();vec4 reef_=texelFetch(CH,here_,0);if(reef_.g>.99
   float hh=bankH(lipD,wide),sl0=(bankH(lipD+2.,wide)-bankH(lipD-2.,wide))/4.*hard*HIGH;vec3 nb=normalize(vec3(-upw*sl0*1.45,1.));float sunny=dot(nb,toSun)/toSun.z;
   // its shadow: is there higher sand on the way to the sun? The edge gets softer with the distance
   float dn=-dot(upw,sunv),cast_=0.;for(int i=1;i<=3;i++){float t=float(i*i)*4.+3.;cast_=max(cast_,smoothstep(0.,.5+t*.09,(bankH(lipD+dn*t,wide)-hh)*hard*HIGH-t*.27/sunl));}
+  // the plants of a bed at the edge stand in the light too: clumps of different height, with single leaves at the end of the shadow
+  if(lipD<14.){float along=dot(p,vec2(-sunv.y,sunv.x)),leaf=smoothstep(.22,.78,vt(vec2(along*.26,7.3))*.6+vt(vec2(along*.62,41.7))*.4),sh_=0.,any_=0.;for(int i=0;i<13;i++){float t=1.5+float(i)*3.6;vec2 q=p-sunv*t;float bed=max(0.,-textureLod(LAYS,q/W,0.).r);if(bed<.05||lipD+dn*t<-5.)continue;any_=max(any_,bed);
+    float clump=smoothstep(.34,.62,vt(q*.055+vec2(5,63))),reach=3.+46.*clump*(.25+.75*leaf);sh_=max(sh_,smoothstep(.05,.4,bed)*(1.-smoothstep(reach-2.-t*.06,reach+1.,t)));}
+   cast_=mix(cast_,max(cast_*.45,sh_*1.3),smoothstep(.1,.5,any_)*(1.-smoothstep(-2.,14.,lipD)));}
   float front=smoothstep(-wide-4.,-wide*.6,lipD)*(1.-smoothstep(-6.,12.,lipD))*hard,run=vt(vec2(dot(p,vec2(1,.5)),dot(p,vec2(-.5,1)))/6.25)*.5+n3*.5;   // small slides of sand on the front
   float dark=1.-exp(-(max(1.-sunny,0.)*1.35+cast_*.75)*mix(.85,1.15,vt(p/50.+vec2(3,44))));dark*=mix(1.,.72,smoothstep(-wide*.35,-wide,lipD));c*=mix(vec3(1),vec3(.44,.49,.565),dark);   // light from the sand in front comes back to the foot
   c*=1.+max(sunny-1.,0.)*.40+front*(run-.5)*.12;

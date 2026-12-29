@@ -24,46 +24,58 @@ const many = (n, c) => Array(c).fill(n);
 // a place on the reef; lo, hi: how much rock is there
 function onReef(q, lo, hi, far = 2) { let x, y; for (let t = 0; t < 40; t++) { const a = R() * TAU, d = Math.sqrt(R()) * q.r * far; x = q.x + Math.cos(a) * d; y = q.y + Math.sin(a) * d; const m = floorAt(x, y)[2]; if (m >= lo && m <= hi) break; } return [x, y]; }
 const corals = q => q.corals;
-// The fish of one reef. A small patch, or a reef with many others near it, has fewer groups. They come one group at a time (yield), long before you see the reef.
-function* settle(q) { const some = q.r < 150 ? .42 : lerp(1, .72, q.g), put = (...a) => R() < some && add(...a);
-  const c = corals(q), big = c.filter(p => ['elkhorn', 'staghorn', 'pillar', 'boulder', 'lobedstar', 'mountstar'].includes(p.n)), size = q.r / 230, beside = () => { const p = any(big.length ? big : c); if (!p) return onReef(q, .5, 1); const a = R() * TAU; return [p.x + Math.cos(a) * p.r * .95, p.y + Math.sin(a) * p.r * .95]; };
-  // large still schools of grunts and snappers, by day beside the elkhorn
-  yield put('still', many('frenchgrunt', int(5, 8)), ...beside(), { q, wide: 74, deep: [22, 46] });
-  for (const n of [['bluegrunt', 7], ['whitegrunt', 6], ['schoolmaster', 6], ['graysnapper', 6]].sort(() => R() - .5).slice(0, 1)) yield put('still', many(n[0], int(n[1] - 3, n[1])), ...beside(), { q, wide: 78, deep: [24, 48], shy: 78 });
-  if (R() < .35) yield put('still', many('lane', int(4, 7)), ...onReef(q, .01, .2, 1.2), { q, wide: 62, deep: [14, 24], shy: 80 });
-  yield put('swarm', many('sergeant', int(3, 6)), ...onReef(q, .5, 1), { q, wide: 95, deep: [40, 70], speed: 34 });
-  yield put('swarm', [...many('bluehead2', int(4, 6)), ...many('bluehead', int(1, 2))], ...onReef(q, .5, 1), { q, wide: 90, deep: [22, 44], speed: 74, shy: 45 });
-  if (R() < .55) yield put('swarm', many('yellowtail', int(3, 6)), ...onReef(q, .3, 1), { q, wide: 130, deep: [60, 92], speed: 56, shy: 70 });
-  yield put('swarm', many('spanishhog', int(1, 2)), ...onReef(q, .5, 1), { q, wide: 50, deep: [20, 30], speed: 52 });
-  // grazers
-  yield put('graze', [...many('tang', int(3, 5)), 'surgeon', ...many('tang2', int(0, 2))], ...onReef(q, .5, 1), { q, wide: 105, deep: [15, 24], speed: 50 });
-  yield put('graze', ['stoplight', ...many('stoplight2', int(1, 3))], ...onReef(q, .5, 1), { q, wide: 120, deep: [16, 24], speed: 46 });
-  for (const n of [['queenparrot', 'queenparrot'], ['princess', 'princess2', 'princess2', 'princess2'], ['redband', 'redband'], many('midnight', 3)].sort(() => R() - .5).slice(0, 1)) yield put('graze', n, ...onReef(q, .5, 1), { q, wide: 100, deep: [15, 24], speed: 46 });
-  if (R() < .35) yield put('graze', ['rainbowparrot'], ...onReef(q, .5, 1), { q, wide: 80, deep: [22, 28], speed: 50, shy: 190 });
-  // fish that eat in the sand beside the reef
-  if (R() < .75) yield put('sand', many('blueparrot', int(2, 4)), ...onReef(q, 0, .03, 1.25), { q, wide: 95, deep: [15, 18], speed: 48, shy: 80 });
-  if (R() < .3) yield put('sand', many('surgeon', int(3, 5)), ...onReef(q, 0, .04, 1.25), { q, wide: 80, deep: [12, 16], speed: 44 });
-  yield put('sand', many('hogfish', R() < .3 ? 2 : 1), ...onReef(q, 0, .04, 1.25), { q, wide: 80, deep: [14, 17], speed: 34, shy: 70 });
-  // pairs
-  yield put('pair', many(any(['frenchangel', 'grayangel']), 2), ...onReef(q, .5, 1), { q, deep: [34, 46], speed: 36, shy: 34 });
-  if (R() < .45) yield put('pair', many('queenangel', int(1, 2)), ...onReef(q, .5, 1), { q, deep: [30, 42], speed: 38 });
-  yield put('pair', many('foureye', 2), ...onReef(q, .5, 1), { q, deep: [20, 28], speed: 34, shy: 40 }); if (R() < .4) yield put('pair', many('banded', 2), ...onReef(q, .5, 1), { q, deep: [20, 28], speed: 34, shy: 40 });
-  yield put('pair', ['rockbeauty'], ...onReef(q, .6, 1), { q, deep: [22, 30], speed: 40 });
+// The fish of one reef, in four levels. They come one group at a time (yield), long before you see the reef.
+// Common: on every reef. Usual: every reef has some of these types, a larger reef has more. Uncommon: only on medium and large (tall) reefs. Rare, and the largest fish: only on the large, tall reefs
+function* settle(q) { const T = q.tall, k = [0, .6, 1, 1.35][T], some_ = (a, b) => Math.max(1, Math.round(rnd(a, b) * k)), put = add, mix = a => { a = [...a]; for (let i = a.length; --i > 0;) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const c = corals(q), big = c.filter(p => ['elkhorn', 'staghorn', 'pillar', 'boulder', 'lobedstar', 'mountstar'].includes(p.n)), beside = () => { const p = any(big.length ? big : c); if (!p) return onReef(q, .5, 1); const a = R() * TAU; return [p.x + Math.cos(a) * p.r * .95, p.y + Math.sin(a) * p.r * .95]; };
+  // common
+  yield put('still', many('frenchgrunt', some_(5, 8)), ...beside(), { q, wide: 74, deep: [22, 46] });
+  yield put('swarm', [...many('bluehead2', some_(4, 7)), ...many('bluehead', some_(1, 2))], ...onReef(q, .5, 1), { q, wide: 90, deep: [22, 44], speed: 74, shy: 45 });
+  yield put('swarm', many('sergeant', some_(3, 7)), ...onReef(q, .5, 1), { q, wide: 95, deep: [40, 70], speed: 34 });
+  yield put('graze', [...many('tang', some_(3, 5)), ...many('surgeon', T > 1 ? 1 : 0), ...many('tang2', int(0, 2))], ...onReef(q, .5, 1), { q, wide: 105, deep: [15, 24], speed: 50 });
+  // usual
+  const usual = [
+    () => put('graze', ['stoplight', ...many('stoplight2', some_(1, 3))], ...onReef(q, .5, 1), { q, wide: 120, deep: [16, 24], speed: 46 }),
+    () => put('graze', any([['queenparrot', 'queenparrot'], ['princess', 'princess2', 'princess2'], ['redband', 'redband']]), ...onReef(q, .5, 1), { q, wide: 100, deep: [15, 24], speed: 46 }),
+    () => put('pair', many(any(['foureye', 'foureye', 'banded']), 2), ...onReef(q, .5, 1), { q, deep: [20, 28], speed: 34, shy: 40 }),
+    () => put('sand', many('hogfish', 1), ...onReef(q, 0, .04, 1.25), { q, wide: 80, deep: [14, 17], speed: 34, shy: 70 }),
+    () => put('swarm', many('spanishhog', int(1, 2)), ...onReef(q, .5, 1), { q, wide: 50, deep: [20, 30], speed: 52 }),
+    () => put('rest', [any(['redhind', 'coney', 'graysby'])], ...onReef(q, .1, .9), { q, deep: [7, 9], speed: 60, shy: 66 }),
+    () => { if (!c.length) return; const p = any(c), a = R() * TAU; return put('hide', many('squirrel', int(2, 4)), p.x + Math.cos(a) * p.r * .8, p.y + Math.sin(a) * p.r * .8, { q, wide: 34, deep: [10, 14], speed: 24, shy: 40 }); },
+    () => put('still', many(any(['bluegrunt', 'whitegrunt', 'schoolmaster', 'graysnapper']), some_(4, 7)), ...beside(), { q, wide: 78, deep: [24, 48], shy: 78 }),
+    () => put('swarm', many('yellowtail', some_(3, 6)), ...onReef(q, .3, 1), { q, wide: 130, deep: [60, 92], speed: 56, shy: 70 }),
+    () => put('still', many('lane', some_(4, 7)), ...onReef(q, .01, .2, 1.2), { q, wide: 62, deep: [14, 24], shy: 80 }),
+    () => put('pair', ['rockbeauty'], ...onReef(q, .6, 1), { q, deep: [22, 30], speed: 40 })];
+  for (const f of mix(usual).slice(0, [0, 2, 5, 8][T])) yield f();
+  if (T > 1) {
+    // uncommon
+    const edge = (n, m = 1) => put('roam', many(n, m), q.x + q.r, q.y, { q, wide: 60, deep: [26, 40], speed: 42, shy: 100, far: rnd(.95, 1.15) }), uncommon = [
+      () => put('pair', many(any(['frenchangel', 'grayangel']), 2), ...onReef(q, .5, 1), { q, deep: [34, 46], speed: 36, shy: 34 }),
+      () => put('pair', many('queenangel', int(1, 2)), ...onReef(q, .5, 1), { q, deep: [30, 42], speed: 38 }),
+      () => { if (!c.length) return; const p = any(c); return put('hover', ['lionfish'], p.x + p.r * .7, p.y + p.r * .5, { q, deep: [20, 26], speed: 14, shy: 0 }); },
+      () => edge('trigger'), () => edge('margate', 2), () => put('sand', many('surgeon', int(3, 5)), ...onReef(q, 0, .04, 1.25), { q, wide: 80, deep: [12, 16], speed: 44 })];
+    for (const f of mix(uncommon).slice(0, T > 2 ? 4 : 1 + (R() < .4))) yield f();
+  }
+  if (T > 2) {
+    // the largest fish of the reef, and the rare ones
+    const large = [
+      () => put('rest', ['nassau'], ...onReef(q, .1, .9), { q, deep: [7, 9], speed: 60, shy: 66 }),
+      () => put('hover', [any(['blackgrouper', 'yellowfin'])], ...onReef(q, .5, 1), { q, deep: [38, 54], speed: 46, shy: 96 }),
+      () => put('roam', [any(['mutton', 'dogsnapper'])], q.x + q.r, q.y, { q, wide: 60, deep: [26, 40], speed: 42, shy: 100, far: rnd(.95, 1.15) }),
+      () => put('sand', many('blueparrot', int(2, 4)), ...onReef(q, 0, .03, 1.25), { q, wide: 95, deep: [15, 18], speed: 48, shy: 80 }),
+      () => put('swarm', many('spadefish', 7), ...onReef(q, .2, 1, 1.1), { q, wide: 135, deep: [74, 112], speed: 34, shy: 95 }),
+      () => put('roam', ['cero'], q.x + q.r, q.y, { q, wide: 10, deep: [84, 96], speed: 96, shy: 100, far: 1.15 })], rare = [
+      () => put('graze', ['rainbowparrot'], ...onReef(q, .5, 1), { q, wide: 80, deep: [22, 28], speed: 50, shy: 190 }),
+      () => put('graze', many('midnight', 3), ...onReef(q, .5, 1), { q, wide: 100, deep: [15, 24], speed: 46 }),
+      () => put('hover', ['tiger'], ...onReef(q, .5, 1), { q, deep: [38, 54], speed: 46, shy: 96 })];
+    for (const f of mix(large).slice(0, 4)) yield f(); if (R() < .6) yield any(rare)();
+  }
   // below the overhangs of a tall reef: you see them through the holes, and they come out at the edge
   for (let k = 0, made = 0; k < 14 && made < (q.r > 200 ? 2 : 1); k++) { const [x, y] = onReef(q, .3, 1); if (rockAt(x, y) < 28) continue; made++; const g = add('swarm', many(any(['squirrel', 'frenchgrunt', 'bluehead2', 'bluegrunt']), int(4, 6)), x, y, { q, wide: 125, deep: [8, 12], speed: 34, shy: 36, below: 1 }); for (const f of g.fish) { f.own = rnd(5, 9); f.z = baseAt(x, y) + f.own; } yield; }
-  // near the bottom, and below the corals
-  for (const n of ['nassau', ...['redhind', 'coney', 'graysby'].sort(() => R() - .5).slice(0, 2)]) yield put('rest', [n], ...onReef(q, .1, .9), { q, deep: [7, 9], speed: 60, shy: 66 });
-  if (c.length) { const p = any(c), a = R() * TAU; yield put('hide', many('squirrel', int(2, 4)), p.x + Math.cos(a) * p.r * .8, p.y + Math.sin(a) * p.r * .8, { q, wide: 34, deep: [10, 14], speed: 24, shy: 40 }); }
-  if (R() < .4 && c.length) { const p = any(c); yield put('hover', ['lionfish'], p.x + p.r * .7, p.y + p.r * .5, { q, deep: [20, 26], speed: 14, shy: 0 }); }
-  yield put('hover', [any(['tiger', 'blackgrouper', 'yellowfin'])], ...onReef(q, .5, 1), { q, deep: [38, 54], speed: 46, shy: 96 });
-  // alone along the edge
-  for (const n of ['mutton', 'margate', 'trigger', 'dogsnapper'].sort(() => R() - .5).slice(0, 1)) yield put('roam', many(n, n === 'margate' ? 2 : 1), q.x + q.r, q.y, { q, wide: 60, deep: [26, 40], speed: 42, shy: 100, far: rnd(.95, 1.15) });
-  // spadefish and cero circle close to some of the reefs
-  if (q.s % 5 === 1) yield add('swarm', many('spadefish', 7), ...onReef(q, .2, 1, 1.1), { q, wide: 135, deep: [74, 112], speed: 34, shy: 95 }); if (q.s % 5 === 3) yield add('roam', ['cero'], q.x + q.r, q.y, { q, wide: 10, deep: [84, 96], speed: 96, shy: 100, far: 1.15 });
 }
 // open water, away from the reefs: only jacks (and the barracuda)
 const open = () => { let x, y; for (let t = 0; t < 60; t++) { x = R() * W; y = R() * W; if (reefs.every(q => Math.hypot(near(x, q.x), near(y, q.y)) > q.r * 1.5 + 260)) break; } return [x, y]; };
-for (const [n, c, wide, speed, times, deep] of [['horseeye', 15, 190, 82, 2, [70, 118]], ['bluerunner', 12, 130, 112, 2, [66, 104]], ['barjack', 5, 80, 104, 3, [54, 90]], ['yellowjack', 3, 90, 88, 2, [56, 84]]])
+for (const [n, c, wide, speed, times, deep] of [['horseeye', 13, 190, 82, 1, [70, 118]], ['bluerunner', 11, 130, 112, 1, [66, 104]], ['barjack', 5, 80, 104, 2, [54, 90]], ['yellowjack', 3, 90, 88, 1, [56, 84]]])
   for (let i = 0; i < times; i++) add('cruise', many(n, c), ...open(), { wide, speed, deep, shy: 95, a: R() * TAU });
 
 // A fish cannot turn on one point. It swims through a curve: the head goes first, the body bends, and the tail pushes. The slower it swims, the slower it can turn.
