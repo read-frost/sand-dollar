@@ -615,12 +615,15 @@ void main(){
    if(a.z>0.){vec3 t=vec3(q.xy,l);c+=textureLod(SKIN,t,lod_)*a.z;if(fine)d+=vec3(textureLod(BUMP,t,lod_).xy*2.-1.,0)*a.z;}}
   n=normalize(N+vec3(d.x*spin.x-d.y*spin.y,d.x*spin.y+d.y*spin.x,d.z)*1.35*(cap?1.:bump_));
   if(what.w>=.999)c.rgb=ruin(c.rgb,0.);else if(what.w>0.){vec2 z=q.xy*what.y/14.;vec4 k=texture(SKIN,vec3(z,15.));float m=texture(SKIN,vec3(z*.16+what.xw,15.)).g+texture(SKIN,vec3(z*.05+.3,15.)).r*.8;m=smoothstep(.0,.10,m-1.02+what.w*.20)*smoothstep(.2,.7,N.z);c.rgb=mix(c.rgb,k.rgb/max(tint,.3)*.8,m);}}   // old dead parts, with short algae
+ float bud=0.;if(NET==0&&L<11&&uv.x>2.5&&sunview<.5){   /* small polyps on a sea whip: the nearest of 8 points in space */
+  vec3 z=at*1.55,f=floor(z-.5);float w=max(length(dFdx(z)),length(dFdy(z))),near=1.-smoothstep(.35,.75,w),d1=9.;if(near>0.){vec3 o1=vec3(0);for(int i=0;i<8;i++){vec3 e=f+vec3(i&1,(i>>1)&1,i>>2),v=z-e-.2-.6*fract(sin(vec3(dot(e,vec3(12.99,78.23,37.7)),dot(e,vec3(39.35,11.14,83.2)),dot(e,vec3(73.16,52.23,9.15))))*vec3(4375.85,2347.61,3571.3));float d=dot(v,v);if(d<d1){d1=d;o1=v;}}
+  float k=1.-smoothstep(.03,.40,d1);n=normalize(n+vec3(o1.x*spin.x-o1.y*spin.y,o1.x*spin.y+o1.y*spin.x,o1.z)*k*2.2*near);bud=(k-.45)*near;}}
  vec2 pq=at.xy*cm/110.+tint.xy*7.;float patch_=textureLod(SKIN,vec3(pq,15.),4.5).g+textureLod(SKIN,vec3(pq*.37+.4,15.),4.).g-.906;   // darker and lighter areas on one coral
  vec3 col=c.rgb*tint*clamp(1.+patch_*2.6,.62,1.28)*mix(.80,1.08,clamp(at.z/max(scale.y*scale.z,1.),0.,1.));col=mix(col,tip*(.55+.9*dot(c.rgb,vec3(.4,.4,.2))),pale_.x*.85*(cap?0.:1.));if(what.w>=.999)col=mix(col,SAND,dust(at.xy*cm/what.y,what.w-1.,N.z,SKIN));float ao=pale_.y;
  float sun=max(dot(n,toSun),0.),sh=sunAt(world.xy,world.z)*smoothstep(.02,.28,ao);
  if(net){sun=mix(sun,.75,.45);}   // light goes through a thin net
  vec3 lit=vec3(.72,.76,.80)*(.62+.38*ao)*(.86+.14*n.z)+vec3(1.10,1.04,.95)*sun*sh*1.02+vec3(.16,.14,.11)*(1.-ao)*ao;
- vec3 out_=col*lit;
+ vec3 out_=col*lit*(1.+bud*.95);
  o=vec4(out_,NET==1?edge:clamp(world.z/110.,0.,1.));}   /* a: the height, for the light in the water. A net has its cover there */
 #endif
 `;
