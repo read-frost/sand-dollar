@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-dev="70"><head><meta charset="utf-8">
+<html lang="en" data-dev="71"><head><meta charset="utf-8">
 <title>Sand dollars dev</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <script>
@@ -11,7 +11,7 @@
 </script>
 <script>
 // If the last start did not come to its end, the phone stopped it. stop: how far it came. A part that stopped the phone (bad) is not done again after the start, only when it is needed. fails: how many starts one after the other stopped
-window.START = (() => { const K = 'sand-dollar-start-70'; let o; try { o = JSON.parse(localStorage[K]); } catch (_) { } o = { fails: 0, at: '', stop: '', bad: [], ...o }; if (o.at) { o.fails++; o.stop = o.at; if (!o.bad.includes(o.at)) o.bad.push(o.at); }
+window.START = (() => { const K = 'sand-dollar-start-71'; let o; try { o = JSON.parse(localStorage[K]); } catch (_) { } o = { fails: 0, at: '', stop: '', bad: [], ...o }; if (o.at) { o.fails++; o.stop = o.at; if (!o.bad.includes(o.at)) o.bad.push(o.at); }
   const put = () => { try { localStorage[K] = JSON.stringify(o); } catch (_) { } }; let on = true, away = false; const s = { fails: o.fails, info: o, bad: n => o.bad.includes(n), at(t) { if (on && !away && t !== o.at) { o.at = t; put(); } }, rest() { o.at = ''; put(); }, done() { on = false; o.at = ''; o.fails = 0; put(); } };
   const leave = () => { if (on) { away = true; o.at = ''; put(); } }; addEventListener('pagehide', leave); document.addEventListener('visibilitychange', () => document.hidden && leave()); s.at('files'); return s; })();
 // loadinfo, only in the dev version: what the loading screen does, and each error
@@ -139,5 +139,5 @@ dialog::backdrop{background:none}
 <script>window.NOGPU = () => location.replace("../dev67/");      // no WebGPU: the older version opens</script>
 <script src="art.js?v=178aabb4"></script><script src="shaders.js?v=6e9fee88"></script><script src="life.js?v=b803cc97"></script><script src="fish.js?v=6396fdc5"></script>
 <script src="net.js?v=a207787b"></script><script src="guide.js?v=8a0a4fae"></script><script src="look.js?v=139eb1d0"></script><script src="deck.js?v=c49d9dfb"></script><script src="sound.js?v=bb50513e"></script>
-<script src="world.js?v=4e17530e"></script><script src="wgsl.js?v=478bb8ef"></script><script src="gpu.js?v=7caf348f"></script><script src="game.js?v=a974a955"></script>
+<script src="world.js?v=4e17530e"></script><script src="wgsl.js?v=478bb8ef"></script><script src="gpu.js?v=7caf348f"></script><script src="game.js?v=6862efef"></script>
 </body></html>
