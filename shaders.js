@@ -996,7 +996,7 @@ face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(du
 // FS_WATER2, full size: the picture of the bottom and the animals, with the light from FS_WET, then the colour of the water
 const FS_WATER2 = `#version 300 es
 precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;out vec4 o;uniform sampler2D S,L,B,R,D,F,FH,SH;uniform sampler2D W0,W1;uniform float shady,shoal,eye,blur,sharp;uniform vec4 mb;uniform vec4 you;uniform vec2 rot1;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot;   /* S: the picture of the bottom, rgb: colour, a: height. It is made for this same frame */
-uniform float W,d,time,low,still,silty,hdr;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;uniform vec4 lens,pane,drops[8];   /* day: colour of the sunlight, and how low the sun is */
+uniform float W,d,time,low,still,silty,hdr;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;uniform vec4 lens,pane,drops[8];uniform vec4 glint_;   /* day: colour of the sunlight, and how low the sun is */
 float glow_(vec3 c,float dive){float y=mix(dot(c,vec3(.3,.59,.11)),max(c.r,c.g),.35),k=clamp((y-mix(.36,.22,dive))/mix(.64,.58,dive),0.,1.05);return .60*k*k;}
 const float T=6.2831853;
 // Clouds of sand: the sand in the water (H.g) is smooth. One pattern of swirls, which goes through all of it, gives it folds and torn edges.
@@ -1010,14 +1010,18 @@ void fish_(inout vec3 c,inout float h,inout float slope,vec2 w,vec2 b){if(shoal<
  float z=texture(FH,w).r;if(on)z=(z+texture(FH,w+b*.33).r+texture(FH,w-b*.33).r)/3.;if(sharp>.01){vec2 t=1./vec2(textureSize(F,0));f.rgb=clamp(f.rgb+(f.rgb-(texture(F,w+vec2(t.x,0)).rgb+texture(F,w-vec2(t.x,0)).rgb+texture(F,w+vec2(0,t.y)).rgb+texture(F,w-vec2(0,t.y)).rgb)*.25)*sharp*.7,0.,f.a);}
  z*=110./f.a;f*=1.-smoothstep(z+.3,z+2.,h);c=c*(1.-f.a)+f.rgb;h=mix(h,z,f.a);slope*=1.-f.a;}
 void main(){vec2 e=uv-.5;float r2=dot(e,e);
- vec2 sc=sc_,p=cam+sc;vec3 sl=sl_;vec2 bend=vec2(0.),in_n=vec2(0.),q=(uv-lens.xy)*pane.xy;float rim=0.,far=9.,big=1.,old=1.,point_=fwidth(uv.x)*pane.x;
- bool air_=pane.z>.004&&abs(q.x)<lens.z+75.&&abs(q.y)<60.;if(air_){vec2 k=vec2(q.x-clamp(q.x,-lens.z,lens.z),q.y);far=length(k)-lens.w;big=lens.w;   // the air bubble at the top. far: the distance to its edge, below 0 is inside. in_n: from the middle to here
+ vec2 sc=sc_,p=cam+sc;vec3 sl=sl_;vec2 bend=vec2(0.),in_n=vec2(0.),q=(uv-lens.xy)*pane.xy;vec2 glint=glint_.xy;vec3 env_=vec3(1.);float girth=1.,rim=0.,far=9.,big=1.,old=1.,point_=fwidth(uv.x)*pane.x;
+ bool air_=pane.z>.004&&abs(q.x)<lens.z+75.&&abs(q.y)<60.;if(air_){vec2 k=vec2(q.x-clamp(q.x,-lens.z,lens.z),q.y);girth=1.+glint_.z*(.026*sin(q.x/(lens.w*2.8)+time*.9)+.012*sin(q.x/(lens.w*1.6)-time*1.4));big=lens.w*girth;far=length(k)-big;   // the air bubble at the top. far: the distance to its edge, below 0 is inside. in_n: from the middle to here
   for(int i=0;i<8;i++){vec3 b=drops[i].xyz;if(b.z<.1)continue;vec2 v=q-b.xy;float e=length(v)-b.z,K=min(5.,b.z*1.7),h=clamp(.5+.5*(far-e)/K,0.,1.);far=mix(far,e,h)-K*h*(1.-h);k=mix(k,v,h);big=mix(big,b.z,h);old*=1.-h;}   // small bubbles: near the large one the two edges pull together and become one
-  in_n=k/big;float t=max(0.,1.+far/big);if(t<1.06){float in_=smoothstep(1.06,.98,t)*pane.z,ends=clamp(q.x/(lens.z+lens.w),-1.,1.);   // the middle makes things larger, and the edge shows a wide view, pressed together
-   bend=(k*(-.48+2.9*t*t*t*t)+vec2(-q.x*.42*(1.-ends*ends)+ends*ends*ends*lens.w*.8+sin(q.y*.32+time*2.3)*1.3,sin(q.x*.13-time*1.9)*1.5))*in_/pane.xy;rim=smoothstep(.45,.96,t)*(1.-smoothstep(.94,.99,t))*pane.z;}}
+  in_n=k/big;float t=max(0.,1.+far/big);if(t<1.06){float in_=smoothstep(1.06,.98,t)*pane.z,ends=clamp(q.x/(lens.z+lens.w),-1.,1.);   // a true capsule: the straight part bends the view only up and down, and the two ends bend it like a ball. So straight things never become an S
+   float deep_=1.-sqrt(max(0.,1.-t*t));bend=(k*(-.56+5.2*pow(deep_,1.25))+vec2(-q.x*.22*(1.-ends*ends),0.))*in_/pane.xy;rim=smoothstep(.45,.96,t)*(1.-smoothstep(.94,.99,t))*pane.z;}}
  vec2 at_=uv+bend,look_=fu+wob+bend/fall.x,u=clamp(look_,.001,.999);
  vec4 S1=texture(S,u);vec3 c=S1.rgb;
- if(sharp>.01){vec2 t=1./vec2(textureSize(S,0));vec3 a1=texture(S,u+vec2(t.x,0)).rgb,a2=texture(S,u-vec2(t.x,0)).rgb,a3=texture(S,u+vec2(0,t.y)).rgb,a4=texture(S,u-vec2(0,t.y)).rgb;   // small details get more contrast, but never brighter or darker than the points beside them
+ if(air_&&far<0.){float t=clamp(1.+far/big,0.,1.),t3=t*t*t;vec2 px=1./(pane.xy*fall.x),n=in_n*min(1.,1./max(length(in_n),.001));   // glass at its edge: green and magenta (red with blue) bend by a different amount, and the surroundings show as a reflection, pressed together, with strong colours
+  vec2 split=vec2(t3*1.8*px.x,0.);c.g=texture(S,clamp(u+split,.001,.999)).g;c.rb=texture(S,clamp(u-split,.001,.999)).rb;
+  vec2 to=fu+n*(lens.w+8.+85.*pow(t,5.))*px,side=vec2(-n.y,n.x)*5.*px;vec3 e=(texture(S,clamp(to,.001,.999)).rgb*2.+texture(S,clamp(to+side,.001,.999)).rgb+texture(S,clamp(to-side,.001,.999)).rgb)*.25;
+  float y=dot(e,vec3(.3,.59,.11));e=max(vec3(0.),mix(vec3(y),e,1.7));env_=e/max(max(e.r,max(e.g,e.b)),.05);c=mix(c,e*1.12,smoothstep(.50,.92,t)*.82*pane.z);}
+ if(sharp>.01&&!(air_&&far<0.)){vec2 t=1./vec2(textureSize(S,0));vec3 a1=texture(S,u+vec2(t.x,0)).rgb,a2=texture(S,u-vec2(t.x,0)).rgb,a3=texture(S,u+vec2(0,t.y)).rgb,a4=texture(S,u-vec2(0,t.y)).rgb;   // small details get more contrast, but never brighter or darker than the points beside them
   vec3 lo=min(min(a1,a2),min(a3,a4)),hi=max(max(a1,a2),max(a3,a4)),room=(hi-lo)*.35;c=clamp(c+(c-(a1+a2+a3+a4)*.25)*sharp,min(c,lo-room),max(c,hi+room));}
  vec2 q_=(u-.5)*view,b_=mb.xy-(vec2(-q_.y,q_.x)*mb.z+q_*mb.w)/view;{if(sharp<.01&&dot(b_,b_)>4e-7){float j=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.2;c=(texture(S,u+b_*j).rgb+texture(S,u+b_*(j+.2)).rgb+texture(S,u+b_*(j-.2)).rgb+texture(S,u+b_*(j+.4)).rgb+texture(S,u+b_*(j-.4)).rgb)*.2;}}   /* sharp is 0 while the blur is on: one of the two is enough. Motion blur: the way that this point moves over the screen: xy: you swim, z: you turn, w: you dive */
  // The light falls on the shape below: a high point catches it earlier, and a side that faces the sun gets more of it.
@@ -1045,11 +1049,30 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
  c=mix(c,vec3(dot(c,vec3(.3,.59,.11))),low*.38);c*=1.-min(low*1.15,1.)*.92*smoothstep(mix(.40,.16,low),mix(.92,.68,low),length(e));   // little air left: colours get weaker, and black closes in softly from the edges
  float top=mix(.72,.80,d);vec3 hi=max(c-top,0.);c=min(c,top)+(.98-top)*(1.-exp(-hi/(.98-top))); // soft highlights
  if(hdr>.5){float y=dot(c,vec3(.3,.59,.11));c+=c*(glow_(c,d)+.30*clamp(lit,0.,1.)*smoothstep(.12,.45,y)+.50*min(shaft,1.)*smoothstep(.45,.8,y)*(1.-.75*d))*(1.-low);c=max(c+hi*.7*(1.-low),0.);}   // HDR: all that is bright gets real light, more than the white of a page: sand, corals and fish in the sun, light lines, sun rays. Shadows and dark colours stay as they are
- c*=mix(vec3(1.),vec3(.70,.86,.93),rim*rim);   // its own edge is a little darker, as with a real bubble. There is no shadow behind it
- if(air_&&far<2.){vec3 w=mix(vec3(1.),vec3(1.,.95,.74),pane.w*old)*(hdr>.5?1.5:1.);float s=lens.w/10.,in2=smoothstep(point_*.6,-point_*.6,far),up=in_n.y;
-  float a=mix(0.,.30,smoothstep(.25,1.,up))+mix(0.,.20,smoothstep(.2,1.,-up))+.55*exp(min(far,0.)/1.5)*(.35+.65*abs(up));c=mix(c,mix(w,vec3(1.,.88,.48),pane.w*old*.6),clamp(a+pane.w*old*.20,0.,1.)*in2*pane.z);
-  float l=lens.z+lens.w;vec2 g=(q-vec2(-l+13.*s,lens.w-5.4*s))/vec2(8.,3.2)/s,g2=(q-vec2(l-11.*s,5.4*s-lens.w))/vec2(4.,2.)/s;float hot=1.-smoothstep(.35,1.,length(g));hot=max(hot,.8*(1.-smoothstep(.2,1.,length(g2))));
-  {float x0=-l+24.*s,x1=l-18.*s;if(x1>x0+4.){float x=q.x-sin(time*2.4)*2.5-2.5;hot=max(hot,(1.-smoothstep(.6,1.3,abs(q.y-lens.w+4.5*s)))*smoothstep(x0,x0+3.,x)*(1.-smoothstep(x0+2.,x1,x))*.9);}}
-  for(int i=0;i<8;i++){vec4 b=drops[i];if(b.z<.1)continue;hot=max(hot,(1.-smoothstep(.3,1.,length((q-b.xy-b.z*vec2(-.34,.36))/b.z/vec2(.36,.25))))*b.w);}
-  c=mix(c,vec3(hdr>.5?1.5:1.),hot*in2*pane.z);c=mix(c,w,(1.-smoothstep(.45,.45+max(point_,.4),abs(far+.6)))*.88*pane.z);}
+ c*=mix(vec3(1.),vec3(.93,.97,.985),rim*rim);   // its own edge is a little darker, as with a real bubble. There is no shadow behind it
+ if(air_&&far<2.){vec3 w=mix(vec3(1.),vec3(1.,.94,.70),pane.w*old)*(hdr>.5?1.5:1.);float s=lens.w/10.,in2=smoothstep(point_*.7,-point_*.7,far)*pane.z,t=clamp(1.+far/big,0.,1.),hot=0.;vec2 Lt=glint/max(length(glint),.2);
+  // A real bubble has no drawn edge. Its rim is a mirror: near the edge it shows the bright surface on the side of the light, the dark water on the other sides, and a soft bright arc where the light comes out again
+  float up=dot(in_n,Lt),l=lens.z+lens.w,far_=q.x/l*sign(Lt.x),wave=vn(vec2(q.x*.16+time*.5,q.y*.10+7.))*.6+vn(vec2(q.x*.37-time*.7,q.y*.2+31.))*.4,wide=mix(.42,.74,wave);
+  float mirror=smoothstep(wide,1.,t),day_=smoothstep(.10,.95,up)*mix(.45,1.,smoothstep(-.9,.7,far_))*mix(.55,1.15,wave),out_=pow(clamp(-up,0.,1.),1.7)*mix(.45,1.,smoothstep(.9,-.7,far_))*mix(.5,1.1,wave);
+  c=mix(c,c*vec3(.56,.72,.80),mirror*mirror*.14*in2);                                             // the dark water
+  c=mix(c,mix(w,vec3(1.,.87,.45),.75),pane.w*old*mix(.12,.36,t*t)*in2);                              // little air: yellow
+  c+=w*vec3(.80,.93,1.)*(.15*smoothstep(-.2,1.,up)*t*t)*in2;                                      // a veil of light in the upper half
+  float b3_=t*t*t*t;c=mix(c,w*mix(vec3(.93,.99,1.),env_,.55*t*t),.32*b3_*mix(.75,1.15,clamp(up*.5+.5,0.,1.))*in2);      // a soft glow from the whole edge to the middle
+  c=mix(c,w,clamp(mirror*sqrt(mirror)*day_*.62*(1.-.35*smoothstep(.94,1.,t))+mirror*(1.-smoothstep(.91,1.,t))*out_*1.05,0.,1.)*in2);
+  c=mix(c,w,(1.-smoothstep(.10,.10+max(point_,.3),abs(far+.25)))*mix(.46,.92,clamp(day_+.6*out_,0.,1.))*pane.z);      // a very thin white edge, brighter on the side of the light
+  {vec3 ball=vec3(in_n*min(1.,1./max(length(in_n),.001)),sqrt(max(0.,1.-t*t)));float lit_=max(0.,dot(ball,normalize(vec3(Lt*.95,.62)))),dim=max(0.,dot(ball,normalize(vec3(-Lt,.25))));c=c*(1.-.13*dim*dim*in2)+w*vec3(.86,.96,1.)*.20*pow(lit_,4.)*in2;}      // soft light on a round body
+  // The reflections. The bubble is a ball that is pulled long: at the two ends a reflection is a spot or an arc, and the straight sides stay free for the points of light
+  vec2 ball_=vec2(q.x-clamp(q.x,-lens.z,lens.z),q.y);ball_.y+=ball_.y<0.?-.001:.001;float net_=0.;for(int i=0;i<4;i++)net_+=texture(W0,clamp(lens.xy+(uv-lens.xy)*1.7+vec2(float(i)*8.-12.,(i==1||i==2)?5.:-5.)/pane.xy,.001,.999)).r;net_=clamp(net_-1.,-.6,1.4);float deep=length(ball_)/girth+net_*.22*s,flat_=1.-smoothstep(0.,lens.w*.42,abs(ball_.x));   // flat_: 1 on the straight sides
+  {float r1=lens.w-4.4*s,k=1.-flat_,u1=atan(Lt.x*ball_.y-Lt.y*ball_.x,dot(Lt,ball_))*r1,u2=atan(-Lt.x*ball_.y+Lt.y*ball_.x,-dot(Lt,ball_))*r1;
+  float a1=length(vec2(u1/(6.6+1.6*wave),(deep-r1)/mix(1.05,2.7,k))/s),a2=length(vec2(u2/4.5,(deep-r1)/mix(1.,1.7,k))/s);
+  hot=max((1.-smoothstep(.54,.90,a1))*k,.20*exp(-a1*a1*.9)*k);hot=max(hot,max(.40*(1.-smoothstep(.25,.95,a2)),.14*exp(-a2*a2*1.2))*k);}
+  // Points of light that go round the outside as you swim: from the middle of the top, along the edge and round the two ends, to the middle of the bottom. Nothing crosses the clear middle. in_from: a far light is right on the edge and short, a close one is further inside, longer and a little fainter. way_: how far along the edge, in pixels; lean_: how much the glass leans here. The points lie on this round glass, so the edge presses them flat and they follow its outline
+  {float R_=lens.w*girth,ax=min(abs(q.x),lens.z),an=atan(abs(ball_.x),ball_.y),lean_=asin(clamp(deep/lens.w,0.,1.)),way_=an<1.571?ax+an*R_:2.*lens.z-ax+an*R_,all_=2.*lens.z+3.1416*R_,v=(way_-glint_.w)/23.+(q.x<0.?31.:0.);
+   for(int i=-1;i<2;i++){float id=mod(floor(v)+float(i),64.),h1=fract(sin(id*12.9898+4.1)*43758.5453),h2=fract(sin(id*78.233+1.7)*24634.6345),h3=fract(sin(id*39.425+7.3)*31415.927),in_from=h3*h3;if(h2<.42)continue;
+    float u=(v-floor(v)-float(i)-.2-.6*h1)*23.,big_=mix(.7,1.25,h1),a=length(vec2(u/(mix(mix(3.4,7.5,flat_),mix(5.5,17.,flat_),sqrt(in_from))*big_),(lean_-mix(1.24,.80,in_from))/(.27*big_)));
+    hot=max(hot,((1.-smoothstep(mix(.55,.66,in_from),mix(.95,.90,in_from),a))*mix(1.,.72,in_from)+.22*exp(-a*a*.8))*mix(.35,1.,h2)*(.80+.35*net_)*smoothstep(0.,14.,way_)*smoothstep(0.,14.,all_-way_));}}
+  for(int i=0;i<8;i++){vec4 b=drops[i];if(b.z<.1)continue;float a=length(q-b.xy-b.z*.56*glint)/b.z;a=min(a,.10+1.3*length(q-b.xy+b.z*.5*glint)/b.z+.06);hot=max(hot,(1.-smoothstep(.19,.29,a))*b.w);}
+  hot=min(hot,1.);float tint=clamp(dFdx(hot)/point_*2.5,-1.,1.);      // a trace of green on the left side of each reflection, and of magenta on its right side
+  c=mix(c,vec3(hdr>.5?1.5:1.),hot*in2);c+=(tint>0.?vec3(-.20,.10,-.10):vec3(.10,-.17,.09))*abs(tint)*hot*(1.-hot)*.65*in2;
+  {float lr=clamp(in_n.x,-1.,1.);c+=(lr<0.?vec3(-.017,.019,-.007):vec3(.021,-.017,.018))*lr*lr*smoothstep(.55,.95,t)*in2*mix(4.2,1.,smoothstep(.45,.9,big/lens.w));}}   // each bubble has its own green left side and magenta right side; the small ones need more, because their edge is thin
  o=vec4(c,1);}`;

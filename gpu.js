@@ -27,10 +27,14 @@ let GPU = (() => {
     const r = E << 10 | m >> 13, rest = m & 0x1fff; return s | r + (rest > 0x1000 || rest === 0x1000 && r & 1 ? 1 : 0); };
   const toHalf = d => { if (fast16) return new Uint8Array(new fast16(d).buffer); const o = new Uint16Array(d.length); for (let i = 0; i < o.length; i++) o[i] = half(d[i]); return new Uint8Array(o.buffer); };
 
+  // The chip is gone. Some browsers do not say it (dev.lost), but nothing works any more: finish() throws, and new memory has no bytes
+  G.gone = why => { if (lost) return; lost = true; why = String(why?.message || why); fail(why); try { localStorage['sand-dollar-why'] = why; } catch (_) { } G.onlost?.(); };
+  G.end = () => { if (!lost && dev) { lost = G.ended = true; dev.destroy(); } };      // the page goes away: its memory must be free at once, not some time later
+  const mapped = (b, n) => { const m = b.getMappedRange(); if (m.byteLength >= n) return m; G.gone('no memory from the chip'); return new ArrayBuffer(n); };
   G.open = async () => {
     if (!navigator.gpu) return false; const a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); if (!a) return false;
     dev = await a.requestDevice(); q = dev.queue; fast16 = globalThis.Float16Array || null; G.dev = dev; G.info = [a.info?.vendor, a.info?.architecture].filter(Boolean).join(' ');
-    dev.lost.then(i => { lost = true; if (i.reason !== 'destroyed') { fail('lost ' + i.message); G.onlost?.(i); } }); dev.addEventListener('uncapturederror', e => fail(e.error.message));
+    dev.lost.then(i => { if (i.reason !== 'destroyed') G.gone('lost ' + i.message); lost = true; }); dev.addEventListener('uncapturederror', e => fail(e.error.message));
     // one line in the shaders tells the browser not to be strict about a rule. If a browser does not know the line, it goes away
     try { dev.pushErrorScope('validation'); dev.createShaderModule({ code: RULE + '@fragment fn f()->@location(0) vec4f{return vec4f(1.);}' }); if (await dev.popErrorScope()) rule_ = false; } catch (_) { rule_ = false; }
     // textures that stand in where the game has none
@@ -78,7 +82,7 @@ let GPU = (() => {
     const slice = p => { const n = Math.ceil(p.data.byteLength / 256) * 256; if (cat + n > CH) { ci++; cat = 0; } let c = chunks[ci]; if (!c) { c = chunks[ci] = dev.createBuffer({ size: CH, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); c.id_ = ++ids; cpu[ci] = new Uint8Array(CH); } cpu[ci].set(new Uint8Array(p.data), cat); p.buf = c; p.at = cat; p.turn = turn; p.dirty = false; cat += n; };
     const encoder = () => { if (!enc) { enc = dev.createCommandEncoder(); queueMicrotask(flush); } return enc; };
     const endPass = () => { if (pass) { pass.end(); pass = null; } };
-    const flush = () => { if (!enc || lost) { enc = pass = null; return; } endPass(); for (let i = 0; i <= ci; i++) { const n = i < ci ? CH : cat; if (n) q.writeBuffer(chunks[i], 0, cpu[i], 0, n); } ci = cat = 0; q.submit([enc.finish()]); enc = null; turn++; for (const f of trash) f(); trash = []; const w = after; after = []; for (const f of w) f(); };
+    const flush = () => { if (!enc || lost) { enc = pass = null; return; } endPass(); for (let i = 0; i <= ci; i++) { const n = i < ci ? CH : cat; if (n) q.writeBuffer(chunks[i], 0, cpu[i], 0, n); } ci = cat = 0; const e = enc; enc = null; try { q.submit([e.finish()]); } catch (x) { G.gone(x); return; } turn++; for (const f of trash) f(); trash = []; const w = after; after = []; for (const f of w) f(); };
     const drop = f => { if (enc) trash.push(f); else f(); };
 
     // ----- textures -----
@@ -132,7 +136,7 @@ let GPU = (() => {
 
     // ----- buffers -----
     const slot = t => t === C.ELEMENT_ARRAY_BUFFER ? vao.ib : ab;
-    const load = (b, d, index) => { const n = Math.ceil(d.byteLength / 4) * 4; if (!b.live) { if (b.gpu) { const old = b.gpu; drop(() => old.destroy()); } b.gpu = dev.createBuffer({ size: Math.max(4, n), usage: index ? GPUBufferUsage.INDEX : GPUBufferUsage.VERTEX, mappedAtCreation: true }); new Uint8Array(b.gpu.getMappedRange()).set(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)); b.gpu.unmap(); return; }
+    const load = (b, d, index) => { const n = Math.ceil(d.byteLength / 4) * 4; if (!b.live) { if (b.gpu) { const old = b.gpu; drop(() => old.destroy()); } b.gpu = dev.createBuffer({ size: Math.max(4, n), usage: index ? GPUBufferUsage.INDEX : GPUBufferUsage.VERTEX, mappedAtCreation: true }); new Uint8Array(mapped(b.gpu, Math.max(4, n))).set(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)); b.gpu.unmap(); return; }
       // data that changes all the time: a buffer that is in the list of commands must not change, so take the next one
       b.pool ||= []; let c = b.pool.find(c => c.size >= n && c.used !== turn); if (!c) { b.pool = b.pool.filter(c => { if (c.used === turn || c.size >= n) return true; drop(() => c.gpu.destroy()); return false; }); const size = Math.max(4, Math.ceil(n * 1.25 / 256) * 256); b.pool.push(c = { size, used: 0, gpu: dev.createBuffer({ size, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }) }); }
       c.used = turn; encoder(); q.writeBuffer(c.gpu, 0, d.buffer, d.byteOffset, n); b.gpu = c.gpu; b.cur = c; };
@@ -170,7 +174,7 @@ let GPU = (() => {
       createRenderbuffer: () => ({ id: ++ids, gpu: null, view: null, f: '', n: 1, junk: true }), deleteRenderbuffer: r => { if (r && r.gpu) { const g = r.gpu; r.gpu = null; drop(() => g.destroy()); } }, bindRenderbuffer: (t, r) => { rb = r; }, renderbufferStorage: (t, f, w, h) => room(1, f, w, h), renderbufferStorageMultisample: (t, n, f, w, h) => room(n > 1 ? 4 : 1, f, w, h),
       // The large picture has 4 points for each pixel. The pass itself joins them (resolve), so here it only ends. Other copies: a small picture of a large one
       blitFramebuffer: (x0, y0, x1, y1, X0, Y0, X1, Y1) => { if (lost) return; if (fbR && fbR.resolve) { endPass(); return; } const e = encoder(); endPass(); const s = fbR ? fbR.color[fbR.read] : null, d = fbD.color[0], w = s ? s.rb ? s.rb.w : s.t.w : canvas.width, h = s ? s.rb ? s.rb.h : s.t.h : canvas.height, view = s ? viewOf(s) : cx.getCurrentTexture().createView();
-        const r = s ? [x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h] : [x0 / w, 1 - y0 / h, (x1 - x0) / w, -(y1 - y0) / h], b = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true }); new Float32Array(b.getMappedRange()).set(r); b.unmap(); trash.push(() => b.destroy());
+        const r = s ? [x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h] : [x0 / w, 1 - y0 / h, (x1 - x0) / w, -(y1 - y0) / h], b = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true }); new Float32Array(mapped(b, 16)).set(r); b.unmap(); trash.push(() => b.destroy());
         const p = e.beginRenderPass({ colorAttachments: [{ view: viewOf(d), loadOp: 'load', storeOp: 'store' }] }); p.setPipeline(blitter.pipe((d.rb || d.t).f)); p.setBindGroup(0, blitter.group(view, b)); p.setViewport(X0, Y0, X1 - X0, Y1 - Y0, 0, 1); p.draw(3); p.end(); G.count.passes++; },
       // reads a part of the target. The game never waits for it: the numbers come some frames later
       readLater: (x, y, w, h) => { const e = encoder(); endPass(); const a = fbR.color[fbR.read], row = Math.ceil(w * 4 / 256) * 256, b = dev.createBuffer({ size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }); e.copyTextureToBuffer({ texture: a.rb ? a.rb.gpu : a.t.gpu, origin: [x, y, a.rb ? 0 : a.layer] }, { buffer: b, bytesPerRow: row }, [w, h, 1]);
