@@ -299,7 +299,7 @@ float lum(vec3 c){return dot(c,vec3(.4,.5,.1));}
 const float PI=3.14159265,FR=.42;
 vec4 fishLight(vec3 c,vec3 n,float sh){vec3 h=normalize(sunIn+vec3(0,0,1));float d=max(dot(n,sunIn),0.),s=max(dot(n,h),0.);return vec4(c*(.40+.80*d+.14*n.z)+vec3(.95,1.,1.)*sh*(pow(s,70.)*.55+pow(s,14.)*.13),1.);}
 void fish(){
- float u=.5-q.x*.54,f=clamp((u-.12)/.88,0.,1.),wv=k.z*(.022+.112*f*f)*sin(k.y-u*5.0-1.0*f*f*f)+mix(hi.z,abs(col.r)-2.-4.*step(4.,abs(col.r)),smoothstep(.25,.95,u))*(u-.25)*(u-.25),s=q.y*.34-wv,row=(col.b+.5)/64.;
+ float u=.5-q.x*.54,f=clamp((u-.12)/.88,0.,1.),wv=k.z*(.005+.026*f*f+.080*f*f*f*f)*sin(k.y-u*5.0-1.0*f*f*f)+mix(hi.z,abs(col.r)-2.-4.*step(4.,abs(col.r)),smoothstep(.25,.95,u))*(u-.25)*(u-.25),s=q.y*.34-wv,row=(col.b+.5)/64.;
  bool dark=col.r<0.;vec4 P=textureLod(FP,vec2((clamp(u,0.,1.)*62.+.5)/64.,row),0.),Q=textureLod(FP,vec2(63.5/64.,row),0.);   // Q: side fin length, its two angles, start of the tail
  vec2 half_=box.zw-box.xy;float fw=fwidth(q.x)*.54,lod=max(0.,log2(fw*half_.x*4096.)-.35),C=cos(col.g),S=sin(col.g),blur=dark?.05:fw*1.2;vec4 sum=vec4(0);float H=0.;
  // The shadow: the higher the fish swims, the softer it is. hi.w: the blur, in fish lengths
@@ -326,10 +326,10 @@ void fish(){
    l+=mix(vec3(.88+.10*dull,1.,1.),pearl,.62-.58*dull)*(1.-.68*dull)*gl*up_*(band*.20+band2*.10+flash*(.30+.85*band)+pow(max(dot(n,normalize(sunIn+vec3(0,0,1))),0.),9.)*(.10+.22*band))*(.55+.9*lum(c)+.25);body=vec4(l*al,al);}
   H=D;}
  // side fins, below the body
- // They stand almost upright, so from above each one is a narrow blade. It lies flat at the body and swings out to 60 degrees, with the thin end a little later.
+ // They stand almost upright, so from above each one is a narrow blade. Most of the time it lies flat at the body. It swings out to 60 degrees, with the thin end a little later, for one short stroke now and then.
  // In a turn the inner one goes out, and when the fish stops both go out
  {float up=.255,tn=dark?0.:clamp(hi.z*11.,-1.,1.);vec4 A0=textureLod(FP,vec2((up*62.+.5)/64.,row),0.);float dx=u-up;if(dx>-.03&&dx<Q.x*1.05)for(int i=0;i<2;i++){float side=i==0?1.:-1.;float dy=(s-side*A0.z*.86*C-(A0.x-A0.y*.13)*S)*side,r=length(vec2(dx,dy))/Q.x;if(r>=1.||dy<-.03)continue;
-  float in2=max(0.,tn*side),out2=max(0.,-tn*side),ph_=k.y*.75+side*.55,rest=dark?.45:clamp(flap_*1.7,.25,.9)*mix(.35,1.,.5+.5*sin(k.y*.11+col.b+side*.6))*(1.-out2),st=.5+.5*sin(ph_-r*.7),m=mix(rest*st*st*(3.-2.*st),1.,max(brk,in2*.9)),an=.02+1.03*m,wd=max(.27+.19*m+.10*abs(cos(ph_))*rest,fw*4./(max(r,.1)*Q.x))+.03/(r+.12),g=(atan(dy,dx)-an)/wd+.5,ed=fw*1.3/(max(r,.1)*Q.x*wd);
+  float in2=max(0.,tn*side),out2=max(0.,-tn*side),ph_=k.y*.75+side*.55,rest=dark?0.:clamp(flap_*1.5,.3,.7)*smoothstep(.72,.95,sin(k.y*.10+col.b+side*.25))*(1.-out2),st=.5+.5*sin(ph_-r*.7),m=mix(rest*st*st*(3.-2.*st),1.,max(smoothstep(.25,.75,brk),.9*smoothstep(.35,1.,in2))),an=-.05+1.10*m,wd=max(.17+.29*m+.10*abs(cos(ph_))*rest,fw*4./(max(r,.1)*Q.x))+.03*m/(r+.12),g=(atan(dy,dx)-an)/wd+.5,ed=fw*1.3/(max(r,.1)*Q.x*wd);
   float in3=smoothstep(-ed,ed,g)*smoothstep(-ed,ed,1.-g);if(in3>.004){vec2 uv=box.xy+half_*vec2(mix(.880,.990,clamp(g,0.,1.)),r*.5);vec4 c=textureLod(FC,uv,min(lod,2.));float a=min(1.,c.a*2.6)*in3;if(dark){sum+=vec4(0,0,0,a*.55)*(1.-sum.a);continue;}if(a<.01)continue;
    vec2 bp=(textureLod(FN,uv,lod).rg-.5)*2.5;float wpx=max(.0095,fw*1.3)/(max(r,.15)*Q.x*wd),rim=smoothstep(1.-wpx*1.5-ed*.5,1.-wpx*.7,g),line=max(1.-smoothstep(wpx*.35,wpx*.9,g),smoothstep(.90,.97,r)*(1.-rim)),ca=cos(an),sa=sin(an);vec3 ac_=vec3(sa,side*ca,0.),n=normalize(ac_*(.55+bp.x*1.8+rim*.5)+vec3(-ca,side*sa,0.)*bp.y+vec3(0,0,.85));   // the rays, and the thick front edge
    vec3 q=c.rgb/max(c.a,.02);q=mix(q*(1.-.6*max(0.,-bp.x)),q*1.30+vec3(.16),rim)*(1.-.58*line)*mix(.80,1.,max(rim,r*.8));sum=vec4(fishLight(q,n,.45).rgb*a,a)*(1.-sum.a)+sum;}}}
