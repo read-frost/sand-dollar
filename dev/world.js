@@ -86,7 +86,11 @@ function bankAt(x, y) {
 // Between two larger reefs: old, broken coral on the sand. 0 to 1
 const between = (x, y, rs) => { let a = 1e9, b = 1e9; for (const q of rs) { if (q.r < 150) continue; const d = Math.hypot(near(x, q.x), near(y, q.y)) - q.r * 1.25; if (d < a) { b = a; a = d; } else if (d < b) b = d; } return b > 560 ? 0 : (1 - step(300, 560, b)) * step(.34, .50, vnoise(x / 420, y / 420, 0, seed + 123)); };
 // A bed of seagrass and seaweed on the high side of some sand bars. It ends at the edge of the bar, and it is thickest there. b: from barNear()
-const bedOf = (b, x, y) => { if (!b || b.q.n % 100 > 60 || b.d < -9) return 0; const e = b.d + ((vnoise(x / 90, y / 90, 0, seed + 124) - .5) * 150 + (vnoise(x / 330, y / 330, 0, seed + 128) - .5) * 260) * step(20, 160, b.d); return (1 - step(.80, 1.04, Math.abs(b.s) / b.q.L)) * (1 - step(390, 560, e)) * lerp(1, .50 + .5 * step(.35, .65, vnoise(x / 130, y / 130, 0, seed + 125)), step(25, 95, e)); };
+// Its form is never a rectangle: it is deep in the middle and gets thin along the edge to both ends, its back is uneven, and behind it are some loose patches
+const bedOf = (b, x, y) => { if (!b || b.q.n % 100 > 60 || b.d < -9) return 0; const u = .8 * x + .6 * y, v = .8 * y - .6 * x, n = (len, k) => vnoise(u / len, v / len, 0, seed + k) - .5, big = n(330, 128), mid = n(120, 124), small = n(46, 129), q = b.q, in_ = step(8, 90, b.d);
+  const t = Math.abs(b.s / q.L + ((q.n * 7 % 100) / 100 - .5) * .34 + (big * .34 + mid * .22 + small * .08) * (.35 + .65 * in_)) / .86; if (t >= 1.05) return 0; const lim = (330 + (q.n * 13 % 100) * 1.9) * Math.max(0, 1 - t * t) ** .75 * (1 + big * 1.1), e = b.d + (mid * 170 + small * 70) * in_;
+  const body = (1 - step(lim * .74, lim * 1.02 + 26, e)) * (1 - step(.86, 1.03, t)), loose = step(.16, .30, mid + small * .35) * (1 - step(lim * 1.1 + 60, lim * 1.35 + 130, b.d)) * (1 - step(.7, 1, t)) * .8;
+  return Math.max(body, loose) * lerp(1, .45 + .55 * step(-.16, .14, n(150, 125) + small * .4), step(25, 95, e)); };
 
 // ---------- the map ----------
 // o: [how strong the sand waves are, how they bend, rock, how deep the water is]
