@@ -96,9 +96,10 @@ vec4 bitsAt(vec2 at,vec2 go,float n,float much,float off,float s_,int kind){vec2
  vec3 c=dye*(1.+1.1*clamp(dot(e,vec2(-.62,-.78)),-.6,1.));c+=.30*smoothstep(.42,.08,length(e+vec2(.34,.40)))*smoothstep(.9,.35,px/rr);return vec4(c,in_);}
 // Broken coral that covers the ground: a picture of many old branches that lie over each other (rubblePicture in game.js). rgb: colour, a: height. It is used at two angles, so you do not see that it repeats.
 uniform sampler2D RUBB;
-// The confused sand where the long waves end: many small, wide dips with low, round crests between them, as a net. Each dip is a random point, and the height is the soft distance to the nearest points. The net has no direction, and it repeats with the sea. Height, about 0 to 1
-float net_(vec2 p){vec2 q=p*236./W+(vec2(vt(p/25.+vec2(7,31)),vt(p/25.+vec2(83,59)))-.5)*1.3+(vec2(vt(p/12.5+vec2(21,5)),vt(p/12.5+vec2(9,90)))-.5)*.5,i=floor(q),f=q-i;float s=0.;
- for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),c=i+g;c=mod(c,236.);vec4 h=cell(c+31.);vec2 d=g+.5+(h.xy-.5)*.95-f;s+=exp(-5.5*dot(d,d))*(.6+.8*h.z);}return -log(s+.0004)/5.5*1.7;}
+// The confused sand where the long waves end: a net of thin, low, round ridges that never stops. Each dip is a random point, and a ridge lies on the line between the two nearest points, so it has the same height all along. The net has no direction, and it repeats with the sea. Height, 0 to 1
+float net_(vec2 p){vec2 q=p*236./W+(vec2(vt(p/25.+vec2(7,31)),vt(p/25.+vec2(83,59)))-.5)*1.3+(vec2(vt(p/12.5+vec2(21,5)),vt(p/12.5+vec2(9,90)))-.5)*.5,i=floor(q),f=q-i,r1=vec2(9),r2=vec2(9);float a=99.,b=99.;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),d=g+.5+(cell(mod(i+g,236.)+31.).xy-.5)*.84-f;float l=dot(d,d);if(l<a){b=a;r2=r1;a=l;r1=d;}else if(l<b){b=l;r2=d;}}
+ float e=dot(r1+r2,normalize(r2-r1))*.5;return exp(-e*e/.022);}
 float rubH(vec2 p,bool two,float l){return textureLod(RUBB,two?vec2(p.x+p.y,p.x-p.y)*9./W+.37:p*12./W,l).a;}
 uniform highp sampler2DArray CC,CH;ivec3 half_(){ivec2 p=ivec2(gl_FragCoord.xy);int h=textureSize(CH,0).y;return ivec3(p.x,p.y%h,p.y/h);}   // the finished picture of the corals and the rock, in two halves: CC its colour, CH.r its height, CH.g how much of this point it covers
 void main(){ivec3 here_=half_();vec4 reef_=texelFetch(CH,here_,0);if(reef_.g>.996){o=vec4(texelFetch(CC,here_,0).rgb,1);tall=vec4(reef_.r,0,0,1);return;}
@@ -156,8 +157,8 @@ void main(){ivec3 here_=half_();vec4 reef_=texelFetch(CH,here_,0);if(reef_.g>.99
  // small ripples and soft lumps on the smooth sand
  float sm=rock>.5?0.:1.-rip; float fp=T*dot(vec2(55,169),p)/W+m.g*2.5+sl1.b*2.5+n1*2.;   // they run as the large waves do, turned only a little
  if(sm>.01&&reef<.99)c*=1.+sm*(1.-reef)*(.035*sin(fp)*n1*(1.-sq)+.09*(sl1.a*2.-1.)*2.);
- if(sq>.01){float h0=net_(p+sunv*2.),h1=net_(p-sunv*2.),d=(h0-h1)*7.,hm=((h0+h1)*.5-.17)*1.9,k=sq*(1.-smoothstep(.02,.3,reef))*mix(.45,1.1,smoothstep(.25,.75,n1))*look.y;   // hm: crests are lighter and dips darker on all sides, so the sun gives the net no direction
-  c*=1.+(max(d,0.)*.26+max(hm,0.)*.42)*k;c*=mix(vec3(1),vec3(.72,.76,.81),min(1.,(max(-d,0.)*1.3+max(-hm,0.)*2.2)*k));}
+ if(sq>.01){vec2 o1=sunv*2.4,o2=vec2(-sunv.y,sunv.x)*2.2;float h0=net_(p+o1+o2)+net_(p+o1-o2),h1=net_(p-o1+o2)+net_(p-o1-o2),d=(h0-h1)*.5,hm=(h0+h1)*.25-.22,k=sq*(1.-smoothstep(.02,.3,reef))*mix(.8,1.,n1)*look.y;   // four points: this makes the ridges soft. hm: ridges are lighter and dips darker on all sides, so the sun gives the net no direction
+  c*=1.+(max(d,0.)*.33+max(hm,0.)*.46)*k;c*=mix(vec3(1),vec3(.72,.76,.81),min(1.,(max(-d,0.)*2.7+max(-hm,0.)*1.8)*k));}
  // grains
  // grain shows only when you dive
  c*=1.+(n3-.5)*g3*mix(.05,mix(.14,.05,cr),deep)+(n4-.5)*g4*mix(.05,mix(.16,.04,cr),deep);
