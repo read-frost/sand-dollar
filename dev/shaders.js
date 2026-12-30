@@ -1053,6 +1053,7 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
   c=mix(c,c*vec3(.56,.72,.80),mirror*mirror*.14*in2);                                             // the dark water
   c=mix(c,mix(w,vec3(1.,.87,.45),.75),pane.w*old*.30*(1.-.5*t)*in2);                              // little air: yellow
   c+=w*vec3(.80,.93,1.)*(.15*smoothstep(-.2,1.,up)*t*t+.05*(1.-t*t))*in2;                                      // a veil of light in the upper half
+  c=mix(c,w*vec3(.93,.99,1.),(.34*t*t*t+.10*t)*mix(.75,1.15,clamp(up*.5+.5,0.,1.))*in2);      // a soft glow from the whole edge to the middle
   c=mix(c,w,clamp(mirror*sqrt(mirror)*day_*.95*(1.-.35*smoothstep(.94,1.,t))+mirror*(1.-smoothstep(.91,1.,t))*out_*1.05,0.,1.)*in2);
   c=mix(c,w,(1.-smoothstep(.10,.10+max(point_,.3),abs(far+.25)))*mix(.46,.92,clamp(day_+.6*out_,0.,1.))*pane.z);      // a very thin white edge, brighter on the side of the light
   {vec3 ball=vec3(in_n*min(1.,1./max(length(in_n),.001)),sqrt(max(0.,1.-t*t)));float lit_=max(0.,dot(ball,normalize(vec3(L*.95,.62)))),dim=max(0.,dot(ball,normalize(vec3(-L,.25))));c=c*(1.-.13*dim*dim*in2)+w*vec3(.86,.96,1.)*.20*pow(lit_,4.)*in2;}      // soft light on a round body
@@ -1060,6 +1061,10 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
   vec2 r1=q-vec2(gx*lens.z,0.)-glint*(lens.w-4.6*s),r2=q+vec2(gx*lens.z,0.)+glint*(lens.w-4.6*s);float u1=dot(r1,tn),u2=dot(r2,tn);
   vec2 g=vec2(u1/(7.+2.*wave),(dot(r1,n)+u1*u1*cap/(2.2*lens.w))/2.7)/s,g2=vec2(u2/4.5,(dot(r2,n)-u2*u2*cap/(2.2*lens.w))/1.7)/s;float a1=length(g),a2=length(g2);
   hot=(1.-smoothstep(.25,.8,a1))+.35*exp(-a1*a1*.9);hot=max(hot,.42*exp(-a2*a2*1.6));
-  for(int i=0;i<8;i++){vec4 b=drops[i];if(b.z<.1)continue;float a=length(q-b.xy-b.z*.45*glint)/b.z;hot=max(hot,(1.-smoothstep(.12,.36,a))*b.w);}
+  // More, smaller reflections all around, each at its own angle from the light. x,y: cosine and sine of the angle, z: half length, w: half thickness; more_: how deep, how strong
+  const vec4 at_[6]=vec4[6](vec4(.940,-.342,1.7,1.5),vec4(.616,-.788,9.,.75),vec4(.643,.766,5.,.8),vec4(-.259,-.966,3.,1.1),vec4(-.515,.857,7.,.7),vec4(-.883,.469,1.5,1.2));const vec2 more_[6]=vec2[6](vec2(5.2,.80),vec2(3.1,.72),vec2(2.8,.62),vec2(4.6,.60),vec2(3.1,.46),vec2(4.4,.45));
+  for(int i=0;i<6;i++){vec4 m=at_[i];vec2 d=vec2(L.x*m.x-L.y*m.y,L.x*m.y+L.y*m.x);float X=clamp(d.x*1.5,-1.,1.),e=smoothstep(.75,1.,abs(X))*abs(d.x);vec2 N=normalize(vec2(d.x*e,d.y+(d.y<0.?-.02:.02))),r=q-vec2(X*lens.z,0.)-d*(lens.w-more_[i].x*s);float u=dot(r,vec2(N.y,-N.x));
+   float a=length(vec2(u/m.z,(dot(r,N)+u*u*e/(2.*lens.w))/max(m.w,.8*point_/s))/s);hot=max(hot,more_[i].y*(1.-smoothstep(.25,1.1,a))*mix(.8,1.1,wave));}
+  for(int i=0;i<8;i++){vec4 b=drops[i];if(b.z<.1)continue;float a=length(q-b.xy-b.z*.45*glint)/b.z;a=min(a,.10+1.3*length(q-b.xy+b.z*.5*glint)/b.z+.06);hot=max(hot,(1.-smoothstep(.12,.36,a))*b.w);}
   c=mix(c,vec3(hdr>.5?1.5:1.),min(hot,1.)*in2);}
  o=vec4(c,1);}`;
