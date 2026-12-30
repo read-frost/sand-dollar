@@ -25,7 +25,7 @@ const many = (n, c) => Array(c).fill(n);
 function onReef(q, lo, hi, far = 2) { let x, y; for (let t = 0; t < 40; t++) { const a = R() * TAU, d = Math.sqrt(R()) * q.r * far; x = q.x + Math.cos(a) * d; y = q.y + Math.sin(a) * d; const m = floorAt(x, y)[2]; if (m >= lo && m <= hi) break; } return [x, y]; }
 const corals = q => q.corals;
 // The fish of one reef, in four levels. They come one group at a time (yield), long before you see the reef.
-// Common: on every reef. Usual: every reef has some of these types, a larger reef has more. Uncommon: only on medium and large (tall) reefs. Rare, and the largest fish: only on the large, tall reefs
+// Common: on every reef. Usual: every reef has some of these types, a larger reef has more. Uncommon, and the largest fish: only on the large, tall reefs. Rare: on any reef, but seldom
 function* settle(q) { const T = q.tall, k = [0, .6, 1, 1.35][T], some_ = (a, b) => Math.max(1, Math.round(rnd(a, b) * k)), put = add, mix = a => { a = [...a]; for (let i = a.length; --i > 0;) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const c = corals(q), big = c.filter(p => ['elkhorn', 'staghorn', 'pillar', 'boulder', 'lobedstar', 'mountstar'].includes(p.n)), beside = () => { const p = any(big.length ? big : c); if (!p) return onReef(q, .5, 1); const a = R() * TAU; return [p.x + Math.cos(a) * p.r * .95, p.y + Math.sin(a) * p.r * .95]; };
   // common
@@ -47,29 +47,31 @@ function* settle(q) { const T = q.tall, k = [0, .6, 1, 1.35][T], some_ = (a, b) 
     () => put('still', many('lane', some_(4, 7)), ...onReef(q, .01, .2, 1.2), { q, wide: 62, deep: [14, 24], shy: 80 }),
     () => put('pair', ['rockbeauty'], ...onReef(q, .6, 1), { q, deep: [22, 30], speed: 40 })];
   for (const f of mix(usual).slice(0, [0, 2, 5, 8][T])) yield f();
-  if (T > 1) {
+  if (T > 2) {
     // uncommon
     const edge = (n, m = 1) => put('roam', many(n, m), q.x + q.r, q.y, { q, wide: 60, deep: [26, 40], speed: 42, shy: 100, far: rnd(.95, 1.15) }), uncommon = [
       () => put('pair', many(any(['frenchangel', 'grayangel']), 2), ...onReef(q, .5, 1), { q, deep: [34, 46], speed: 36, shy: 34 }),
       () => put('pair', many('queenangel', int(1, 2)), ...onReef(q, .5, 1), { q, deep: [30, 42], speed: 38 }),
       () => { if (!c.length) return; const p = any(c); return put('hover', ['lionfish'], p.x + p.r * .7, p.y + p.r * .5, { q, deep: [20, 26], speed: 14, shy: 0 }); },
       () => edge('trigger'), () => edge('margate', 2), () => put('sand', many('surgeon', int(3, 5)), ...onReef(q, 0, .04, 1.25), { q, wide: 80, deep: [12, 16], speed: 44 })];
-    for (const f of mix(uncommon).slice(0, T > 2 ? 4 : 1 + (R() < .4))) yield f();
+    for (const f of mix(uncommon).slice(0, 4)) yield f();
   }
   if (T > 2) {
-    // the largest fish of the reef, and the rare ones
+    // the largest fish of the reef
     const large = [
       () => put('rest', ['nassau'], ...onReef(q, .1, .9), { q, deep: [7, 9], speed: 60, shy: 66 }),
       () => put('hover', [any(['blackgrouper', 'yellowfin'])], ...onReef(q, .5, 1), { q, deep: [38, 54], speed: 46, shy: 96 }),
       () => put('roam', [any(['mutton', 'dogsnapper'])], q.x + q.r, q.y, { q, wide: 60, deep: [26, 40], speed: 42, shy: 100, far: rnd(.95, 1.15) }),
       () => put('sand', many('blueparrot', int(2, 4)), ...onReef(q, 0, .03, 1.25), { q, wide: 95, deep: [15, 18], speed: 48, shy: 80 }),
       () => put('swarm', many('spadefish', 7), ...onReef(q, .2, 1, 1.1), { q, wide: 135, deep: [74, 112], speed: 34, shy: 95 }),
-      () => put('roam', ['cero'], q.x + q.r, q.y, { q, wide: 10, deep: [84, 96], speed: 96, shy: 100, far: 1.15 })], rare = [
-      () => put('graze', ['rainbowparrot'], ...onReef(q, .5, 1), { q, wide: 80, deep: [22, 28], speed: 50, shy: 190 }),
-      () => put('graze', many('midnight', 3), ...onReef(q, .5, 1), { q, wide: 100, deep: [15, 24], speed: 46 }),
-      () => put('hover', ['tiger'], ...onReef(q, .5, 1), { q, deep: [38, 54], speed: 46, shy: 96 })];
-    for (const f of mix(large).slice(0, 4)) yield f(); if (R() < .6) yield any(rare)();
+      () => put('roam', ['cero'], q.x + q.r, q.y, { q, wide: 10, deep: [84, 96], speed: 96, shy: 100, far: 1.15 })];
+    for (const f of mix(large).slice(0, 4)) yield f();
   }
+  // rare: a reef of any size can have them
+  if (R() < [0, .05, .08, .25][T]) yield any([
+    () => put('graze', ['rainbowparrot'], ...onReef(q, .5, 1), { q, wide: 80, deep: [22, 28], speed: 50, shy: 190 }),
+    () => put('graze', many('midnight', 3), ...onReef(q, .5, 1), { q, wide: 100, deep: [15, 24], speed: 46 }),
+    () => put('hover', ['tiger'], ...onReef(q, .5, 1), { q, deep: [38, 54], speed: 46, shy: 96 })])();
   // below the overhangs of a tall reef: you see them through the holes, and they come out at the edge
   for (let k = 0, made = 0; k < 14 && made < (q.r > 200 ? 2 : 1); k++) { const [x, y] = onReef(q, .3, 1); if (rockAt(x, y) < 28) continue; made++; const g = add('swarm', many(any(['squirrel', 'frenchgrunt', 'bluehead2', 'bluegrunt']), int(4, 6)), x, y, { q, wide: 125, deep: [8, 12], speed: 34, shy: 36, below: 1 }); for (const f of g.fish) { f.own = rnd(5, 9); f.z = baseAt(x, y) + f.own; } yield; }
 }
