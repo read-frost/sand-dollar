@@ -96,6 +96,9 @@ vec4 bitsAt(vec2 at,vec2 go,float n,float much,float off,float s_,int kind){vec2
  vec3 c=dye*(1.+1.1*clamp(dot(e,vec2(-.62,-.78)),-.6,1.));c+=.30*smoothstep(.42,.08,length(e+vec2(.34,.40)))*smoothstep(.9,.35,px/rr);return vec4(c,in_);}
 // Broken coral that covers the ground: a picture of many old branches that lie over each other (rubblePicture in game.js). rgb: colour, a: height. It is used at two angles, so you do not see that it repeats.
 uniform sampler2D RUBB;
+// The confused sand where the long waves end: many small, wide dips with low, round crests between them, as a net. Each dip is a random point, and the height is the soft distance to the nearest points. The net is long in the direction of the waves, and it repeats with the sea. Height, about 0 to 1
+float net_(vec2 p){vec2 q=vec2(p.x*92.,p.y*204.+p.x*42.)/W+(vec2(vt(p/25.+vec2(7,31)),vt(p/25.+vec2(83,59)))-.5)*vec2(.7,1.1)+(vec2(vt(p/12.5+vec2(21,5)),vt(p/12.5+vec2(9,90)))-.5)*vec2(.25,.45),i=floor(q),f=q-i;float s=0.;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),c=i+g;float n=floor(c.x/92.);c=vec2(c.x-n*92.,mod(c.y-n*42.,204.));vec4 h=cell(c+31.);vec2 d=g+.5+(h.xy-.5)*.95-f;s+=exp(-5.5*dot(d,d))*(.6+.8*h.z);}return -log(s+.0004)/5.5*1.7;}
 float rubH(vec2 p,bool two,float l){return textureLod(RUBB,two?vec2(p.x+p.y,p.x-p.y)*9./W+.37:p*12./W,l).a;}
 uniform highp sampler2DArray CC,CH;ivec3 half_(){ivec2 p=ivec2(gl_FragCoord.xy);int h=textureSize(CH,0).y;return ivec3(p.x,p.y%h,p.y/h);}   // the finished picture of the corals and the rock, in two halves: CC its colour, CH.r its height, CH.g how much of this point it covers
 void main(){ivec3 here_=half_();vec4 reef_=texelFetch(CH,here_,0);if(reef_.g>.996){o=vec4(texelFetch(CC,here_,0).rgb,1);tall=vec4(reef_.r,0,0,1);return;}
@@ -117,7 +120,8 @@ void main(){ivec3 here_=half_();vec4 reef_=texelFetch(CH,here_,0);if(reef_.g>.99
  float g3=smoothstep(.5,2.6,3.2/px), g4=smoothstep(.6,2.4,1.6/px);
  /* where the ridges are low, they are also narrow: one becomes two, and little dark sand lies on them */
  float fine_=smoothstep(.72,.46,rip),ph2=ph*2.+1.2;s=mix(s,.5+.5*cos(ph2),fine_);
- float amp=rip*mix(.72,1.05,n1);
+ float rq=rip+(n1-.5)*.30*smoothstep(.02,.14,rip),sq=smoothstep(.02,.26,rq)*(1.-smoothstep(.34,.86,rq))*smoothstep(.01,.06,rip)*(1.-smoothstep(.0,.3,hard));   // sq: how much of the sand is confused here
+ float amp=rip*mix(.72,1.05,n1)*(1.-.92*sq);
  // coarse, darker sand collects on the ridge tops
  float cs=s+(n2-.5)*.24+(n3-.5)*.16*g3;
  // the dark sand is thin at the ridge top and fades grain by grain into the white sand
@@ -150,8 +154,9 @@ void main(){ivec3 here_=half_();vec4 reef_=texelFetch(CH,here_,0);if(reef_.g>.99
   c*=mix(vec3(1),vec3(.84,.90,.95),clamp(-hh*3.3,0.,1.)*hard*.75);   // a little deeper in front of the bar
   tall.r=max(0.,tall.r+hard*hh*HIGH/110.);}
  // small ripples and soft lumps on the smooth sand
- float sm=rock>.5?0.:1.-rip; float fp=T*(p.x*150.-p.y*96.)/W+sl1.b*9.+n1*5.;
- if(sm>.01&&reef<.99)c*=1.+sm*(1.-reef)*(.035*sin(fp)*n1+.09*(sl1.a*2.-1.)*2.);
+ float sm=rock>.5?0.:1.-rip; float fp=T*dot(vec2(55,169),p)/W+m.g*2.5+sl1.b*2.5+n1*2.;   // they run as the large waves do, turned only a little
+ if(sm>.01&&reef<.99)c*=1.+sm*(1.-reef)*(.035*sin(fp)*n1*(1.-sq)+.09*(sl1.a*2.-1.)*2.);
+ if(sq>.01){float d=(net_(p+sunv*2.2)-net_(p-sunv*2.2))*6.,k=sq*(1.-smoothstep(.02,.3,reef))*mix(.45,1.1,smoothstep(.25,.75,n1))*look.y;c*=1.+max(d,0.)*k*.28;c*=mix(vec3(1),vec3(.72,.76,.81),min(1.,max(-d,0.)*k*1.7));}
  // grains
  // grain shows only when you dive
  c*=1.+(n3-.5)*g3*mix(.05,mix(.14,.05,cr),deep)+(n4-.5)*g4*mix(.05,mix(.16,.04,cr),deep);
@@ -761,7 +766,7 @@ void main(){vec2 ln;float wd;vec4 g=texture(PICS,picked(ln,wd));if(g.a<.5)discar
 
 // The rock of the reefs: one mesh for each piece of the sea (rockMesh in world.js)
 const VS_ROCK = `#version 300 es
-layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec4 m;layout(location=3)in vec3 p2;layout(location=4)in vec3 n2;layout(location=5)in vec4 m2;uniform vec2 at,view,rot,sview,scast;uniform float eye,sunview,morph;out vec3 here,nor,world;out vec4 mat;
+layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec4 m;layout(location=3)in vec3 p2;layout(location=4)in vec3 n2;layout(location=5)in vec4 m2;uniform vec2 at,view,rot,sview,scast;uniform float eye,sunview,morph;centroid out vec3 here,nor,world;centroid out vec4 mat;
 void main(){here=mix(p,p2,morph)/32.;nor=mix(n,n2,morph);mat=mix(m,m2,morph);float z=here.z;vec2 g=at+here.xy,s=vec2(g.x*rot.x+g.y*rot.y,g.y*rot.x-g.x*rot.y);world=vec3(s,z);   /* p2: the same point in the simple mesh. So the shape changes slowly while you dive */
  if(sunview>.5){vec2 q=(s+scast*z)/sview*2.;gl_Position=vec4(q.x,-q.y,1.-2.*z/150.,1);return;}
  float w=(eye-z)/eye,mm=max(1.-150./eye,.3),B=-2./(1./mm-1.);gl_Position=vec4(s.x/view.x*2.,-s.y/view.y*2.,(1.-B)*w+B,w);}`;
@@ -784,7 +789,7 @@ void main(){if(part==0){o=vec4(high(uv));return;}ivec2 c=ivec2(gl_FragCoord.xy);
  float deep=(h-textureLod(from,uv,4.).r)*1.7+(h-textureLod(from,uv,6.).r)*1.1;o=vec4(clamp(g/5.+.5,0.,1.),h,clamp(.5+deep,0.,1.));}`;
 // mat: x how open to the water, y and z patches of colour, w sand that lies there. The skin comes from three sides, so it never stretches. Its squares are 200 and 800 units, so they meet at the edge of a piece
 const FS_ROCK3 = `#version 300 es
-precision highp float;precision highp sampler2DArray;in vec3 here,nor,world;in vec4 mat;layout(location=0)out vec4 o;uniform sampler2DArray SKIN,BUMP;uniform sampler2D ROCKS,CRAG;uniform vec2 org;uniform vec3 toSun,pale;uniform float sunview;
+precision highp float;precision highp sampler2DArray;centroid in vec3 here,nor,world;centroid in vec4 mat;layout(location=0)out vec4 o;uniform sampler2DArray SKIN,BUMP;uniform sampler2D ROCKS,CRAG;uniform vec2 org;uniform vec3 toSun,pale;uniform float sunview;
 #ifdef PAINT
 uniform float size;
 #define SOFTER (size>90.?1.05:.7)   /* the wide map is for the surface: no single grains there */
