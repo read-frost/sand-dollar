@@ -3,8 +3,29 @@
 const START = window.START || { fails: 0, bad() { }, at() { }, done() { } }, pause = () => new Promise(ok => setTimeout(ok));      // START: see index.html. pause: the phone can draw the loading screen and clean up
 const take = async k => { START.at('open ' + k); const i = new Image(); i.src = PIX[k]; delete PIX[k]; await i.decode(); return i; }, drop = i => { i.removeAttribute('src'); };
 const $ = id => document.getElementById(id), canvas = $('sea'), dotEl = $('dot');
-const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
-if (!gl) { $('nogl').hidden = false; $('load').remove(); throw new Error('WebGL 2 is not available'); }
+const HDR_ = matchMedia('(dynamic-range: high)'), wantHdr = () => !!window.HDR;      // HDR is off: the normal picture has the better balance. window.HDR = 1 turns it on
+//      // a screen that can show light that is brighter than white
+// Two engines draw the game: WebGPU, and WebGL 2 for a browser that does not have it. If WebGPU fails two times on a device, WebGL 2 draws there for the next 14 days. "?gl" in the address selects WebGL 2.
+const ENGINE = 'sand-dollar-engine', kept_ = k => { try { return +localStorage[k] || 0; } catch (_) { return 0; } }, keep_ = (k, v) => { try { localStorage[k] = v; } catch (_) { } };
+const useOld = () => { keep_(ENGINE, Date.now()); location.reload(); };
+if (START.fails > 1 && START.fails % 2 === 0) keep_(ENGINE, Date.now());      // the page stopped two times while it started
+let tool_ = null; if (navigator.gpu && !/[?&]gl\b/.test(location.search) && Date.now() - kept_(ENGINE) > 14 * 864e5) { START.at('WebGPU'); try { tool_ = await Promise.race([GPU.open(), new Promise(ok => setTimeout(ok, 6000))]) && GPU.on(canvas, { hdr: wantHdr() }); } catch (e) { console.warn(e); } }
+if (!tool_) { START.at('WebGL 2'); GPU = GL2; tool_ = await GPU.open() && GPU.on(canvas); }
+const gl = tool_; if (!gl) { $('nogl').hidden = false; $('load').remove(); throw new Error('No WebGPU and no WebGL 2'); }
+HDR_.addEventListener?.('change', () => { gl.setup(wantHdr()); wake.go(); relight(); });
+// Safari tells the screen that the sea needs only the light that the screen gives now. On an iPhone that is "no more than white" until something else asks for more.
+// A video with HDR asks for it: a small one in the corner, 4 points wide, in the colour of the water. When the screen follows, the sea is set up again, to use the new light.
+let relight = () => { };      // the buttons follow; they come later
+const wake = { v: null, note: 'off', go() {
+  if (!gl.look.hdr) return; let v = wake.v;
+  if (!v) { v = wake.v = document.createElement('video'); for (const k of ['muted', 'loop', 'playsInline', 'autoplay', 'disableRemotePlayback', 'disablePictureInPicture']) v[k] = true; v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true'); v.tabIndex = -1;
+    v.style.cssText = 'position:absolute;left:0;top:0;width:4px;height:4px;pointer-events:none;z-index:99;dynamic-range-limit:no-limit'; v.src = 'hdr.mp4'; wake.note = 'waits';
+    v.addEventListener('playing', () => { if (wake.note === 'plays') return; wake.note = 'plays'; for (const ms of [700, 2500]) setTimeout(() => { if (gl.look.hdr) { gl.setup(true); relight(); } }, ms); });
+    v.addEventListener('error', () => { wake.note = 'error ' + (v.error?.code || ''); v.remove(); }); document.body.append(v); }
+  v.play()?.catch(e => { if (wake.note === 'waits') wake.note = 'waits: ' + e.name; }); } };
+wake.go();
+// The phone can take the graphics chip away, for example after a long time in the background. Then the page starts again at the same place
+GPU.onlost = () => { const k = 'sand-dollar-lost', t = kept_(k), again = Date.now() - t < 600000; if (GPU.gl && Date.now() - t < 20000) return; keep_(k, Date.now()); try { store(); } catch (_) { } const go = () => document.hidden ? addEventListener('visibilitychange', go, { once: true }) : again && !GPU.gl ? useOld() : location.reload(); go(); };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), ease = (r, dt) => 1 - Math.exp(-r * dt);
 
@@ -19,6 +40,8 @@ const EYE = 560, RISE = 13, ROCK = 24;      // your height above the sand at the
 const SWIPE = 0.38, DEEP = 0.66, FLOW = 5, SOFT = 18, GLIDE = 0.75, TOP = 400, STREAK = 4; let streak = 0;
 // You swim forward better than sideways. SIDE: how far you go sideways, as a part of forward. HEAVY: how quickly a push to the side starts, as a part of forward.
 const SIDE = 0.68, HEAVY = 0.58, aside = (x, y) => lerp(1, .74, x * x / (x * x + y * y || 1));
+// A push on a glide in the same direction always adds a little, less and less up to the limit. Without this, a gentle swipe in a fast glide did nothing.
+const plus = (on, l, most) => on > 0 ? on + l * .8 * Math.max(0, 1 - on / most) : l;
 const REACH = 0.6;              // how deep you must be to uncover finds
 const DOLLARS = 52, SHELLCOUNT = 22, PLAIN = 8, RUBBLE = 42;   // how many: sand dollars, coloured shells, plain white shells, pieces of white coral (128 at most)
 const FINDS = DOLLARS + SHELLCOUNT + PLAIN + RUBBLE, sort = i => i < DOLLARS ? 0 : i < DOLLARS + SHELLCOUNT ? 1 : i < DOLLARS + SHELLCOUNT + PLAIN ? 2 : 3;   // 0 sand dollar, 1 shell, 2 white shell, 3 coral
@@ -74,21 +97,13 @@ function baseAt(x, y) { const on = step(.44, .52, floorAt(x, y)[2]); return on &
 const layAt = (x, y) => [0, 1, 2, 3].map(c => grid(x, y, k => lays[k * 4 + c]));
 function rockAt(x, y) { const [a, b, h2, h3] = layAt(x, y), z = baseAt(x, y); return lerp(lerp(z, ROCK * .9 * h2, step(.42, .54, a)), ROCK * .9 * h3, step(.42, .54, b)); }
 
-// ---------- WebGL ----------
+// ---------- programs ----------
 // A program that the phone makes in the background. ok(program) comes when it is ready
-const progLater = (vs, fs, ok) => {
-  const par = gl.getExtension('KHR_parallel_shader_compile'), p = gl.createProgram(), hs = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([t, s]) => { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); return h; }); gl.linkProgram(p);
-  const look = () => { if (gl.isContextLost()) return; if (par && !gl.getProgramParameter(p, par.COMPLETION_STATUS_KHR)) return setTimeout(look, 60); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return; hs.forEach(h => gl.deleteShader(h));
-    const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const nme = gl.getActiveUniform(p, i).name; u[nme] = gl.getUniformLocation(p, nme); } ok({ p, u }); }; setTimeout(look, 60);
-};
+const progLater = (vs, fs, ok, like) => setTimeout(() => { const p = gl.program(vs, fs); if (like) GPU.like(p, like.p).then(() => ok({ p, u: p.u })); else ok({ p, u: p.u }); }, 60);
 let progs_ = 0;
 const prog = (vs, fs) => {
   START.at('program ' + ++progs_);
-  const p = gl.createProgram();
-  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); }
-  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const nme = gl.getActiveUniform(p, i).name; u[nme] = gl.getUniformLocation(p, nme); }
-  return { p, u };
+  const p = gl.program(vs, fs); return { p, u: p.u };
 };
 const pFloor = prog(VS_FAR, FS_GROUND), pPaint = prog(VS_FULL, FS_PAINT), pSpr = prog(VS_SPR, FS_SPR), only = {},      // only: small programs for one kind of thing: fish, bits, bubbles. They are much faster than the one that can draw everything
   // They are made after the start, one at a time and in the background (see later). Until then the large program does the work
@@ -194,10 +209,10 @@ const grown = raw => {
   make('tuft_', (P, I) => mixed(28, i => { const a = i * 2.4 + rnd() * .9, L = 5.5 + rnd() * 6, up = .45 + rnd() * .95, cu = (rnd() - .5) * 2.2, ph = rnd() * 6, w = .30 + rnd() * .14; const run = (x, y, z, a, L, up, N, w, ao) => { const path = []; for (let k = 0; k < N; k++) { path.push([x, y, z]); const t = k / (N - 1), b = a + cu * t + .5 * Math.sin(t * 5 + ph), e = up * (1.15 - 1.05 * t); x += Math.cos(b) * Math.cos(e) * L / (N - 1); y += Math.sin(b) * Math.cos(e) * L / (N - 1); z += Math.sin(e) * L / (N - 1); } strip(P, I, path, t => w * (1.2 - .7 * t), [Math.cos(a + 1.57), Math.sin(a + 1.57)], t => .15 + t * .7, ao); return path; };
     const path = run(Math.cos(a) * rnd() * .9, Math.sin(a) * rnd() * .9, -.4, a, L, up, 6, w, .9); for (let k = 0; k < 3; k++) { const q = path[1 + k], s = k & 1 ? 1 : -1; run(...q, a + s * (.6 + rnd() * .5), L * (.46 - k * .07), up * .6, 4, w * .8, 1); } }), 3);
   LAYER.sarg = LAYER.algae_ = LAYER.tuft_ = LAYER.rod; LAYER.antler = LAYER.staghorn; LAYER.whip_ = LAYER.rod_ = LAYER.plume_ = LAYER.mat_ = LAYER.grass_ = LAYER.whip = LAYER.algae = LAYER.tuft = LAYER.grass = LAYER.rod; const all = new Uint8Array(end + 16); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; } return all; };
-{ const d = grown(Uint8Array.from(atob(SHAPES), c => c.charCodeAt(0))), vb = gl.createBuffer(), ib = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+{ const d = grown(Uint8Array.from(atob(SHAPES), c => c.charCodeAt(0))), vb = gl.createBuffer(), ib = gl.createBuffer(); { const e = d.slice(); for (const n in CORALS) for (const [a, many_] of CORALS[n]) for (let i = a; i < a + many_ * 16; i += 16) { e[i + 6] = d[i + 10]; e[i + 7] = d[i + 11]; for (let k = 0; k < 4; k++) e[i + 8 + k] = d[i + 6 + k]; } gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, e, gl.STATIC_DRAW); } gl.bindVertexArray(null);
   let total = 0; for (const n in CORALS) for (const m of CORALS[n]) total += m[3] + m[5]; const all = new Uint16Array(total); let o = 0;
-  for (const n in CORALS) shapes[n] = CORALS[n].map(([a, , b, c, b2, c2, m, h, r]) => { const va = gl.createVertexArray(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
-    [[3, gl.SHORT, 0], [2, gl.SHORT, 6], [2, gl.UNSIGNED_BYTE, 10], [3, gl.BYTE, 12]].forEach(([k, t, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, t, true, 16, a + at); }); gl.bindVertexArray(null); all.set(new Uint16Array(d.buffer, b, c), o); all.set(new Uint16Array(d.buffer, b2, c2), o + c); o += c + c2; return { va, first: (o - c - c2) * 2, n: c, first2: (o - c2) * 2, n2: c2, m, h, r }; });
+  for (const n in CORALS) shapes[n] = CORALS[n].map(([a, , b, c, b2, c2, m, h, r]) => { const va = gl.createVertexArray(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+    [[3, gl.SHORT, 0], [2, gl.SHORT, 8], [2, gl.UNSIGNED_BYTE, 6], [3, gl.BYTE, 12]].forEach(([k, t, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, t, true, 16, a + at); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bindVertexArray(null); all.set(new Uint16Array(d.buffer, b, c), o); all.set(new Uint16Array(d.buffer, b2, c2), o + c); o += c + c2; return { va, first: (o - c - c2) * 2, n: c, first2: (o - c2) * 2, n2: c2, m, h, r }; });
   // Simpler models for small pictures of a coral: all points in one small cell become one point, and triangles that fall together go away. cell: width of a cell in the units of the model
   const more = []; let at_ = total; const map_ = new Map(), had = new Set();
   for (const n in CORALS) shapes[n].forEach((q, i) => { const [a, bytes] = CORALS[n][i], P = new Int16Array(d.buffer, a), few = all.subarray(q.first2 / 2, q.first2 / 2 + q.n2), net = LAYER[n] === 12 || LAYER[n] === 13; q.lods = [{ first: q.first2, n: q.n2, cell: 0 }]; if (n.endsWith('_')) { q.each = { grass_: 57, algae_: 27, mat_: 15, whip_: 216 }[n]; return; } if (n === 'fan') { let lo = 9, hi = 0, A = 0, B = 0; const I = all.subarray(q.first / 2, q.first / 2 + q.n), f = q.m / 32767, U = 32 / 32767; for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [I[t] * 8, I[t + 1] * 8, I[t + 2] * 8]; for (const v of [a, b, c]) { lo = Math.min(lo, P[v + 2] * f); hi = Math.max(hi, P[v + 2] * f); } if (P[a + 3] * U > 9) { A += Math.abs((P[b] - P[a]) * (P[c + 1] - P[a + 1]) - (P[b + 1] - P[a + 1]) * (P[c] - P[a])) * f * f; B += Math.abs((P[b + 3] - P[a + 3]) * (P[c + 4] - P[a + 4]) - (P[b + 4] - P[a + 4]) * (P[c + 3] - P[a + 3])) * U * U; } } q.up = [hi - lo, lo, Math.sqrt(B / A)]; }      // up: height of the bent sheet of a sea fan, its lowest point, and tiles of the net for each unit
@@ -253,8 +268,8 @@ function resize() {
   const dpr = Math.min(devicePixelRatio || 1, PHONE ? 1.95 : 2) * resScale; RW = canvas.width = Math.max(2, cw * dpr | 0); RH = canvas.height = Math.max(2, ch * dpr | 0);
   gl.activeTexture(gl.TEXTURE3); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, RW, RH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
   gl.bindFramebuffer(gl.FRAMEBUFFER, fishFbo); fishTex.forEach((t, i) => { gl.activeTexture(gl.TEXTURE27 + i); gl.texImage2D(gl.TEXTURE_2D, 0, i ? gl.R8 : gl.RGBA8, RW, RH, 0, i ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0); }); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-  const smp = Math.min(window.SMP ?? (PHONE ? 2 : 4), gl.getParameter(gl.MAX_SAMPLES)); gl.bindFramebuffer(gl.FRAMEBUFFER, msFbo);
-  [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].forEach(([f, at], i) => { gl.bindRenderbuffer(gl.RENDERBUFFER, msBuf[i]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, smp, f, RW, RH); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, msBuf[i]); });
+  const smp = window.SMP === 0 ? 1 : GPU.points || 4; msFbo.resolve = smp > 1 ? sceneTex : null; msFbo.samples = 1; gl.bindFramebuffer(gl.FRAMEBUFFER, msFbo);
+  [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].forEach(([f, at], i) => { gl.bindRenderbuffer(gl.RENDERBUFFER, msBuf[i]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, smp, f, RW, RH); if (smp > 1 || i) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, msBuf[i]); else gl.framebufferTexture2D(gl.FRAMEBUFFER, at, gl.TEXTURE_2D, sceneTex, 0); });
   gl.bindFramebuffer(gl.FRAMEBUFFER, wetFbo); wetTex.forEach((t, i) => { gl.activeTexture(gl.TEXTURE18 + i); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, RW + 1 >> 1, RH + 1 >> 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0); }); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
   BW = Math.max(2, cw / 4 | 0); BH = Math.max(2, ch / 4 | 0); gl.activeTexture(gl.TEXTURE8); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, BW, BH, 0, gl.RG, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, beamFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, beamTex, 0);
   QW = Math.max(2, cw / 3 | 0); QH = Math.max(2, ch / 3 | 0); for (const [n, t, f] of [[29, shadeTex, shadeFbo]]) { gl.activeTexture(gl.TEXTURE0 + n); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, QW, QH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); }
@@ -338,12 +353,13 @@ const pics_ = { p: null, bound: {}, last: [-1.4, -.5, 0, .5, 1.4], all: {}, G: 1
   // How each plant is put together from the models. [model, turn, how wide, how high, x, y, shade]. The small, high ones fill the middle
   mix: Object.fromEntries([['fan', 3], ['elkhorn', 3], ['staghorn', 2], ['finger', 2], ['lettuce', 2], ['fireblade', 1], ['anemone', 1], ['symbrain', 3], ['sarg', 3]].map(([n, k]) => [n, Array.from({ length: k }, (_, i) => [[i, 0, 1, 1]])]).concat([['grass', [[[0, 0, 1, 1], [1, 1.2, .74, .84]], [[2, 0, 1, 1], [3, -1, .78, .76]]]], ['algae', [[[0, 0, 1, 1]], [[1, 0, 1, 1]]]], ['tuft', [[[0, 0, 1, 1]], [[1, 0, 1, 1]]]]])),
   of(p) { const a = this.all[p.mat ? 'mat' : p.n]; return a && a[(p.mi + (PLANT.has(p.n) ? Math.abs(p.x * 3.1 + p.y * 1.7) | 0 : 0)) % a.length]; },
-  ready() { if (!this.p) this.bake([[512, [16, 22], ['fan'], 1, gl.RGBA4], [256, [19, 17, 30], ['grass'], 5, gl.RGB565], [192, [19, 17, 30], ['sarg'], 5, gl.RGB565], [128, [19, 17, 30], ['algae', 'tuft'], 5, gl.RGB565]]);      // small on purpose: a phone stops a page that needs too much memory. Three units: these plants have a sharp outline (1 byte) and half the size for the rest
-    if (window.CPICS === 1 && !this.corals) { this.corals = true; this.bake([[192, [19, 17], ['elkhorn', 'staghorn'], 5, gl.RGB565], [128, [20, 21], ['finger', 'lettuce', 'fireblade', 'anemone', 'symbrain'], 5, gl.RGB565]]); } return true; },
-  bake(sets) { const G = this.G, A = gl.TEXTURE_2D_ARRAY, k = prog(VS_SNAP, FS_SNAP), cells = this.cells ||= [], was = gl.getParameter(gl.FRAMEBUFFER_BINDING), box = gl.getParameter(gl.VIEWPORT), mask = gl.getParameter(gl.COLOR_WRITEMASK), fbo = gl.createFramebuffer(), had = (gl.activeTexture(gl.TEXTURE0 + 30), gl.getParameter(gl.TEXTURE_BINDING_2D)); gl.colorMask(true, true, true, true); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.clearColor(0, 0, 0, 0);
+  ready() { return !!this.p; },
+  async make() { await this.bake([[512, [16, 22], ['fan'], 1, gl.RGBA4], [256, [19, 17, 30], ['grass'], 5, gl.RGB565], [192, [19, 17, 30], ['sarg'], 5, gl.RGB565], [128, [19, 17, 30], ['algae', 'tuft'], 5, gl.RGB565]]);      // small on purpose: a phone stops a page that needs too much memory. Three units: these plants have a sharp outline (1 byte) and half the size for the rest
+    if (window.CPICS === 1) await this.bake([[192, [19, 17], ['elkhorn', 'staghorn'], 5, 0], [128, [20, 21], ['finger', 'lettuce', 'fireblade', 'anemone', 'symbrain'], 5, 0]], this.corals = true); },
+  async bake(sets) { const jobs = [], G = this.G, A = gl.TEXTURE_2D_ARRAY, k = prog(VS_SNAP, FS_SNAP), cells = this.cells ||= [], was = gl.getParameter(gl.FRAMEBUFFER_BINDING), box = gl.getParameter(gl.VIEWPORT), mask = gl.getParameter(gl.COLOR_WRITEMASK), fbo = gl.createFramebuffer(), had = (gl.activeTexture(gl.TEXTURE0 + 30), gl.getParameter(gl.TEXTURE_BINDING_2D)); gl.colorMask(true, true, true, true); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.clearColor(0, 0, 0, 0);
     for (const [S, units, kinds, V, second] of sets) { const viewsOf = () => V, split = units.length > 2, H = split ? S / 2 : S, tmp = [];
-      const all = kinds.flatMap(n => this.mix[n].map(list => ({ kind: n, n: n !== 'sarg' && PLANT.has(n) ? n + '_' : n, list }))), L = all.reduce((n, q) => n + viewsOf(q.kind) ** 2, 0), d = gl.createRenderbuffer(), px = new Uint8Array(S * S * 4); let lay = 0;
-      const set = units.map((unit, i) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(A, t); this.bound[unit] = t; { const n = i === 2 ? S : H; gl.texStorage3D(A, (Math.log2(n) | 0) - 1, [gl.RGBA8, second, gl.R8][i], n, n, L); } for (const [q, v] of [['MIN_FILTER', gl.LINEAR_MIPMAP_LINEAR], ['MAG_FILTER', gl.LINEAR], ['WRAP_S', gl.CLAMP_TO_EDGE], ['WRAP_T', gl.CLAMP_TO_EDGE]]) gl.texParameteri(A, gl['TEXTURE_' + q], v); return t; });
+      const all = kinds.flatMap(n => this.mix[n].map(list => ({ kind: n, n: n !== 'sarg' && PLANT.has(n) ? n + '_' : n, list }))), L = all.reduce((n, q) => n + viewsOf(q.kind) ** 2, 0), d = gl.createRenderbuffer(); let lay = 0;
+      const set = units.map((unit, i) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(A, t); this.bound[unit] = t; { const n = i === 2 ? S : H; gl.texStorage3D(A, (Math.log2(n) | 0) - 1, [gl.RGBA8, second || gl.RGBA8, gl.R8][i], n, n, L); } for (const [q, v] of [['MIN_FILTER', gl.LINEAR_MIPMAP_LINEAR], ['MAG_FILTER', gl.LINEAR], ['WRAP_S', gl.CLAMP_TO_EDGE], ['WRAP_T', gl.CLAMP_TO_EDGE]]) gl.texParameteri(A, gl['TEXTURE_' + q], v); return t; });
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.bindRenderbuffer(gl.RENDERBUFFER, d); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, S, S); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d); gl.viewport(0, 0, S, S);
       if (split) { for (const q of [0, 1]) { const t = gl.createTexture(); tmp.push(t); gl.activeTexture(gl.TEXTURE0 + 30); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, S, S); for (const k of ['MIN', 'MAG']) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k + '_FILTER'], gl.NEAREST); } this.fb2 ||= gl.createFramebuffer(); this.pMask ||= prog(VS_FULL, FS_MASK); this.empty ||= gl.createVertexArray(); }
       for (const { kind, n, list } of all) { const fan = kind === 'fan', M = q => shapes[n][q[0]], m = M(list[0]), high = Math.max(...list.map(q => (fan ? M(q).up[0] : M(q).h) * q[3])), wide = Math.max(...list.map(q => M(q).r * q[2] + Math.hypot(q[4] || 0, q[5] || 0))) * 1.04, used = new Uint8Array(G * G), pic = { m, h: high, hs: fan ? m.h : high, low: fan ? m.up[1] : 0, netk: fan ? m.up[2] : 0, rough: kind === 'whip' ? 1 : 0, first: lay, wide, V, units, set, S, type: fan ? 0 : PLANT.has(kind) ? 2 : 1 }; (this.all[kind] ||= []).push(pic);
@@ -352,10 +368,11 @@ const pics_ = { p: null, bound: {}, last: [-1.4, -.5, 0, .5, 1.4], all: {}, G: 1
           if (split) {      // the outline at full size, colour and form at half size
             gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fb2); for (const q of [0, 1]) { gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, set[q], 0, lay); gl.readBuffer(gl.COLOR_ATTACHMENT0 + q); gl.blitFramebuffer(0, 0, S, S, 0, 0, H, H, gl.COLOR_BUFFER_BIT, gl.LINEAR); }
             gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb2); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, set[2], 0, lay); gl.disable(gl.DEPTH_TEST); gl.useProgram(this.pMask.p); gl.activeTexture(gl.TEXTURE0 + 30); gl.bindTexture(gl.TEXTURE_2D, tmp[0]); gl.uniform1i(this.pMask.u.from, 30); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); }
-          if (V > 1 && (i % 2 || j % 2)) continue; gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, S, S, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (px[(y * S + x) * 4 + 3]) { for (const e of [-S * .05, S * .05]) used[Math.min(G - 1, Math.max(0, (y + e) * G / S | 0)) * G + Math.min(G - 1, Math.max(0, (x + e) * G / S | 0))] = 1; } }
-        pic.at = cells.length; const D = pic.type === 2 ? 2 : 1, row = D * (G + 1); for (let y = 0; y < G; y += D) for (let x = 0; x < G; x += D) if (used[y * G + x] || D > 1 && (used[y * G + x + 1] || used[(y + 1) * G + x] || used[(y + 1) * G + x + 1])) { const a = y * (G + 1) + x; cells.push(a, a + D, a + row, a + D, a + row + D, a + row); } pic.n = cells.length - pic.at; pic.quad = cells.length; cells.push(0, G, G * (G + 1), G, (G + 1) ** 2 - 1, G * (G + 1)); }      // only the squares of the net with a part of the plant in them
+          if (V > 1 && (i % 2 || j % 2)) continue; gl.readBuffer(gl.COLOR_ATTACHMENT0); jobs.push(gl.readLater(0, 0, S, S).then(px => { for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (px[(y * S + x) * 4 + 3]) { for (const e of [-S * .05, S * .05]) used[Math.min(G - 1, Math.max(0, (y + e) * G / S | 0)) * G + Math.min(G - 1, Math.max(0, (x + e) * G / S | 0))] = 1; } })); }
+        jobs.push(() => {
+        pic.at = cells.length; const D = pic.type === 2 ? 2 : 1, row = D * (G + 1); for (let y = 0; y < G; y += D) for (let x = 0; x < G; x += D) if (used[y * G + x] || D > 1 && (used[y * G + x + 1] || used[(y + 1) * G + x] || used[(y + 1) * G + x + 1])) { const a = y * (G + 1) + x; cells.push(a, a + D, a + row, a + D, a + row + D, a + row); } pic.n = cells.length - pic.at; pic.quad = cells.length; cells.push(0, G, G * (G + 1), G, (G + 1) ** 2 - 1, G * (G + 1)); }); }      // only the squares of the net with a part of the plant in them
       units.forEach((unit, i) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.generateMipmap(A); }); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null); gl.deleteRenderbuffer(d); tmp.forEach(t => gl.deleteTexture(t)); gl.activeTexture(gl.TEXTURE0 + 30); gl.bindTexture(gl.TEXTURE_2D, had); }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, was); gl.viewport(...box); gl.colorMask(...mask); gl.deleteFramebuffer(fbo);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, was); gl.viewport(...box); gl.colorMask(...mask); gl.deleteFramebuffer(fbo); gl.flush(); await Promise.all(jobs.filter(j => typeof j !== 'function')); for (const j of jobs) if (typeof j === 'function') j();
     this.va = gl.createVertexArray(); gl.bindVertexArray(this.va); const pts = []; for (let y = 0; y <= G; y++) for (let x = 0; x <= G; x++) pts.push(x / G * 2 - 1, y / G * 2 - 1); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(cells), gl.STATIC_DRAW); for (let i = 4; i < 11; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribDivisor(i, 1); } gl.bindVertexArray(null); this.p ||= prog(VS_PIC, FS_PIC); this.pPlant ||= prog(VS_SOLID, FS_PLANT); if (this.corals) { this.p25 = prog(VS_SOLID, FS_SOLID); this.pHigh = prog(VS_SOLID, FS_HIGH); } } };
 
@@ -493,7 +510,7 @@ for (let i = 0; i < 5; i++) { const s = { n: 'ray', x: R() * W, y: R() * W, a: R
 const TILE = W / 8, LS = 384, GRID = matchMedia('(pointer: coarse)').matches ? 86 : 110, NW = 12, WAVES = Array.from({ length: NW }, (_, i) => {
   const n = 4.6 + 8 * i / (NW - 1), a = i * 2.39996 + .4, x = Math.round(Math.cos(a) * n), y = Math.round(Math.sin(a) * n), k = Math.hypot(x, y) * TAU / TILE;
   return [x * TAU, y * TAU, Math.sqrt(k) * 4.6 * (.93 + R() * .14), R() * TAU, .30];
-}), waveData = new Float32Array(NW * 4), waveAt = gl.getUniformLocation(pLight.p, 'wave');
+}), waveData = new Float32Array(NW * 4), waveAt = pLight.u['wave[0]'];
 const waves = t => { WAVES.forEach((w, i) => waveData.set([w[0], w[1], (w[3] - w[2] * t) % TAU, w[4]], i * 4)); return waveData; };
 SHINE.waves = waves;      // the bag and the cards use the same waves for their light
 const gridVao = gl.createVertexArray();
@@ -516,13 +533,14 @@ const silt = []; let kicked = 0, fin = 1, loft = 20, plumes = 0, finX = null, fi
 const swell = { on: !calm, x: .82, y: -.57, me: 0, period: 4.4 };
 const swellAt = (x, y) => { if (!swell.on) return 0; const p = time * TAU / swell.period - (x * 2 + y) * TAU / W; return Math.sin(p + .35 * Math.sin(p)) * (.78 + .22 * Math.sin(time * .37)); };
 const surge = (o, far) => { const w = swellAt(o.x, o.y) * far; o.sx += swell.x * w; o.sy += swell.y * w; return true; };
+const LUNG = 24, lungs = { full: 0, next: .4, big: .5 };
 const bubbles = [], flow_ = [0, 0];      // flow_: how fast you swim, in screen pixels each second, along the axes of the sea
 // When you go down or stay there, only a few small ones come out. When you go up, you breathe out: larger ones, and more of them near the surface (up: 0 to 1).
 // Small: round, they rise almost straight. Middle: a little flat, they go from side to side. Large: wide caps that shake, with small ones round them.
 const putBubble = (x, y, r, wide, o) => { if (bubbles.length > 170) return; const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * wide; bubbles.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, r, flat: .97 + Math.random() * .03, wob: 0, zig: 0, a: Math.random() * TAU, p: Math.random() * 9, v: .42 + Math.random() * .3, t: -Math.random() * .25, vx: (Math.random() - .5) * 26, vy: (Math.random() - .5) * 26, mx: flow_[0] * .55, my: flow_[1] * .55, ...o }); if (Math.hypot(...flow_) > 60) bubbles.at(-1).a = Math.atan2(flow_[1], flow_[0]) + (Math.random() < .5 ? Math.PI : 0) + (Math.random() - .5) * .5; };
 const bubble = (x, y, up) => {
   if (!up) { for (let i = 2 + Math.random() * 5 | 0; i--;) putBubble(x, y, .38 + Math.random() ** 2.2 * .85, 9, { t: -i * .05 - Math.random() * .04 }); return; }
-  if (Math.random() < .10 + .32 * up) putBubble(x, y, (6 + Math.random() ** 1.5 * 8) * (.55 + .55 * up), 14, { flat: .94 + Math.random() * .06, wob: 1 + Math.random(), zig: 8, t: 0, v: .60 + Math.random() * .24 });
+  lungs.big += .10 + .32 * up; if (lungs.big >= 1) lungs.big--, putBubble(x, y, (6 + Math.random() ** 1.5 * 8) * (.55 + .55 * up), 14, { flat: .94 + Math.random() * .06, wob: 1 + Math.random(), zig: 8, t: 0, v: .60 + Math.random() * .24 });
   for (let i = 1 + Math.random() * 3 | 0; i--;) putBubble(x, y, 1 + Math.random() * 1.5, 20, { flat: .92 + Math.random() * .08, wob: .16 + Math.random() * .16, zig: 34 });
   for (let i = 6 + Math.random() * 9 | 0; i--;) putBubble(x, y, .36 + Math.random() ** 2 * .6, 30, { t: -Math.random() * .4, vx: (Math.random() - .5) * 60, vy: (Math.random() - .5) * 60 });
 };
@@ -571,14 +589,15 @@ const open = f => { if (!f.open) { f.open = true; f.bare = BARE; puff(f, 16); sf
 // Swipe: the sea floor moves with the finger (or the mouse with its button down), but slower, like in water. Let go, and you glide.
 const pull = () => SWIPE * lerp(.91, DEEP, me.d), topSpeed = () => TOP * lerp(.89, .8, me.d);
 // Two fingers: when they move in opposite directions, you turn on the spot. The sea floor follows the fingers, a little later, and the turn fades softly after you let go.
+let lastDown = 0; addEventListener('pointerdown', () => lastDown = performance.now(), true);
 const fingers = new Map(), twist = { on: false, v: 0, left: 0, a: 0, two: null };
 const trail = (path, e) => { path.push([e.timeStamp, e.clientX, e.clientY]); while (path.length > 2 && e.timeStamp - path[0][0] > 90) path.shift(); };
 const went = path => { const a = path[0], b = path[path.length - 1]; return Math.hypot(b[1] - a[1], b[2] - a[2]); };
 // The finger that swims is the one that moves. So a hand that rests on the glass, or the last finger that did not lift yet, never blocks a swipe.
 const takeOver = e => {
-  const f = fingers.get(e.pointerId); if (!f || f.used || twist.on || swim && swim.id === e.pointerId || Math.hypot(e.clientX - f.dx, e.clientY - f.dy) < 9 || went(f.path) < 6) return;
-  if (swim && e.timeStamp - swim.path[swim.path.length - 1][0] < 70 && went(swim.path) > 5) return;      // the other finger still swims
-  if (twist.two && twist.two.id === e.pointerId) twist.two = null; grab(e); Object.assign(swim, { f: null, moved: true, t: f.t, x0: f.dx, y0: f.dy, path: f.path.slice() });
+  const f = fingers.get(e.pointerId); if (!f || twist.on || swim && swim.id === e.pointerId || Math.hypot(e.clientX - f.dx, e.clientY - f.dy) < (f.slack || 9) || went(f.path) < 6) return;
+  if (swim && e.timeStamp - swim.path[swim.path.length - 1][0] < 70 && went(swim.path) > Math.max(5, went(f.path) * .6)) return;      // the other finger still swims
+  if (twist.two && twist.two.id === e.pointerId) twist.two = null; grab(e); Object.assign(swim, { f: null, moved: true, t: f.t, x0: f.dx, y0: f.dy, path: f.path.slice(), log: f.path.slice() });
 };
 const lineOf = () => { const [p, q] = [...fingers.values()]; return Math.atan2(q.y - p.y, q.x - p.x); };
 canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, dx: e.clientX, dy: e.clientY, t: performance.now(), path: [[e.timeStamp, e.clientX, e.clientY]] }); if (fingers.size === 2) { for (const f of fingers.values()) { f.x0 = f.x; f.y0 = f.y; } twist.a = lineOf(); twist.on = false; twist.left = 0; } }, true);
@@ -594,18 +613,27 @@ const twistNow = () => {
 for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => {
   const own = fingers.get(e.pointerId); if (own && t === 'pointerup' && Math.hypot(e.clientX - own.x, e.clientY - own.y) >= 1) { own.x = e.clientX; own.y = e.clientY; trail(own.path, e); follow(e); }      // a quick flick can end before its last movement was told
   const n = twist.two; if (n && n.id === e.pointerId) { twist.two = null; if (t === 'pointerup' && !twist.on && performance.now() - n.t < 450 && Math.hypot(e.clientX - n.x, e.clientY - n.y) < 12) tap(n.x, n.y, n.f || undefined); }
-  if (!fingers.delete(e.pointerId)) return; if (twist.on && fingers.size < 2) { twist.on = false; twist.left = 0; for (const f of fingers.values()) f.used = true; }      // the finger that stays after a turn does not swim
+  if (!fingers.delete(e.pointerId)) return; if (twist.on && fingers.size < 2) { twist.on = false; twist.left = 0; for (const f of fingers.values()) { f.dx = f.x; f.dy = f.y; f.slack = 24; f.path = f.path.slice(-1); } }      // the finger that stays after a turn swims only when it really moves
 }, true);
 // No finger is on the glass: forget all of them, also one whose end was never told
-for (const t of ['touchend', 'touchcancel']) addEventListener(t, e => { if (e.touches.length) return; fingers.clear(); swim = twist.two = null; twist.on = false; twist.left = 0; if (pad) { pad = null; dive.classList.remove('on'); } }, true);
+for (const t of ['touchend', 'touchcancel']) addEventListener(t, e => { if (e.touches.length) { const n = e.touches.length, at = performance.now(); setTimeout(() => { if (lastDown > at) return; for (const [id] of fingers) { if (fingers.size + (pad ? 1 : 0) <= n) break; fingers.delete(id); if (swim && swim.id === id) swim = null; if (twist.two && twist.two.id === id) twist.two = null; } }, 30); return; } fingers.clear(); swim = twist.two = null; twist.on = false; twist.left = 0; if (pad) { pad = null; dive.classList.remove('on'); } }, true);
 // A push f on a glide v. Along the push you keep the faster of the two; the rest of the glide stays and only bends your way. So a new swipe never stops the old one.
-const join = (v, x, y) => { const l = Math.hypot(x, y); if (l < .01) return [v[0], v[1]]; const more = Math.max(0, l - (v[0] * x + v[1] * y) / l) / l; return [v[0] + x * more, v[1] + y * more]; };
+const join = (v, x, y, g, most) => { const l = Math.hypot(x, y); if (l < .01) return [v[0], v[1]]; const more = Math.max(0, Math.max(l, plus((g[0] * x + g[1] * y) / l, l, most)) - (v[0] * x + v[1] * y) / l) / l; return [v[0] + x * more, v[1] + y * more]; };
 // A stroke, like with a paddle: the push (x, y) adds to the glide v and bends it your way. It never takes speed away, except when you push against the glide.
 const stroke = (v, x, y) => {
   const l = Math.hypot(x, y), was = Math.hypot(v[0], v[1]); if (l < .01) return [v[0], v[1]]; const ux = x / l, uy = y / l, on = v[0] * ux + v[1] * uy, bend = 1 - .18 * Math.min(1, l / (was || 1)), go = Math.max(on, l);
   const nx = (v[0] - ux * on) * bend + ux * go, ny = (v[1] - uy * on) * bend + uy * go, now = Math.hypot(nx, ny), k = now < was && now > .01 ? lerp(1, was / now, step(-.55, -.05, on / was)) : 1; return [nx * k, ny * k];
 };
-const grab = e => { try { canvas.setPointerCapture(e.pointerId); } catch (_) { } swim = { f: e.pointerType === 'mouse' ? null : findAt(e.clientX, e.clientY, 22), v: [me.cx, me.cy], v0: [me.cx, me.cy], id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, t: performance.now(), moved: false, path: [[e.timeStamp, e.clientX, e.clientY]] }; };
+// How fast was the swipe? Not only its last moment counts: a thumb often rests before the flick, gets slower at the end, or turns a little to the side. Then a strong swipe looked weak.
+// So this takes the average speed of the part where the finger really moved: slow parts before and after do not count. If the finger turned back, only the last way counts.
+// If it stopped before it left the glass, less and less stays. Gives: the speed of the finger in x and y.
+const readSwipe = (log, up) => {
+  const s = []; let a = log[0]; for (const b of log.slice(1)) if (b[0] - a[0] >= 12 || b === log.at(-1)) { s.push([Math.max(8, b[0] - a[0]), b[1] - a[1], b[2] - a[2], b[0]]); a = b; }
+  const fast = q => Math.hypot(q[1], q[2]) / q[0], most = Math.max(0, ...s.map(fast)) * .38; let t = 0, x = 0, y = 0, end = 0; if (!most) return [0, 0];
+  for (let i = s.length; i--;) { const q = s[i]; if (fast(q) < most) continue; if (t && q[1] * x + q[2] * y < 0) break; t += q[0]; x += q[1]; y += q[2]; end ||= q[3]; }
+  const k = 1000 / Math.max(16, t) * Math.exp(-Math.max(0, up - end - 90) / 80); return [x * k, y * k];
+};
+const grab = e => { try { canvas.setPointerCapture(e.pointerId); } catch (_) { } swim = { f: e.pointerType === 'mouse' ? null : findAt(e.clientX, e.clientY, 22), v: [me.cx, me.cy], v0: [me.cx, me.cy], g: [me.cx, me.cy], id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, t: performance.now(), moved: false, path: [[e.timeStamp, e.clientX, e.clientY]], log: [[e.timeStamp, e.clientX, e.clientY]] }; };
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') { if (!mouse.on && !e.clientX && !e.clientY) return; mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = true; mouse.touch = false; start(); }
   follow(e);
@@ -618,7 +646,7 @@ const follow = e => {
     const x = e.clientX - s.x0, y = e.clientY - s.y0, l = Math.hypot(x, y), min = e.pointerType === 'mouse' ? 4 : 7;
     if (l > min) { s.moved = true; s.dx = x * (1 - min / l) * pull() * SIDE; s.dy = y * (1 - min / l) * pull(); }
   }
-  s.x = e.clientX; s.y = e.clientY; s.path.push([e.timeStamp, s.x, s.y]); while (s.path.length > 2 && e.timeStamp - s.path[0][0] > 90) s.path.shift();
+  s.x = e.clientX; s.y = e.clientY; s.log.push([e.timeStamp, s.x, s.y]); while (s.log.length > 2 && e.timeStamp - s.log[0][0] > 330) s.log.shift(); s.path.push([e.timeStamp, s.x, s.y]); while (s.path.length > 2 && e.timeStamp - s.path[0][0] > 90) s.path.shift();
 };
 canvas.addEventListener('pointerdown', e => {
   start();
@@ -667,11 +695,11 @@ function tap(x, y, f = findAt(x, y, 22)) {
 for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => {
   if (!swim || swim.id !== e.pointerId) return; const s = swim; swim = null;
   if (s.moved) {                                 // speed of the last part of the swipe; it fades if the finger stopped first
-    const a = s.path[0], b = s.path[s.path.length - 1], dt = Math.max(16, b[0] - a[0]) / 1000, k = pull() / dt * Math.exp(-Math.max(0, e.timeStamp - b[0] - 40) / 80) * lerp(.5, 1, clamp(Math.hypot(s.x - s.x0, s.y - s.y0) / 60));   // a very short swipe gives a small push
-    let vx = (a[1] - b[1]) * k * SIDE - s.dx * GLIDE, vy = (a[2] - b[2]) * k - s.dy * GLIDE;                   // the part of the swipe that is left goes into the glide
+    const f = readSwipe(s.log, e.timeStamp), k = pull() * lerp(.5, 1, clamp(Math.max(Math.hypot(s.x - s.x0, s.y - s.y0) / 60, Math.hypot(...f) / 900)));   // a very short swipe gives a small push, but not a quick flick
+    let vx = -f[0] * k * SIDE - s.dx * GLIDE, vy = -f[1] * k - s.dy * GLIDE;                   // the part of the swipe that is left goes into the glide
     const l = Math.hypot(vx, vy) || 1, along = (s.v0[0] * vx + s.v0[1] * vy) / l, more = Math.max(0, along) * .7 * Math.min(1, l / 60);     // a second swipe the same way adds to the first
     streak = along > 40 && along > .8 * Math.hypot(...s.v0) ? Math.min(STREAK, streak + 1) : 0;         // more swipes the same way raise the top speed, up to a limit
-    const top = topSpeed() * aside(vx, vy) * (1 + .15 * streak), v = top * Math.tanh((l + more) / top); [me.cx, me.cy] = stroke(s.v, vx / l * v, vy / l * v);
+    const top = topSpeed() * aside(vx, vy) * (1 + .15 * streak), v = Math.max(top * Math.tanh((l + more) / top), plus((s.g[0] * vx + s.g[1] * vy) / l, top * Math.tanh(l / top), top)); [me.cx, me.cy] = stroke(s.v, vx / l * v, vy / l * v);
     if (l > 40) { if (Math.abs(vx) > Math.abs(vy) * .8) whirl.add(Math.sign(vx) * Math.min(1, l / 110)); else whirl.n *= .6; }
   } else if (e.pointerType !== 'mouse' && t === 'pointerup' && performance.now() - s.t < 450) tap(s.x, s.y, s.f || undefined);
   else if (e.pointerType === 'mouse' && t === 'pointerup' && !findAt(s.x, s.y, 8)) { const n = performance.now() - s.t < 450 && fishAt(s.x, s.y); if (n) { if (me.d < REACH * .85) showHint(); else meet(n, s.x, s.y); } else if (me.d > REACH) poke(s.x, s.y); }
@@ -766,6 +794,53 @@ const PILE = [[8, 8, 0], [1, 5, -24], [15, 3, 31], [4, 15, 48], [14, 14, -40], [
 function sweep() { if (save.finds.some(r => r.out)) { save.finds = save.finds.filter(r => !r.out); store(); } }
 sweep();
 // A find is in the bag until you put it on the deck. t: the minute when it came to the deck (0: long ago).
+// The white of a page is never brighter than normal white, so on a sea with HDR light the buttons look dim. So with HDR, a bright copy lies exactly on top of the dive button, the bag, the number and the air.
+// The copy is a small canvas, and the points go into it directly. If a browser can not do that, the normal button is still there.
+// The air bubble at the top. FS_WATER2 draws it and bends the sea behind it. Here: where it is and how long. #air in index.html gives only the place.
+// When you breathe in, small bubbles appear at its left and right side and join its two ends. The meter grows when they join, not before.
+const lens = { on: 0, low: 0, at: [0, 0, 0, 1], list: new Float32Array(32), drops: [], next: 0, got: 1, air: 1, grow: 0, hit: 0, hitV: 0, box: null, t: 0, set(show, dt, under) {
+  const l = lens, touch = document.body.classList.contains('touch'), drops = l.drops, more = !under && !calm && touch; if (!more) { l.got = me.air; if (!under) drops.length = 0; }
+  if (more && me.air > .999 && !drops.length) l.got = 1; const want = Math.min(l.got, me.air); if (want < l.air) { l.air = want; l.grow = 0; } else { const n = Math.ceil(dt / .008), h = dt / n; for (let i = 0; i < n; i++) { l.grow += ((want - l.air) * 220 - l.grow * 26) * h; l.air += l.grow * h; } if (calm) l.air = want; } l.air = clamp(l.air);
+  { const n = Math.ceil(dt / .008), h = dt / n; for (let i = 0; i < n; i++) { l.hitV += (-l.hit * 620 - l.hitV * 13) * h; l.hit += l.hitV * h; } }      // it shakes a little when a bubble joins
+  if (more && (drops.length || l.air < .99)) show = true; l.on = touch ? clamp(l.on + (show ? dt : -dt) / .4) : 0; l.list.fill(0); if (!l.on) { l.box = null; drops.length = 0; l.air = l.got = me.air; return; }
+  if (!l.box || (l.t -= dt) < 0) { const a = $('air').getBoundingClientRect(), b = canvas.getBoundingClientRect(); l.box = [a.left + a.width / 2 - b.left, a.top + a.height / 2 - b.top, a.width]; l.t = 1; }
+  const [x, y, w] = l.box, s = .62 + .38 * Math.min(1, l.air * 4), L = (w - 20) * l.air * s / 2, wob = calm ? 0 : Math.sin(time * 3.3) * .018, R = 10 * s * (1 + wob + clamp(l.hit, -.12, .12)); l.at = [x / cw, 1 - y / ch, Math.max(0, L * (1 - wob * .5)), R]; l.low += ((me.air < .36 ? 1 : 0) - l.low) * ease(5, dt);
+  if (more && me.air < .99 && (l.next -= dt) < 0 && drops.length < 8) { l.next = .07 + Math.random() * .11; l.side = -(l.side || 1);      // from the left and from the right, in turn
+    drops.push({ side: Math.random() < .8 ? l.side : -l.side, x: 15 + Math.random() * 23, y: (Math.random() - .55) * 34, r: 1.4 + Math.random() ** 1.8 * 3.2, t: 0, T: .62 + Math.random() * .4, p: Math.random() * 6 }); }
+  for (let i = drops.length; i--;) { const b = drops[i]; b.t += dt / b.T; const e = Math.max(0, (b.t - .12) / .88) ** 2, px = b.side * (L + (R + b.x) * (1 - e)), py = b.y * (1 - e) + Math.sin(b.t * 9 + b.p) * 2 * (1 - e), r = Math.min(b.r, R * .62) * step(0, .22, b.t), gap = Math.hypot(px - clamp(px, -L, L), py) - R - r;
+    if (!b.in && gap < 0) { b.in = true; b.air = me.air; l.got = Math.max(l.got, me.air); l.hitV += .5 + b.r * .28; } if (b.t >= 1) { drops.splice(i, 1); continue; } l.list.set([px, py, r, 1 - step(0, 1, -gap / (r * 2 + .01))], i * 4); } } };
+const UI = (() => {
+  const half = new Uint16Array(4096), f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer); for (let i = 1; i < 4096; i++) { f32[0] = i / 2047; half[i] = Math.max(0, (u32[0] >> 13) - 0x1c000); }      // 0 to 2, as numbers with 16 bits
+  const D = Math.min(3, devicePixelRatio || 1), list = {}; let ok = null;
+  const put = o => { const W = o.c.width, H = o.c.height; if (!o.bits) return; dev_().queue.writeTexture({ texture: o.cx.getCurrentTexture() }, o.bits, { bytesPerRow: W * 8 }, [W, H]); };
+  const dev_ = () => GPU.dev, set = o => o.cx.configure({ device: dev_(), format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST, colorSpace: 'srgb', alphaMode: 'premultiplied', toneMapping: { mode: 'extended' } });
+  // css: the place. paint(g): draws the thing in normal colours; gain: how much brighter it becomes
+  const show = (name, css, w, h, gain, paint) => {
+    if (!gl.look.hdr || ok === false) return; let o = list[name]; const W = Math.round(w * D), H = Math.round(h * D);
+    try {
+      if (!o) { const c = document.createElement('canvas'); c.className = 'glow'; c.id = 'glow-' + name; c.setAttribute('aria-hidden', 'true'); c.style.cssText = css; $({ dive: 'hint', bag: 'bag', air: 'air' }[name]).after(c); o = list[name] = { c, cx: c.getContext('webgpu'), t: mk(1) }; }
+      if (o.c.width !== W || o.c.height !== H || !o.on) { o.c.width = o.t.width = W; o.c.height = o.t.height = H; o.c.style.width = w + 'px'; o.c.style.height = h + 'px'; set(o); o.on = true; }
+      const g = o.g ||= o.t.getContext('2d', { willReadFrequently: true }); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; g.save(); paint(g); g.restore();
+      const s = g.getImageData(0, 0, W, H).data, b = o.bits?.length === s.length ? o.bits : o.bits = new Uint16Array(s.length); for (let i = 0; i < s.length; i += 4) { const a = s[i + 3], k = a / 65025 * gain * 2047; b[i] = half[s[i] * k | 0]; b[i + 1] = half[s[i + 1] * k | 0]; b[i + 2] = half[s[i + 2] * k | 0]; b[i + 3] = half[a / 255 * 2047 | 0]; }
+      if (ok === null) { ok = true; dev_().pushErrorScope('validation'); put(o); dev_().popErrorScope().then(e => { if (e) { ok = false; console.warn(e.message); for (const k in list) list[k].c.remove(); } document.body.classList.toggle('bright', !e); }); } else put(o);
+    } catch (e) { ok = false; console.warn(e); for (const k in list) list[k].c.remove(); document.body.classList.remove('bright'); }
+  };
+  const pic = svg => new Promise((yes, no) => { const i = new Image(); i.onload = () => yes(i); i.onerror = no; i.src = 'data:image/svg+xml,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')); });
+  let arrow = null, sack = null, was = '';
+  const dive_ = async () => { if (!TOUCH_()) return; arrow ||= await pic(document.querySelector('#hint .finger').outerHTML.replace('class="finger"', 'fill="none" stroke="#f6fffb" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"')); show('dive', '', 84, 84, 1.5, g => { g.globalAlpha = .95; g.drawImage(arrow, 0, 0, 84, 84); }); };
+  const TOUCH_ = () => document.documentElement.classList.contains('touch') || document.body.classList.contains('touch');
+  const bag_ = async () => { if ($('bag').hidden) return; const few = [...$('last').querySelectorAll('canvas')], n = $('total'); if (!few.length) sack ||= await pic(BAG.replace('<svg ', '<svg width="56" height="56" ')); const box = $('bag').getBoundingClientRect(), at = $('last').getBoundingClientRect(), to = n.getBoundingClientRect(), st = getComputedStyle(n);
+    show('bag', '', 130, 60, 1.45, g => { const x = at.left - box.left, y = at.top - box.top; if (!few.length) g.drawImage(sack, x, y, 56, 56);
+      for (const c of few) { g.save(); g.translate(x + parseFloat(c.style.left) + 20, y + parseFloat(c.style.top) + 20); g.rotate(parseFloat(c.style.transform.slice(7)) * Math.PI / 180); g.drawImage(c, -20, -20, 40, 40); g.restore(); }
+      if (n.textContent) { g.font = `400 ${st.fontSize} ${st.fontFamily}`; g.textBaseline = 'middle'; g.fillStyle = '#ffffffd8'; g.shadowColor = '#00000050'; g.shadowBlur = 4 * D; g.fillText(n.textContent, to.left - box.left, to.top - box.top + to.height / 2 + .5); } }); };
+  const air_ = (v, on) => { const o = list.air; if (o) o.c.style.opacity = on ? 1 : 0; if (!on || !TOUCH_()) return; const w = Math.min(cw * .32, 190), key = `${v.toFixed(2)} ${w} ${v < .36}`; if (key === was && o?.on) return; was = key;
+    show('air', '', w, 24, 1.5, g => { const k = .62 + .38 * Math.min(1, v * 4), L = (20 + (w - 20) * v) * k, h = 20 * k, x = (w - L) / 2, y = 12 - h / 2, low = v < .36; g.beginPath(); g.roundRect(x + .5, y + .5, L - 1, h - 1, h / 2); g.strokeStyle = low ? '#fff0b8d8' : '#ffffffc8'; g.lineWidth = 1.2; g.stroke(); g.fillStyle = low ? '#fff0c0' : '#fff'; g.beginPath(); g.ellipse(x + 13 * k, y + 5.4 * k, 5 * k, 1.7 * k, 0, 0, 7); g.fill(); if (L > 60) { const q = g.createLinearGradient(x + 24, 0, x + L - 18, 0); q.addColorStop(0, low ? '#fff0c0d0' : '#ffffffd0'); q.addColorStop(1, '#ffffff00'); g.fillStyle = q; g.fillRect(x + 24, y + 3.6, L - 42, 1.8); } }); };
+  const all = again => { if (!gl.look.hdr) { document.body.classList.remove('bright'); for (const k in list) { list[k].c.style.display = 'none'; list[k].on = false; } was = ''; return; } if (ok) document.body.classList.add('bright'); for (const k in list) { list[k].c.style.display = ''; if (again) list[k].on = false; } was = ''; dive_().catch(() => 0); bag_().catch(() => 0); };
+  setInterval(() => { if (document.hidden || !gl.look.hdr || !ok) return; try { for (const k of ['dive', 'bag']) if (list[k]?.on) put(list[k]); } catch (_) { } }, 3000);      // so a change of the light of the screen reaches them too
+  document.fonts?.ready.then(() => all()); addEventListener('resize', () => setTimeout(all, 300));
+  relight = () => all(true);
+  return { all, bag: () => bag_().catch(() => 0), air: air_, list };
+})();
 const inBag = () => save.finds.filter(r => r.t == null);
 if (!save.deck) { save.deck = 1; for (const r of save.finds) r.t = 0; store(); }   // finds from before there was a deck are dry already
 // The button when there are no finds: a small dive bag, only a white outline
@@ -775,7 +850,7 @@ function bag(bump) {
   $('last').replaceChildren(...few.map((r, i) => { const c = mk(128), [x, y, turn] = PILE[few.length - 1 - i]; c.getContext('2d').drawImage(thumb(r), 0, 0); c.style.left = x + 'px'; c.style.top = y + 'px'; c.style.transform = `rotate(${turn}deg)`; return c; }));
   if (!few.length) $('last').innerHTML = BAG;
   $('total').textContent = few.length ? now.length : '';
-  $('bag').setAttribute('aria-label', few.length ? `Open your bag: ${now.length}` : 'Open your bag');
+  $('bag').setAttribute('aria-label', few.length ? `Open your bag: ${now.length}` : 'Open your bag'); UI.bag();
   if (bump && !calm && few.length) $('last').lastChild.animate([{ scale: 1 }, { scale: 1.25 }, { scale: 1 }], 320);
 }
 bag();
@@ -843,23 +918,25 @@ addEventListener('keydown', e => {
 
 // ---------- sound ----------
 let ac, master, lapGain, crackGain, humGain, noise, loops = 0, bites = [], nextBite = 0, farBite = 2;
-const toBuffer = d => { const b = ac.createBuffer(1, d.length, ac.sampleRate); b.getChannelData(0).set(d); return b; };
+const toBuffer = d => { const b = ac.createBuffer(1, d.length, RATE); b.getChannelData(0).set(d); return b; };
 // You hear a parrotfish bite: louder when it is near and you are deep, from its side of the screen, duller when it is far away
 function crunch(dx, dist) {
   if (!ac || !save.sound || !bites.length || ac.state !== 'running') return; const t = ac.currentTime, loud = .5 * me.d ** 1.5 * Math.exp(-dist / 330); if (loud < .012 || t < nextBite) return; nextBite = t + .7 + Math.random() * 1.8;
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = bites[Math.random() * bites.length | 0]; s.playbackRate.value = .85 + Math.random() * .35; f.type = 'lowpass'; f.frequency.value = lerp(1500, 7500, Math.exp(-dist / 380)); g.gain.value = loud * (.7 + Math.random() * .5);
   s.connect(f).connect(g); if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = clamp(dx / 420, -.8, .8); g.connect(p).connect(master); } else g.connect(master); s.start();
 }
+let glow = 0;      // 1 to 2, more when you are deep: the bubbles and bits in front of the water get HDR light, the same as the water
+const RATE = 48000, early = {}, tone = k => { const d = early[k]; if (k === 'crunch') return d?.pop() || SOUND[k](RATE); delete early[k]; return d || SOUND[k](RATE); };      // the sounds that are ready before the start
 function audio() {
   try {
     if (!ac) {
       if (!save.sound) return; ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination);
       noise = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate); const n = noise.getChannelData(0); let b = 0; for (let i = 0; i < n.length; i++) { b = b * .97 + (Math.random() * 2 - 1) * .1; n[i] = b * 1.6; } for (let i = 0; i < 4000; i++) n[i] = lerp(n[n.length - 4000 + i], n[i], i / 4000);
       // The surface and the bottom each have their own quiet sound; the depth moves you from one to the other. They are made one after the other, so the game does not stop for it.
-      const loop = make => { const v = ac.createGain(); v.gain.value = 0; v.connect(master); setTimeout(() => { const s = ac.createBufferSource(); s.buffer = toBuffer(make(ac.sampleRate)); s.loop = true; s.connect(v); s.start(); }, 60 * ++loops); return v; };
-      lapGain = loop(SOUND.lap); crackGain = loop(SOUND.crackle);
+      const loop = make => { const v = ac.createGain(); v.gain.value = 0; v.connect(master); setTimeout(() => { const s = ac.createBufferSource(); s.buffer = toBuffer(tone(make)); s.loop = true; s.connect(v); s.start(); }, 60 * ++loops); return v; };
+      lapGain = loop('lap'); crackGain = loop('crackle');
       { const s = ac.createBufferSource(), f = ac.createBiquadFilter(); humGain = ac.createGain(); humGain.gain.value = 0; s.buffer = noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 170; s.connect(f).connect(humGain).connect(master); s.start(); }
-      for (let i = 0; i < 7; i++) setTimeout(() => bites.push(toBuffer(SOUND.crunch(ac.sampleRate))), 200 + i * 40);
+      for (let i = 0; i < 7; i++) setTimeout(() => bites.push(toBuffer(tone('crunch'))), 200 + i * 40);
     }
     ac.resume(); master.gain.setTargetAtTime(save.sound ? .5 : 0, ac.currentTime, .3);
   } catch (e) { }
@@ -880,18 +957,15 @@ const D = { x: cw / 2, y: ch / 2, vx: 0, vy: 0, s: 0, sv: 0, a: 0 };   // mouse 
 const HAZE = [[[.60, .84, .91], [.36, .80, .90], [.42, .76, .80]], [[.16, .54, .72], [.06, .50, .70], [.07, .36, .50]]];   // far water in the morning, at midday and in the evening: near the middle, and at the edge
 // The phone draws a soft gradient at the top of the screen, in the colour of the page. So the page gets the average colour of the top strip of the picture: cloud shadows, reefs, sand and sun rays all count.
 // The strip is made small on the graphics chip and comes back some frames later, so the game never waits for it.
-const EW = 64, EH = 8, edge = { at: 0, now: [75, 188, 198], sea: null, to: null, sync: null, fbo: gl.createFramebuffer(), rb: gl.createRenderbuffer(), pbo: gl.createBuffer(), px: new Uint8Array(EW * EH * 4) };
+const EW = 64, EH = 8, edge = { at: 0, now: [75, 188, 198], sea: null, to: null, sync: null, fbo: gl.createFramebuffer(), rb: gl.createRenderbuffer(), px: null, gone: false };
 gl.bindRenderbuffer(gl.RENDERBUFFER, edge.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, EW, EH); gl.bindFramebuffer(gl.FRAMEBUFFER, edge.fbo); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, edge.rb); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-gl.bindBuffer(gl.PIXEL_PACK_BUFFER, edge.pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, edge.px.length, gl.STREAM_READ); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
 function edgeRead() {   // directly after the picture is ready
-  if (edge.sync) { if (--edge.wait > 0) return;      // ask only after some frames: each question makes the phone wait
-    const r = gl.clientWaitSync(edge.sync, 0, 0); if (r === gl.TIMEOUT_EXPIRED) { edge.wait = 4; return; } gl.deleteSync(edge.sync); edge.sync = null; if (r === gl.WAIT_FAILED) return;
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, edge.pbo); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, edge.px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    const c = [0, 0, 0], n = EW * EH; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) c[k] += edge.px[i * 4 + k] / n; edge.to = c; if (!edge.sea) edge.sea = c;
+  if (edge.sync) { if (edge.gone) edge.sync = null; if (!edge.px) return; edge.sync = null;
+    const c = [0, 0, 0], n = EW * EH; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) c[k] += edge.px[i * 4 + k] / n; edge.to = c; if (!edge.sea) edge.sea = c; edge.px = null;
   } else if (time > edge.at || edge.at > time + 1) {
     edge.at = time + .22; const high = Math.min(RH, Math.max(8, RH * 60 / innerHeight | 0));
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, edge.fbo); gl.blitFramebuffer(0, RH - high, RW, RH, 0, 0, EW, EH, gl.COLOR_BUFFER_BIT, gl.LINEAR);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, edge.fbo); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, edge.pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, edge.px.length, gl.STREAM_READ); gl.readPixels(0, 0, EW, EH, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); edge.wait = 7; edge.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, edge.fbo); edge.gone = false; edge.px = null; edge.sync = gl.readLater(0, 0, EW, EH).then(px => { edge.px = px; }, () => { edge.gone = true; }); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (edge.sea) { edge.sea = edge.sea.map((v, i) => lerp(v, edge.to[i], .7)); edgeColour(edge.sea); }   // small steps, so it does not flicker
   }
 }
@@ -950,16 +1024,16 @@ function update(dt) {
   const ff = Math.hypot(fx, fy), rest = swim && performance.now() - swim.t > 260; if (held) swim.still = ff < 12 ? (swim.still || 0) + dt : 0;
   for (let i = 0; i < steps; i++) {
     if (held) {
-      const v = swim.v, l = Math.hypot(v[0], v[1]), way = l > 1 && ff > 12 ? (fx * v[0] + fy * v[1]) / (l * ff) : 1, g = Math.exp(-(swim.still > .16 ? 2.4 : GLIDE) * h); v[0] *= g; v[1] *= g;
+      const v = swim.v, l = Math.hypot(v[0], v[1]), way = l > 1 && ff > 12 ? (fx * v[0] + fy * v[1]) / (l * ff) : 1, g = Math.exp(-(swim.still > .16 ? 2.4 : GLIDE) * h); v[0] *= g; v[1] *= g; swim.g[0] *= g; swim.g[1] *= g;
       if (way < 0) { const ux = fx / ff, uy = fy / ff, on = (v[0] * ux + v[1] * uy) * (1 - Math.exp(-5.2 * step(0, .35, -way) * h)); v[0] -= ux * on; v[1] -= uy * on; }      // only the part of the glide that goes against the finger is slowed
-      { const x = fx - swim.dx * FLOW * .72, y = fy - swim.dy * FLOW, l = Math.hypot(x, y), T = topSpeed() * .72, k = l > 1 ? T * Math.tanh(l / T) / l : 1; [me.cx, me.cy] = join(v, x * k, y * k); }      // a very fast finger does not throw you: the water gives way
+      { const x = fx - swim.dx * FLOW * .72, y = fy - swim.dy * FLOW, l = Math.hypot(x, y), T = topSpeed() * .72, k = l > 1 ? T * Math.tanh(l / T) / l : 1; [me.cx, me.cy] = join(v, x * k, y * k, swim.g, topSpeed() * aside(x, y) * (1 + .15 * streak)); }      // a very fast finger does not throw you: the water gives way
     }
     else if (ax || ay) { const fade = Math.exp(-GLIDE * 1.3 * h); if (ax) me.cx += (ax * sp * .72 - me.cx) * ease(1.7, h); else me.cx *= fade; if (ay) me.cy += (ay * sp - me.cy) * ease(2.6, h); else me.cy *= fade; }
     else { const g = Math.exp(-(rest ? 2.4 : GLIDE) * h); me.cx *= g; me.cy *= g; if (twist.on) { const g = Math.exp(-4 * h); me.cx *= g; me.cy *= g; } }      // glide; a finger that rests on the water slows you softly
     // The push itself starts and ends softly, so a turn in the opposite direction has no jolt.
     me.qx += ((me.cx - me.px) * SX * SX - 2 * SX * me.qx) * h; me.qy += ((me.cy - me.py) * SOFT * SOFT - 2 * SOFT * me.qy) * h; me.px += me.qx * h; me.py += me.qy * h;
     if (held) { const r = Math.hypot(swim.dx, swim.dy); if (r > .01) { const k = Math.max(0, 1 + (swim.dx * me.px + swim.dy * me.py) * h / (r * r)); swim.dx *= k; swim.dy *= k; }      // what is left of the stroke. A glide to the side of the stroke is not a mistake: nothing pulls it back
-      const v = swim.v; if (Math.hypot(me.px, me.py) > Math.hypot(v[0], v[1])) { const e = ease(34, h); v[0] += (me.px - v[0]) * e; v[1] += (me.py - v[1]) * e; } } else if (swim) { swim.v[0] = me.cx; swim.v[1] = me.cy; }
+      const v = swim.v; if (Math.hypot(me.px, me.py) > Math.hypot(v[0], v[1])) { const e = ease(34, h); v[0] += (me.px - v[0]) * e; v[1] += (me.py - v[1]) * e; } } else if (swim) { swim.g[0] = swim.v[0] = me.cx; swim.g[1] = swim.v[1] = me.cy; }
     gx += me.px * h; gy += me.py * h;
   }
   { const w = swellAt(me.x, me.y) * lerp(9, 5, me.d), by = w - swell.me; swell.me = w; me.x = wrap(me.x + swell.x * by); me.y = wrap(me.y + swell.y * by); }   // the swell moves you too
@@ -970,7 +1044,7 @@ function update(dt) {
     const go = Math.hypot(me.px, me.py), off = Math.atan2(me.px, -me.py), want = playing && (!busy || more > .02 && Math.sign(off) === Math.sign(whirl.n)) && !calm && view.on && !twist.on && Math.abs(twist.v) < .06 ? clamp(soften(off) * .65 * quick, -TURN * quick, TURN * quick) * step(30, lerp(170, 105, me.d), go) * (busy ? more : 1) : 0;      // with many side strokes the turn goes on while your finger swims
     view.spin += (want - view.spin) * ease((Math.abs(want) < Math.abs(view.spin) ? 3.6 : 2.2) * quick, dt); twistNow(); { const n = Math.ceil(dt / .006), h = dt / n; twist.by = 0; for (let i = 0; i < n; i++) { if (twist.on) twist.v += (clamp(twist.left * 6.5, -3.4, 3.4) - twist.v) * ease(24, h); else twist.v *= Math.exp(-5.2 * h); twist.by += twist.v * h; twist.left -= twist.on ? twist.v * h : 0; } if (Math.abs(twist.v) < .002) twist.v = 0; }
     const t = view.spin * dt + twist.by, c = Math.cos(t), n = Math.sin(t); view.a += t; view.c = Math.cos(view.a); view.s = Math.sin(view.a);
-    if (swim) { const v = swim.v, x = v[0], y = v[1]; v[0] = x * c + y * n; v[1] = y * c - x * n; }
+    if (swim) for (const v of [swim.v, swim.g, swim.v0]) { const x = v[0], y = v[1]; v[0] = x * c + y * n; v[1] = y * c - x * n; }
     for (const k of ['p', 'q', 'c']) { const x = me[k + 'x'], y = me[k + 'y']; me[k + 'x'] = x * c + y * n; me[k + 'y'] = y * c - x * n; } }
   const v = Math.hypot(me.vx, me.vy); if (v > 14) { let da = Math.atan2(me.vy, me.vx) - me.head; da = Math.atan2(Math.sin(da), Math.cos(da)); me.head += da * ease(1.8, dt); } me.kick += dt * (2 + Math.min(v, 330) * .03 + (wantDive && me.d < .9 ? 4 : 0));
   // Uncover with the mouse
@@ -1010,7 +1084,11 @@ function update(dt) {
   for (const b of silt) { b.t += dt / b.T; b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 1 - .9 * dt; b.vy *= 1 - .9 * dt; b.rot += b.w * dt; } for (let i = silt.length; i--;) if (silt[i].t > 1) silt.splice(i, 1);
   // Sand puffs and bubbles
   for (const b of bits) { b.t += dt / b.T; b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 1 - 2.4 * dt; b.vy *= 1 - 2.4 * dt; } for (let i = bits.length; i--;) if (bits[i].t > 1) bits.splice(i, 1);
-  if (under && Math.random() < dt * (wantDive ? 1.1 : 6.5)) bubble(...toWorld((Math.random() - .5) * (wantDive ? 24 : 56), 40 + Math.random() * 26), wantDive ? 0 : clamp(1.15 - me.d, .15, 1));
+  // lungs.full: the air that you used and did not breathe out yet, in puffs (LUNG: a full breath). Down there a few small bubbles take a little of it. On the way up all the rest comes out, spread over the time to the surface.
+  // So a short dive gives a few bubbles and a long dive many. If you turn back before the surface, what came out is gone, and only the air that you use after that comes out later.
+  if (under) lungs.full += dt / BREATH * LUNG;
+  if (wantDive) { if (under && Math.random() < dt * 1.1) { lungs.full = Math.max(0, lungs.full - .12); bubble(...toWorld((Math.random() - .5) * 24, 40 + Math.random() * 26), 0); } }
+  else if (lungs.full > 0) { const left = Math.max(.25, far_ / 1.25 * Math.log(Math.max(me.d, .01) / .16)); lungs.next -= dt * Math.max(lungs.full, .6) / left; if (lungs.next <= 0) { lungs.next += .6 + Math.random() * .8; if (lungs.full > .35) bubble(...toWorld((Math.random() - .5) * 56, 40 + Math.random() * 26), clamp(1.15 - me.d, .15, 1)); lungs.full = Math.max(0, lungs.full - 1); } }
   // A clump pulls in small bubbles near it, and sometimes loses some
   for (const c of bubbles) if (c.wob >= 1 && c.t > 0) {
     if (!c.split && c.t > c.p % 1 * .4 + .3) { c.split = true; const a0 = Math.random() * TAU; for (let i = 2 + Math.random() * 4 | 0; i--;) { const a = a0 + (Math.random() - .5) * 2.4, go = 16 + Math.random() * 30; putBubble(c.x + Math.cos(a) * c.r * .5, c.y + Math.sin(a) * c.r * .5, .7 + Math.random() ** 1.6 * 2.2, 2, { t: c.t, v: c.v * (.9 + Math.random() * .15), flat: .92 + Math.random() * .08, wob: .2 + Math.random() * .3, zig: 26, vx: c.vx + Math.cos(a) * go, vy: c.vy + Math.sin(a) * go, fresh: .35, mx: c.mx, my: c.my }); } }
@@ -1027,7 +1105,7 @@ function update(dt) {
   if (fast > 40) D.a = Math.atan2(D.vy, D.vx);
   for (let i = 0, n = Math.ceil(dt / .008), h = dt / n; i < n; i++) { D.sv += ((to - D.s) * 420 - D.sv * 30) * h; D.s += D.sv * h; }          // soft like jelly: it stretches, and wobbles when it stops
   { const st = clamp(D.s, -.35, .6), an = D.a; $('ball').style.transform = `rotate(${an}rad) scale(${1 + st},${1 - st * .7}) rotate(${-an}rad)`; }
-  const showAir = playing && (under || me.air < .999); $('air').classList.toggle('on', showAir); if (!mouse.touch) { $('dotair').style.opacity = showAir ? 1 : 0; $('ring').style.strokeDashoffset = (100 - me.air * 100).toFixed(1); } document.body.classList.toggle('low', me.air < .36); $('airbar').style.setProperty('--air', me.air.toFixed(3));
+  const showAir = playing && (under || me.air < .999); $('air').classList.toggle('on', showAir); if (!mouse.touch) { $('dotair').style.opacity = showAir ? 1 : 0; $('ring').style.strokeDashoffset = (100 - me.air * 100).toFixed(1); } document.body.classList.toggle('low', me.air < .36); lens.set(showAir, dt, under);
   if (ac && humGain) {
     const t = ac.currentTime, reef = step(700, 150, reefNear()); lapGain.gain.setTargetAtTime(.55 * (1 - step(.05, .8, me.d)) ** 1.5, t, .15); crackGain.gain.setTargetAtTime(me.d * lerp(.14, .42, reef), t, .25); humGain.gain.setTargetAtTime(me.d * .10, t, .3);
     farBite -= dt * me.d; if (farBite < 0) { farBite = lerp(5, 1.8, reef) * (.5 + Math.random()); crunch((Math.random() - .5) * 700, lerp(900, 420, reef) * (.8 + Math.random() * .5)); }      // others eat farther away, where you do not see them
@@ -1086,7 +1164,7 @@ function render() {
     for (const g of groups) { gl.uniform4f(u.cell, g.m.cell[0], g.m.cell[1], 1 / flat_.n, g.m.r * 1.04); for (let i = 0; i < 7; i++) gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, 112, g.first * 112 + i * 16); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, g.n); } gl.bindVertexArray(null); };
   // o: seen from the sun, for the shadow picture
   const drawRock = (o, part) => { const pr = part === undefined ? pRock : pRockFade, u = pr.u, cast = o ? 1 : 0, far = o || (part !== undefined ? part > 1 : pRockFade ? rockIn < .5 : me.d < .3) ? 16 : 0, c = o || me, reach = cast ? sd * .71 + 60 : 0; gl.useProgram(pr.p); light(u); if (part !== undefined) { gl.uniform1f(u.part_, part); gl.uniform2f(u.spot, me.x, me.y); } if (o) { gl.uniform2f(u.sview, ...o.sv); gl.uniform2f(u.scast, ...o.sc); } gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, cast ? 1 : view.c, cast ? 0 : view.s); gl.uniform1f(u.eye, eye()); gl.uniform1f(u.sunview, cast); gl.uniform1f(u.morph, far || pRockFade ? 0 : 1 - step(.3, .85, me.d)); gl.uniform1i(u.RA, 30); gl.uniform1i(u.RB, 31); gl.uniform1i(u.READY, 7); gl.uniform2f(u.near_, step(.2, .85, me.d), window.ROCKMAP === 0 ? 0 : window.WALLS === 0 ? 1 : 2); gl.uniform1i(u.CRAG, 23); gl.uniform1i(u.SKIN, 14); gl.uniform1i(u.BUMP, 15); gl.uniform1i(u.ROCKS, 12); gl.uniform3f(u.toSun, ...SUNDIR); gl.uniform3fv(u.pale, PALE);
-    slots.forEach((s, k) => { if (!s || !s.stone) return; const x = near((k % ACROSS + .5) * SIZE, c.x) - SIZE / 2, y = near(((k / ACROSS | 0) + .5) * SIZE, c.y) - SIZE / 2, B = SIZE / 4; let from = -1, n = 0, on = false; const go = () => { if (!n) return; if (!on) { on = true; gl.bindVertexArray(s.stone.va); gl.uniform2f(u.at, x, y); gl.uniform2f(u.sea, k % ACROSS * SIZE, (k / ACROSS | 0) * SIZE); gl.uniform2f(u.org, k % 2 * SIZE, (k / ACROSS & 1) * SIZE); } gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4); n = 0; };
+    slots.forEach((s, k) => { if (!s || !s.stone) return; const x = near((k % ACROSS + .5) * SIZE, c.x) - SIZE / 2, y = near(((k / ACROSS | 0) + .5) * SIZE, c.y) - SIZE / 2, B = SIZE / 4; let from = -1, n = 0, on = false; const go = () => { if (!n) return; if (!on) { on = true; gl.bindVertexArray(s.stone.va); gl.uniform2f(u.at, Math.round(x * 1024) / 1024, Math.round(y * 1024) / 1024); /* so two pieces of the reef meet exactly */ gl.uniform2f(u.sea, k % ACROSS * SIZE, (k / ACROSS | 0) * SIZE); gl.uniform2f(u.org, k % 2 * SIZE, (k / ACROSS & 1) * SIZE); } gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4); n = 0; };
       for (let i = 0; i < 16; i++) { const a = x + (i % 4 + .5) * B, b = y + ((i >> 2) + .5) * B, g = cast ? 0 : B / 2 * (Math.abs(view.c) + Math.abs(view.s)) + 8, see = cast ? Math.abs(a) < reach && Math.abs(b) < reach : Math.abs(a * view.c + b * view.s) < vw / 2 + g && Math.abs(b * view.c - a * view.s) < vh / 2 + g; if (see) { if (!n) from = s.stone.ranges[(i + far) * 2]; n += s.stone.ranges[(i + far) * 2 + 1]; if (!cast) rocks_++; } else go(); } go(); }); gl.bindVertexArray(null); };
   keepFloor(vw, vh); paintGround(vw, vh); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
   const dawn = !sun3.sv || (Math.hypot(near(me.x, sun3.x), near(me.y, sun3.y)) > 118 || need > sun3.sv[0]), PARTS = 8;      // dawn: the picture in use does not fit any more, so make a new one at once
@@ -1099,7 +1177,7 @@ function render() {
   let low_ = 0; const flush = () => { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); if (!count) return; send();
     let runs = []; for (let i = 0; i < count; i++) { const k = only[buf[i * F + 13]] || pSpr, e = runs[runs.length - 1]; if (e && e.k === k) e.n++; else runs.push({ k, first: i, n: 1 }); } if (runs.length > 7) runs = [{ k: pSpr, first: 0, n: count }];      // things of one kind that lie together
     const from = i => { for (let j = 0; j < 5; j++) gl.vertexAttribPointer(j, 4, gl.FLOAT, false, F * 4, (i * F + j * 4) * 4); };
-    for (const q of runs) { gl.useProgram(q.k.p); u = q.k.u; gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.eye, eye()); gl.uniform1i(u.A, 1); gl.uniform1i(u.B, 2); gl.uniform1i(u.R, 4); gl.uniform1i(u.FC, 9); gl.uniform1i(u.FN, 10); gl.uniform1i(u.FP, 11); gl.uniform1f(u.below, low_); gl.uniform3f(u.toSun, ...SUNDIR); gl.uniform1f(u.time, calm ? 0 : time); gl.uniform3fv(u.pale, PALE);
+    for (const q of runs) { gl.useProgram(q.k.p); u = q.k.u; gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.eye, eye()); gl.uniform1i(u.A, 1); gl.uniform1i(u.B, 2); gl.uniform1i(u.R, 4); gl.uniform1i(u.FC, 9); gl.uniform1i(u.FN, 10); gl.uniform1i(u.FP, 11); gl.uniform1f(u.below, low_); gl.uniform1f(u.hdr, glow); gl.uniform3f(u.toSun, ...SUNDIR); gl.uniform1f(u.time, calm ? 0 : time); gl.uniform3fv(u.pale, PALE);
       if (q.first) from(q.first); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, q.n); } if (runs.length > 1) from(0); count = 0; };
   const see = (o, r) => { o.sx = near(o.x, me.x); o.sy = near(o.y, me.y); return Math.abs(o.sx * view.c + o.sy * view.s) < vw / 2 + r && Math.abs(o.sy * view.c - o.sx * view.s) < vh / 2 + r; };
   const shadow = (x, y, w, h, cell, a, rot, k, p, t, lift, soft, dust = 0) => quad(x + SUN[0] * lift, y + SUN[1] * lift, w, h, cell, -soft, 0, dust, a, rot, k, p, t);
@@ -1139,7 +1217,7 @@ function render() {
   low_ = 1; flush(); low_ = 0;   // things on the floor are always below the corals
   gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); drawPics(seen); drawSome(null, 'net', seen); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.colorMask(true, true, true, true); gl.disable(gl.DEPTH_TEST);
   // Smooth edges; then the large buffer is free, so the phone never has to keep it
-  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msFbo); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, sceneFbo); gl.blitFramebuffer(0, 0, RW, RH, 0, 0, RW, RH, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
+  gl.endPass();      // the 4 points of each pixel become one, in sceneTex
   // What moves by itself in the water is new in each picture, at the place where it is now: finds that fall, the animals, the clouds of sand, the floating bits and your own shadow
   count = 0;
   for (const f of finds) if (f.fall && see(f, 400) && surge(f, 12 * (1 - f.fall.t))) {   // dropped finds float down: they swing from side to side and turn slowly
@@ -1165,12 +1243,12 @@ function render() {
   gl.disable(gl.BLEND); gl.bindVertexArray(empty); gl.activeTexture(gl.TEXTURE5); gl.generateMipmap(gl.TEXTURE_2D); }
   gl.disable(gl.BLEND); gl.bindVertexArray(empty);
   vw /= more; vh /= more;   // from here on: only the screen
-  gl.bindFramebuffer(gl.FRAMEBUFFER, beamFbo); gl.viewport(0, 0, BW, BH); gl.useProgram(pBeam.p); u = pBeam.u; { const q = Math.hypot(vw, vh) * lerp(.05, .62, light_.low) / light_.len; gl.uniform1i(u.many, sunShafts(vw, vh, q)); gl.uniform4fv(u['shafts[0]'], shafts); gl.uniform4fv(u['swing[0]'], swing); gl.uniform1f(u.time, calm ? 0 : time); gl.uniform3f(u.lean, SUN[0] * q, SUN[1] * q, light_.low); } gl.uniform1i(u.R, 4); gl.uniform2f(u.air, air.x, air.y); gl.uniform1i(u.map, 0); gl.uniform4f(u.fall, more, relief(), me.deep, 0); gl.uniform1i(u.L, 5); gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.drawArrays(gl.TRIANGLES, 0, 3);
-  const cheap = window.WET !== 0, long_ = blurs; for (const step_ of cheap ? [0, 1] : [2]) { const pr = [pWet, pWater2, pWater][step_]; blurs = long_; gl.bindFramebuffer(gl.FRAMEBUFFER, step_ ? null : wetFbo); if (step_) gl.viewport(0, 0, RW, RH); else gl.viewport(0, 0, RW + 1 >> 1, RH + 1 >> 1); gl.useProgram(pr.p); u = pr.u; gl.uniform1i(u.W0, 18); gl.uniform1i(u.W1, 19);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, beamFbo); gl.invalidateFramebuffer(gl.FRAMEBUFFER, []); gl.viewport(0, 0, BW, BH); gl.useProgram(pBeam.p); u = pBeam.u; { const q = Math.hypot(vw, vh) * lerp(.05, .62, light_.low) / light_.len; gl.uniform1i(u.many, sunShafts(vw, vh, q)); gl.uniform4fv(u['shafts[0]'], shafts); gl.uniform4fv(u['swing[0]'], swing); gl.uniform1f(u.time, calm ? 0 : time); gl.uniform3f(u.lean, SUN[0] * q, SUN[1] * q, light_.low); } gl.uniform1i(u.R, 4); gl.uniform2f(u.air, air.x, air.y); gl.uniform1i(u.map, 0); gl.uniform4f(u.fall, more, relief(), me.deep, 0); gl.uniform1i(u.L, 5); gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const cheap = window.WET !== 0, long_ = blurs; for (const step_ of cheap ? [0, 1] : [2]) { const pr = [pWet, pWater2, pWater][step_]; blurs = long_; gl.bindFramebuffer(gl.FRAMEBUFFER, step_ ? null : wetFbo); gl.invalidateFramebuffer(gl.FRAMEBUFFER, []); if (step_) gl.viewport(0, 0, RW, RH); else gl.viewport(0, 0, RW + 1 >> 1, RH + 1 >> 1); gl.useProgram(pr.p); u = pr.u; gl.uniform1i(u.W0, 18); gl.uniform1i(u.W1, 19);
   gl.uniform1i(u.R, 4); gl.uniform2f(u.place, place.x - swell.x * swell.me * 1.2, place.y - swell.y * swell.me * 1.2); gl.uniform4f(u.fall, more, relief(), me.deep, 0); gl.uniform1i(u.map, 0); gl.uniform1i(u.S, 3); gl.uniform1i(u.L, 5);  gl.uniform1i(u.B, 8); gl.uniform1f(u.loft, loft); gl.uniform1f(u.smooth_, step(.05, .30, loft / eye())); gl.uniform1i(u.D, 17); gl.uniform1i(u.F, 27); gl.uniform1i(u.FH, 28); gl.uniform1f(u.shoal, shoal ? 1 : 0); gl.uniform1f(u.silty, dusty ? 1 : 0); gl.uniform1i(u.SH, 29); gl.uniform1f(u.shady, shady ? 1 : 0); { const o = lerp(150, 56, me.d); gl.uniform4f(u.you, o * SUN[0], o * SUN[1], lerp(120, 92, me.d), Math.sin(me.kick) * .05); }; gl.uniform1f(u.blur, .7); { const b = before_, w = b && b.was, on = w ? window.BLUR ?? 1 : 0;      // motion blur as with a film camera: the shutter is open for half of the time between two pictures (180 degrees), so it follows the real frame rate
     const gx = on ? near(me.x, w.x) : 0, gy = on ? near(me.y, w.y) : 0; const mx = (gx * view.c + gy * view.s) / vw * more * on, my = -(gy * view.c - gx * view.s) / vh * more * on, mt = on ? (view.s * w.c - view.c * w.s) * on : 0, mz = on ? (1 - w.z / z) * on : 0;
     const long = Math.hypot(mx * RW, my * RH) + (Math.abs(mt) + Math.abs(mz)) * RH * .3; blurs = blurs ? long > 2.2 : long > 3;      // the length of the blur in points. Slow or still: a sharp picture. Fast: motion blur
-    gl.uniform4f(u.mb, mx, my, mt, mz); } gl.uniform1f(u.sharp, blurs ? 0 : Math.max(.011, window.CRISP ?? (PHONE ? .4 : .011))); gl.uniform1f(u.eye, eye()); gl.uniform2f(u.sun, SUN[0], SUN[1]); gl.uniform2f(u.cam1, me.x, me.y); gl.uniform2f(u.view1, vw * more, vh * more); gl.uniform2f(u.rot1, view.c, view.s); gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw * more, vh * more); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.uniform1f(u.d, d); gl.uniform1f(u.time, calm ? time * .25 : time); gl.uniform1f(u.low, clamp(me.low + (calm ? 0 : Math.sin(time * 5.5) * .02 * me.low))); gl.uniform1f(u.still, calm ? 0 : 1); gl.uniform3fv(u.scatter, light_.scatter); gl.uniform3fv(u.deep, light_.deep); gl.uniform4f(u.day, ...light_.tint, light_.low); gl.uniform3fv(u.beamc, light_.beam); gl.uniform3fv(u.shade, light_.shade); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 800); }
+    gl.uniform4f(u.mb, mx, my, mt, mz); } gl.uniform1f(u.sharp, blurs ? 0 : Math.max(.011, window.CRISP ?? (PHONE ? .4 : .011))); gl.uniform1f(u.eye, eye()); gl.uniform2f(u.sun, SUN[0], SUN[1]); gl.uniform2f(u.cam1, me.x, me.y); gl.uniform2f(u.view1, vw * more, vh * more); gl.uniform2f(u.rot1, view.c, view.s); gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw * more, vh * more); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.uniform1f(u.d, d); gl.uniform4f(u.lens, ...lens.at); gl.uniform4f(u.pane, cw, ch, lens.on, lens.low); gl.uniform4fv(u['drops[0]'], lens.list); gl.uniform1f(u.hdr, gl.look.hdr); gl.uniform1f(u.time, calm ? time * .25 : time); gl.uniform1f(u.low, clamp(me.low + (calm ? 0 : Math.sin(time * 5.5) * .02 * me.low))); gl.uniform1f(u.still, calm ? 0 : 1); gl.uniform3fv(u.scatter, light_.scatter); gl.uniform3fv(u.deep, light_.deep); gl.uniform4f(u.day, ...light_.tint, light_.low); gl.uniform3fv(u.beamc, light_.beam); gl.uniform3fv(u.shade, light_.shade); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 800); }
   const wet = c => [c[0] * lerp(.70, .88, me.d), c[1] * lerp(.90, .93, me.d), c[2] * lerp(.98, .96, me.d)];      // the water takes some red
   const drift = swellAt(me.x, me.y) * 10 - swell.me;   // grains near you move with the water
   // A bit near you moves faster across the view, is larger and softer than one near the sand. Bits near the sand have a small shadow.
@@ -1180,7 +1258,7 @@ function render() {
     const sw = swellAt(me.x + x, me.y + y) * lerp(6, 16, m.h), wob = calm ? 0 : Math.sin(time * .5 + m.p) * 3, px = x + swell.x * sw + wob, py = y + swell.y * sw;
     const r = m.r * lerp(2, 3, m.h), soft = lerp(.55, .05, m.h), turn = m.a + (calm ? 0 : time * m.w), edge = (1 - step(.55, .74, z / E)) * (1 - step(.44, .5, Math.max(Math.abs(x), Math.abs(y)) / cell)), al = lerp(.95, .6, m.h) * (.7 + .3 * Math.sin(time * .7 + m.p)) * lerp(m.p < 2.5 ? .75 : 0, 1, me.d) * edge;
     if (m.p > 5.6) { // a shiny flake: the swell rocks it, and it flashes when it catches the light
-      const f = Math.max(0, Math.sin(m.a * 5 + (calm ? 0 : time * (.5 + Math.abs(m.w) * 2)) + swellAt(me.x + x, me.y + y) * 2.6)) ** 5, g = r * k * (.7 + .5 * f), b = (.16 + .84 * f) * lerp(.6, 1, me.d) * edge; if (f > .05) quad(px * k, py * k, g * 3.4, g * 3.4, NOCELL, .85, .97, 1, .30 * f * edge, 0, 5, 0, 0); quad(px * k, py * k, g, g * .6, NOCELL, ...wet([1, 1, .98]), b, turn, 5, .3, 0); continue; }
+      const f = Math.max(0, Math.sin(m.a * 5 + (calm ? 0 : time * (.5 + Math.abs(m.w) * 2)) + swellAt(me.x + x, me.y + y) * 2.6)) ** 5, g = r * k * (.7 + .5 * f), b = (.16 + .84 * f) * lerp(.6, 1, me.d) * edge; const hot = gl.look.hdr ? 1 + f * .3 : 1; if (f > .05) quad(px * k, py * k, g * 3.4, g * 3.4, NOCELL, .85, .97, 1, .30 * f * edge, 0, 5, 0, 0); quad(px * k, py * k, g, g * .6, NOCELL, ...wet([hot, hot, .98 * hot]), b, turn, 5, .3, 0); continue; }
     if (z < 45 && me.d > .5) quad(px + SUN[0] * z * .8, py + SUN[1] * z * .8, r * 1.5, r * 1.5 * Math.max(.4, m.thin), NOCELL, .1, .16, .24, .22 * edge, turn, 5, 0, 0);
     if (m.ball) { // a hard ball: dark, with a rough rim, and lighter on the side of the sun
       const g = r * k, c = wet(m.c), q = Math.min(1, al * 1.15), at = (o, w, h, f, b, e) => quad(px * k - SUN[0] * g * o, py * k - SUN[1] * g * o, g * w, g * h, NOCELL, c[0] * f, c[1] * f, c[2] * f, q * b, turn, 5, e, 0);
@@ -1190,7 +1268,7 @@ function render() {
   // Bubbles are close to you, so the haze of the water does not cover them.
   for (const b of bubbles) { const g = b.r * (1 + b.t * 1.6) / z * 2; const big = b.wob >= 1 ? 1.4 : 1, on = calm ? 0 : 1, w = time * (b.wob >= 1 ? 19 : 25) + b.p * 7, side = (Math.sin(w) + .5 * Math.sin(w * 1.63 + b.p)) * on, far = b.wob >= 1 ? g * .07 : .5 / z + g * .22, sq = (1 + (b.long || 0)) * (1 + .03 * Math.sin(w * 1.27 + 1) * on * (b.wob ? 1 : .5));      // the quick shimmy: it shakes from side to side, and gets wide and narrow
     if (b.t > 0) quad(b.x / z * (1 + b.t * 3) + Math.cos(b.p * 5) * side * far, b.y / z * (1 + b.t * 3) + Math.sin(b.p * 5) * side * far, g * big * sq, g * b.flat * big / sq, NOCELL, Math.min(1, b.t), 1, 1, Math.min(1, b.t * 14) * (1 - step(.78, 1, b.t)) * (1 - me.low * .5), b.a + Math.sin(b.t * 12 + b.p) * .38 + side * .16, 6, b.p, b.wob); }
-  if (count) flush(); gl.disable(gl.BLEND); edgeRead();
+  if (count) { glow = gl.look.hdr ? 1 + me.d : 0; flush(); glow = 0; } gl.disable(gl.BLEND); edgeRead(); gl.flush();
 }
 // The time between two frames, as the sea uses it. The clock of a phone is not even (16, 17, 17 ...), and it often says that a frame is late when the screen still shows it in time. If the sea then makes a double step, you see a stutter.
 // So the sea moves with the usual time of a frame (ms, the middle one of the last frames), and a difference (owe) is paid back softly in the next frames
@@ -1203,17 +1281,20 @@ const pace = raw => {
 // Heat: a phone gets hot from the work of each second. So there are never more than 60 pictures a second, and only 30 when you rest for a long time: no finger on the glass, almost no movement
 let touched = 0; for (const e of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'wheel', 'keydown']) addEventListener(e, () => touched = performance.now(), { passive: true, capture: true });
 // What can wait until after the start, one thing at a time, while nothing moves fast: the phone must not do it all behind the loading screen, that needs too much memory at one time
-function later() {
-  const jobs = [], add = (name, f) => { if (!START.bad(name)) jobs.push(ok => { START.at(name); f(ok); }); };
-  for (const k of [9, 5, 6]) add('small program ' + k, ok => progLater(VS_SPR, FS_SPR.replace('int kind=int(k.x+.5)', 'const int kind=' + k), o => { only[k] = o; later.made?.(k, o.p); ok(); }));
-  add('rock program', ok => progLater(VS_ROCK, FS_ROCK3.replace('#version 300 es', '#version 300 es\n#define FADE'), o => { pRockFade = o; later.made?.('rock', o.p); ok(); }));
-  for (const [i, def] of ['', '#define FAR 1\n'].entries()) add('fade program ' + i, ok => progLater(VS_CORAL, FS_CORAL.replace('#version 300 es\n', '#version 300 es\n#define FADE 1\n' + def), o => { pFade[i] = o; later.made?.('fade' + i, o.p); ok(); }));
-  const calmly = f => ok => { const go = () => document.hidden || Math.hypot(me.px, me.py) > 30 || me.d > .02 && me.d < .98 ? setTimeout(go, 400) : (dialogOpen() || f(), ok()); go(); };      // the bag and the cards stop the sea for a moment, so not while you swim
-  add('bag', calmly(() => { later.bag = true; NET.warm($('net')); })); add('cards', calmly(() => GUIDE.warm(save.fish || [])));
-  jobs.push(ok => { START.at('end'); setTimeout(() => { START.done(); ok(); }, 2500); });
-  const next = () => { const j = jobs[0]; if (!j) return; if (document.hidden || dialogOpen()) return setTimeout(next, 500); jobs.shift(); j(() => setTimeout(next, 700)); }; next();
+// All of this is ready before the start button comes, so nothing stops the sea after the start. If one of the parts stopped the page the last time, it is left out.
+let ready_ = 0;
+async function later() {
+  const breath = () => new Promise(ok => setTimeout(ok, 30)), part = async (name, f) => { if (START.bad(name)) return; START.at(name); try { await f(); } catch (e) { console.error(e); } await breath(); };
+  await part('late programs', () => Promise.all([
+    ...[9, 5, 6].map(k => new Promise(ok => progLater(VS_SPR, FS_SPR.replace('int kind=int(k.x+.5)', 'const int kind=' + k), o => { only[k] = o; later.made?.(k, o.p); ok(); }, pSpr))),
+    new Promise(ok => progLater(VS_ROCK, FS_ROCK3.replace('#version 300 es', '#version 300 es\n#define FADE'), o => { pRockFade = o; later.made?.('rock', o.p); ok(); }, pRock)),
+    ...['', '#define FAR 1\n'].map((def, i) => new Promise(ok => progLater(VS_CORAL, FS_CORAL.replace('#version 300 es\n', '#version 300 es\n#define FADE 1\n' + def), o => { pFade[i] = o; later.made?.('fade' + i, o.p); ok(); }, i ? pFar : pCoral)))]));
+  if (save.sound) await part('sounds', async () => { for (const k of ['lap', 'crackle']) { early[k] = SOUND[k](RATE); await breath(); } early.crunch = []; for (let i = 0; i < 7; i++) early.crunch.push(SOUND.crunch(RATE)); });
+  await part('bag', () => { later.bag = true; NET.warm($('net')); });
+  await part('cards', async () => { await Promise.race([GUIDE.load(), new Promise(ok => setTimeout(ok, 4000))]); GUIDE.warm(save.fish || []); });
+  ready_ = 2;
 }
-let begun = false; const begin = async () => { const b = $('go'); if (b.disabled || !b.classList.contains('on')) return; b.disabled = true; b.classList.add('hit'); audio(); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await TILT.ask(); b.classList.remove('on'); begun = true; setTimeout(() => b.remove(), 700); };
+let begun = false; const begin = async () => { const b = $('go'); if (b.disabled || !b.classList.contains('on')) return; b.disabled = true; b.classList.add('hit'); wake.go(); audio(); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await TILT.ask(); b.classList.remove('on'); begun = true; setTimeout(() => b.remove(), 700); };
 for (const n of ['go', 'load']) $(n).addEventListener('click', begin);      // a tap at any place on the loading screen starts the game
  addEventListener('keydown', e => { if (!begun && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) begin(); } }, true);
 function frame(now) {
@@ -1221,8 +1302,10 @@ function frame(now) {
   resting = rest_; if (now - last < (rest_ ? 30 : 14.5) && !loading) return requestAnimationFrame(frame);
   if (loading && (loading < 6 || begun)) START.at('picture ' + loading);
   // The sea is ready: the start button comes. Until the tap the game rests, so the phone stays cool. The tap also lets the sound start, and a phone asks about motion only after a tap
+  if (loading === 6 && ready_ < 2) { if (!ready_) { ready_ = 1; later(); } last = now; return requestAnimationFrame(frame); }
+  if (loading === 6 && !begun && !GPU.gl && GPU.errors.length) return useOld();      // WebGPU has errors here
   if (loading === 6 && !begun) { if (!$('go').classList.contains('on')) { START.rest?.(); $('go').hidden = false; $('go').offsetWidth; $('go').classList.add('on'); if (window.GO_NOW) begin(); } last = now; return requestAnimationFrame(frame); }
-  if (loading && ++loading > 6) { loading = 0; START.at('open'); setTimeout(later, 2500); const l = $('load'); if (l) l.classList.add('off'); setTimeout(() => l && l.remove(), 1300); }   // the sea is ready: the loading screen fades out
+  if (loading && ++loading > 6) { loading = 0; START.at('open'); setTimeout(() => { START.at('end'); START.done(); }, 5000); const l = $('load'); if (l) l.classList.add('off'); setTimeout(() => l && l.remove(), 1300); }   // the sea is ready: the loading screen fades out
   const raw = now - last; last = now; const dt = pace(raw);  if (stale) { stale = false; resize(); } if (!dialogOpen()) { update(dt); render(); }
   // Slow device: draw a smaller picture. The time is measured above a reef, where the work is hardest. The size changes only when no reef is on the screen,
   // in the middle of a dive, or when your finds cover it, because you would see the fine texture of the rock jump. The size is kept for the next time.
@@ -1234,9 +1317,9 @@ function frame(now) {
     else if (avg > 18.4 && resScale > LEAST + .01) { before = avg; wish = Math.max(LEAST, resScale * .9); } else before = 0; } }
   requestAnimationFrame(frame);
 }
+START.at('plants'); await pics_.make(); flat_.ready();
 const put = s => { if (s && s.on) start(); requestAnimationFrame(t => { last = t; frame(t); }); };
 window.claude?.hot?.snapshot(() => playing ? { on: 1 } : {});
 if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.claude?.hot?.data);
-setTimeout(() => GUIDE.load(), 9000);      // the pictures of the fish cards
-window.sea = { MAPS, layAt, corals_: () => corals3, draw_: () => render(), shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
+window.sea = { MAPS, lungs, wake, UI, layAt, corals_: () => corals3, draw_: () => render(), shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
 })();

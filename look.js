@@ -50,9 +50,8 @@ const LOOK = (() => {
   const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ease = t => t * t * (3 - 2 * t), LIFT = .55;
   let cv, gl, U, tex = [], on = false, now = null, w, h, dpr, last = 0, press = new Map(), spin = 0, tx = 0, ty = 0, vs = 0, vx = 0, vy = 0, t = 0, way = 1, rest = 0, clock = 0, seen = 1;
   function start(canvas) {
-    if (gl && cv === canvas && !gl.isContextLost()) return true; cv = canvas; gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false }); if (!gl) return false;
-    const P = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) { const q = gl.createShader(k); gl.shaderSource(q, s); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(q)); gl = null; return false; } gl.attachShader(P, q); }
-    gl.linkProgram(P); if (!gl.getProgramParameter(P, gl.LINK_STATUS)) { gl = null; return false; } gl.useProgram(P); gl.bindVertexArray(gl.createVertexArray()); U = {}; for (let i = 0, n = gl.getProgramParameter(P, gl.ACTIVE_UNIFORMS); i < n; i++) { const k = gl.getActiveUniform(P, i).name; U[k] = gl.getUniformLocation(P, k); }
+    if (gl && cv === canvas && !gl.isContextLost()) return true; cv = canvas; gl = GPU.on(cv, { alpha: true }); if (!gl) return false;
+    const P = gl.program(VS, FS); U = P.u; gl.useProgram(P); gl.bindVertexArray(gl.createVertexArray());
     tex = [0, 1, 2].map(i => { const q = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, q); for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, i ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b); return q; });
     gl.uniform1i(U.col, 0); gl.uniform1i(U.rel, 1); gl.uniform1i(U.thn, 2); gl.disable(gl.BLEND); return true;
   }
@@ -89,7 +88,7 @@ const LOOK = (() => {
     const [sx, sy] = now.sun, l = 1 / Math.hypot(sx, sy, 1); gl.uniform3f(U.sun, -sx * l, -sy * l, l); gl.uniform2f(U.screen, w, h); gl.uniform2f(U.mid, X, Y); gl.uniform1f(U.size, s); gl.uniform1f(U.lift, e); gl.uniform1f(U.far, .15 + .55 * e); gl.uniform2f(U.drop, sx * .34 * e, sy * .34 * e); gl.uniform1f(U.seen, seen); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   function frame(m) {
-    if (!on) return; const dt = Math.min(.034, (m - last) / 1000 || .016); last = m; step(dt);
+    if (!on) return; const dt = Math.min(.034, Math.max(.001, (m - last) / 1000)); last = m; step(dt);
     if (way < 0 && t <= 0) { if (now.done) { now.done(); now.done = null; } seen -= dt * 7; if (seen <= 0) return stop(); }       // it lies on the wood again
     draw(); requestAnimationFrame(frame);
   }
