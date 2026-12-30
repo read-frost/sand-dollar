@@ -996,7 +996,7 @@ face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(du
 // FS_WATER2, full size: the picture of the bottom and the animals, with the light from FS_WET, then the colour of the water
 const FS_WATER2 = `#version 300 es
 precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;out vec4 o;uniform sampler2D S,L,B,R,D,F,FH,SH;uniform sampler2D W0,W1;uniform float shady,shoal,eye,blur,sharp;uniform vec4 mb;uniform vec4 you;uniform vec2 rot1;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot;   /* S: the picture of the bottom, rgb: colour, a: height. It is made for this same frame */
-uniform float W,d,time,low,still,silty,hdr;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;uniform vec4 lens,pane,drops[8];uniform vec3 glint_;   /* day: colour of the sunlight, and how low the sun is */
+uniform float W,d,time,low,still,silty,hdr;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;uniform vec4 lens,pane,drops[8];uniform vec4 glint_;   /* day: colour of the sunlight, and how low the sun is */
 float glow_(vec3 c,float dive){float y=mix(dot(c,vec3(.3,.59,.11)),max(c.r,c.g),.35),k=clamp((y-mix(.36,.22,dive))/mix(.64,.58,dive),0.,1.05);return .60*k*k;}
 const float T=6.2831853;
 // Clouds of sand: the sand in the water (H.g) is smooth. One pattern of swirls, which goes through all of it, gives it folds and torn edges.
@@ -1066,12 +1066,13 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
   {float r1=lens.w-4.4*s,k=1.-flat_,u1=atan(Lt.x*ball_.y-Lt.y*ball_.x,dot(Lt,ball_))*r1,u2=atan(-Lt.x*ball_.y+Lt.y*ball_.x,-dot(Lt,ball_))*r1;
   float a1=length(vec2(u1/(6.6+1.6*wave),(deep-r1)/mix(1.05,2.7,k))/s),a2=length(vec2(u2/4.5,(deep-r1)/mix(1.,1.7,k))/s);
   hot=max((1.-smoothstep(.54,.90,a1))*mix(.16*run_,1.,k),.20*exp(-a1*a1*.9)*k);hot=max(hot,max(.40*(1.-smoothstep(.25,.95,a2)),.14*exp(-a2*a2*1.2)));}
-  // Points of light: only the places where the lines of the light net cross are reflected, not the lines. They pass over the bubble as you swim: fast and faint in the middle, and the curved sides press them flat, hold them, and make them bright
-  {float b2=t*t,g=3.8+7.*b2*b2;vec2 a=(vec2(clamp(q.x,-lens.z,lens.z)*4.2,0.)+ball_*g)*view/(pane.xy*fall.x),w_=(cam+turned(vec2(a.x,-a.y)))*8./W;
-   float k=textureLod(L,w_,2.75).r*5.,k4=textureLod(L,w_,4.).r*5.,dot_=smoothstep(1.85,2.45,k),halo_=smoothstep(1.35,2.1,k4);
-   hot=max(hot,(dot_+.20*halo_*(1.-dot_))*mix(.50,1.,smoothstep(.30,.85,t))*smoothstep(1.02,.97,t));}
+  // Points of light that go round the outside as you swim: from the middle of the top, along the edge and round the two ends, to the middle of the bottom. Nothing crosses the clear middle. way_: how far along the edge, in pixels
+  {float R_=lens.w*girth,ax=min(abs(q.x),lens.z),an=atan(abs(ball_.x),ball_.y),way_=an<1.571?ax+an*R_:2.*lens.z-ax+an*R_,all_=2.*lens.z+3.1416*R_,v=(way_-glint_.w)/23.+(q.x<0.?31.:0.);
+   for(int i=-1;i<2;i++){float id=mod(floor(v)+float(i),64.),h1=fract(sin(id*12.9898+4.1)*43758.5453),h2=fract(sin(id*78.233+1.7)*24634.6345);if(h2<.42)continue;
+    float u=(v-floor(v)-float(i)-.2-.6*h1)*23.,big_=mix(.7,1.25,h1),a=length(vec2(u/(mix(3.4,6.5,flat_)*big_),(deep-lens.w+1.05*s)/(1.35*s*big_)));
+    hot=max(hot,((1.-smoothstep(.45,.95,a))+.22*exp(-a*a*.8))*mix(.35,1.,h2)*(.80+.35*net_)*smoothstep(0.,14.,way_)*smoothstep(0.,14.,all_-way_));}}
   // More, smaller ones, each at its own angle from the light. x,y: cosine and sine of the angle, z: half length, w: half thickness; more_: how deep, how strong
-  const vec4 at_[6]=vec4[6](vec4(.616,-.788,10.5,1.),vec4(.643,.766,6.,1.2),vec4(-.259,-.966,5.,1.3),vec4(-.515,.857,8.,.85),vec4(.940,.342,1.6,1.3),vec4(-.883,-.469,1.5,1.2));const vec2 more_[6]=vec2[6](vec2(.7,1.),vec2(.7,.95),vec2(.8,.9),vec2(.7,.62),vec2(5.4,.7),vec2(3.8,.42));
+  const vec4 at_[6]=vec4[6](vec4(.616,-.788,10.5,1.),vec4(.643,.766,6.,1.2),vec4(-.259,-.966,5.,1.3),vec4(-.515,.857,8.,.85),vec4(.940,.342,1.6,1.3),vec4(-.883,-.469,1.5,1.2));const vec2 more_[6]=vec2[6](vec2(.7,.55),vec2(.7,.50),vec2(.8,.50),vec2(.7,.34),vec2(5.4,.7),vec2(3.8,.42));
   for(int i=0;i<6;i++){vec4 m=at_[i];vec2 d=vec2(Lt.x*m.x-Lt.y*m.y,Lt.x*m.y+Lt.y*m.x);float r1=lens.w-more_[i].x*s,u=atan(d.x*ball_.y-d.y*ball_.x,dot(d,ball_))*r1,a=length(vec2(u/m.z,(deep-r1)/max(m.w,.8*point_/s))/s);hot=max(hot,more_[i].y*(1.-smoothstep(mix(.76,.15,clamp((more_[i].x-.7)/4.,0.,1.)),.94,a))*run_);}
   for(int i=0;i<8;i++){vec4 b=drops[i];if(b.z<.1)continue;float a=length(q-b.xy-b.z*.56*glint)/b.z;a=min(a,.10+1.3*length(q-b.xy+b.z*.5*glint)/b.z+.06);hot=max(hot,(1.-smoothstep(.19,.29,a))*b.w);}
   hot=min(hot,1.);float tint=clamp(dFdx(hot)/point_*2.5,-1.,1.);      // a trace of green on the left side of each reflection, and of magenta on its right side
