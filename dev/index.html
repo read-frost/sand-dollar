@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-dev="79"><head><meta charset="utf-8">
+<html lang="en" data-dev="80"><head><meta charset="utf-8">
 <title>Sand dollars dev</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <script>
@@ -11,13 +11,13 @@
 </script>
 <script>
 // If the last start did not come to its end, the phone stopped it. stop: how far it came. A part that stopped the phone (bad) is not done again after the start, only when it is needed. fails: how many starts one after the other stopped
-window.START = (() => { const K = 'sand-dollar-start-79'; let o; try { o = JSON.parse(localStorage[K]); } catch (_) { } o = { fails: 0, at: '', stop: '', bad: [], ...o }; if (o.at) { o.fails++; o.stop = o.at; if (!o.bad.includes(o.at)) o.bad.push(o.at); }
+window.START = (() => { const K = 'sand-dollar-start-80'; let o; try { o = JSON.parse(localStorage[K]); } catch (_) { } o = { fails: 0, at: '', stop: '', bad: [], ...o }; if (o.at) { o.fails++; o.stop = o.at; if (!o.bad.includes(o.at)) o.bad.push(o.at); }
   const put = () => { try { localStorage[K] = JSON.stringify(o); } catch (_) { } }; let on = true, away = false; const s = { fails: o.fails, info: o, bad: n => o.bad.includes(n), at(t) { if (on && !away && t !== o.at) { o.at = t; put(); } }, rest() { o.at = ''; put(); }, done() { on = false; o.at = ''; o.fails = 0; put(); } };
   const leave = () => { if (on) { away = true; o.at = ''; put(); } }; addEventListener('pagehide', leave); document.addEventListener('visibilitychange', () => document.hidden && leave()); s.at('files'); return s; })();
 // loadinfo, only in the dev version: what the loading screen does, and each error
-(() => { const V = document.documentElement.dataset.dev, S = START, t0 = performance.now(), done = [], errs = [], e = document.createElement('div'); let over = false; e.id = 'loadinfo';
+(() => { const V = document.documentElement.dataset.dev, S = START, t0 = performance.now(), done = [], errs = [], e = document.createElement('div'); let over = false; let why = ''; try { why = localStorage['sand-dollar-why'] || ''; delete localStorage['sand-dollar-why']; } catch (_) { } e.id = 'loadinfo';
   e.style.cssText = 'position:fixed;left:14px;right:14px;top:calc(env(safe-area-inset-top,0px) + 16px);z-index:99999;font:12px/1.45 ui-monospace,Menlo,monospace;color:#04303d;background:rgba(255,255,255,.72);border-radius:10px;padding:8px 10px;white-space:pre-wrap;word-break:break-word;pointer-events:none';
-  const show = () => { if (over && !errs.length) return; e.textContent = `VERSION ${V}\n` + (S.fails ? `LAST START STOPPED IN: ${S.info.stop}\n` : '') + done.slice(-7).join('\n') + (errs.length ? '\n\nERROR\n' + errs.slice(-3).join('\n') : ''); if (!e.isConnected) document.documentElement.append(e); };
+  const show = () => { if (over && !errs.length) return; e.textContent = `VERSION ${V}\n` + (why ? `STARTED AGAIN, BECAUSE: ${why}\n` : '') + (S.fails ? `LAST START STOPPED IN: ${S.info.stop}\n` : '') + done.slice(-7).join('\n') + (errs.length ? '\n\nERROR\n' + errs.slice(-3).join('\n') : ''); if (!e.isConnected) document.documentElement.append(e); };
   const at = S.at; S.at = t => { at(t); if (over || done.at(-1)?.endsWith('  ' + t)) return; done.push(((performance.now() - t0) / 1000).toFixed(1) + ' s  ' + t); if (t === 'open') { over = true; if (!errs.length) setTimeout(() => e.remove(), 900); } show(); };
   const bad = t => { errs.push(String(t).slice(0, 300)); if (!over) show(); };
   addEventListener('error', v => bad(v.message ? v.message + ' @' + (v.filename || '').split('/').pop().split('?')[0] + ':' + v.lineno : 'not loaded: ' + (v.target.src || v.target.href || v.target.tagName)), true); addEventListener('unhandledrejection', v => bad(v.reason?.message || v.reason));
@@ -134,5 +134,5 @@ dialog::backdrop{background:none}
 <script src="art.js?v=178aabb4"></script><script src="shaders.js?v=afbff79b"></script><script src="life.js?v=b803cc97"></script><script src="fish.js?v=6396fdc5"></script>
 <script src="net.js?v=defaa7e9"></script><script src="guide.js?v=c0f6d476"></script><script src="look.js?v=139eb1d0"></script><script src="deck.js?v=c49d9dfb"></script><script src="sound.js?v=bb50513e"></script>
 <script src="world.js?v=4e17530e"></script><script>if (navigator.gpu) document.write('<script src="wgsl.js?v=568f696c"><\/script>');      // only WebGPU needs these texts</script>
-<script src="gpu.js?v=cdd5878f"></script><script src="gl2.js?v=404a54d6"></script><script src="game.js?v=7af4f9d6"></script>
+<script src="gpu.js?v=083c7390"></script><script src="gl2.js?v=404a54d6"></script><script src="game.js?v=c5e8e0b9"></script>
 </body></html>
