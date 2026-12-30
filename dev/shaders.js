@@ -1055,9 +1055,9 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
   float up=dot(in_n,Lt),l=lens.z+lens.w,far_=q.x/l*sign(Lt.x),wave=vn(vec2(q.x*.16+time*.5,q.y*.10+7.))*.6+vn(vec2(q.x*.37-time*.7,q.y*.2+31.))*.4,wide=mix(.42,.74,wave);
   float mirror=smoothstep(wide,1.,t),day_=smoothstep(.10,.95,up)*mix(.45,1.,smoothstep(-.9,.7,far_))*mix(.55,1.15,wave),out_=pow(clamp(-up,0.,1.),1.7)*mix(.45,1.,smoothstep(.9,-.7,far_))*mix(.5,1.1,wave);
   c=mix(c,c*vec3(.56,.72,.80),mirror*mirror*.14*in2);                                             // the dark water
-  c=mix(c,mix(w,vec3(1.,.87,.45),.75),pane.w*old*.30*(1.-.5*t)*in2);                              // little air: yellow
-  c+=w*vec3(.80,.93,1.)*(.15*smoothstep(-.2,1.,up)*t*t+.05*(1.-t*t))*in2;                                      // a veil of light in the upper half
-  c=mix(c,w*mix(vec3(.93,.99,1.),env_,.55*t*t),(.26*t*t*t+.07*t)*mix(.75,1.15,clamp(up*.5+.5,0.,1.))*in2);      // a soft glow from the whole edge to the middle
+  c=mix(c,mix(w,vec3(1.,.87,.45),.75),pane.w*old*mix(.12,.36,t*t)*in2);                              // little air: yellow
+  c+=w*vec3(.80,.93,1.)*(.15*smoothstep(-.2,1.,up)*t*t)*in2;                                      // a veil of light in the upper half
+  float b3_=t*t*t*t;c=mix(c,w*mix(vec3(.93,.99,1.),env_,.55*t*t),.32*b3_*mix(.75,1.15,clamp(up*.5+.5,0.,1.))*in2);      // a soft glow from the whole edge to the middle
   c=mix(c,w,clamp(mirror*sqrt(mirror)*day_*.95*(1.-.35*smoothstep(.94,1.,t))+mirror*(1.-smoothstep(.91,1.,t))*out_*1.05,0.,1.)*in2);
   c=mix(c,w,(1.-smoothstep(.10,.10+max(point_,.3),abs(far+.25)))*mix(.46,.92,clamp(day_+.6*out_,0.,1.))*pane.z);      // a very thin white edge, brighter on the side of the light
   {vec3 ball=vec3(in_n*min(1.,1./max(length(in_n),.001)),sqrt(max(0.,1.-t*t)));float lit_=max(0.,dot(ball,normalize(vec3(Lt*.95,.62)))),dim=max(0.,dot(ball,normalize(vec3(-Lt,.25))));c=c*(1.-.13*dim*dim*in2)+w*vec3(.86,.96,1.)*.20*pow(lit_,4.)*in2;}      // soft light on a round body
@@ -1065,10 +1065,10 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
   vec2 ball_=vec2(q.x-clamp(q.x,-lens.z,lens.z),q.y);ball_.y+=ball_.y<0.?-.001:.001;float net_=0.;for(int i=0;i<4;i++)net_+=texture(W0,clamp(lens.xy+(uv-lens.xy)*1.7+vec2(float(i)*8.-12.,(i==1||i==2)?5.:-5.)/pane.xy,.001,.999)).r;net_=clamp(net_-1.,-.6,1.4);float deep=length(ball_)/girth+net_*.22*s,run_=(.72+.28*sin(q.x/l*3.+1.1+Lt.x*2.))*(.92+.30*net_),flat_=1.-smoothstep(0.,lens.w*.42,abs(ball_.x));   // flat_: 1 on the straight sides
   {float r1=lens.w-4.4*s,k=1.-flat_,u1=atan(Lt.x*ball_.y-Lt.y*ball_.x,dot(Lt,ball_))*r1,u2=atan(-Lt.x*ball_.y+Lt.y*ball_.x,-dot(Lt,ball_))*r1;
   float a1=length(vec2(u1/(6.6+1.6*wave),(deep-r1)/mix(1.05,2.7,k))/s),a2=length(vec2(u2/4.5,(deep-r1)/mix(1.,1.7,k))/s);
-  hot=max((1.-smoothstep(.54,.90,a1))*mix(.72*run_,1.,k),.20*exp(-a1*a1*.9)*k);hot=max(hot,max(.40*(1.-smoothstep(.25,.95,a2)),.14*exp(-a2*a2*1.2)));}
-  // The light net of the sea, the same one that lies on the bottom, reflected on the capsule. It passes over the bubble as you swim. In the middle it is wide and faint; the curved sides press it together and hold it, and there it is bright
+  hot=max((1.-smoothstep(.54,.90,a1))*mix(.42*run_,1.,k),.20*exp(-a1*a1*.9)*k);hot=max(hot,max(.40*(1.-smoothstep(.25,.95,a2)),.14*exp(-a2*a2*1.2)));}
+  // The light net of the sea, the same one that lies on the bottom, reflected on the capsule. It passes over the bubble as you swim. The middle is clear; the curved sides press it together and hold it, and there it is bright
   {float b2=t*t,g=4.2+13.*b2*b2;vec2 a=(vec2(clamp(q.x,-lens.z,lens.z)*4.4,0.)+ball_*g)*view/(pane.xy*fall.x),w_=(cam+turned(vec2(a.x,-a.y)))*8./W;
-   float k=textureLod(L,w_,2.).r*5.;hot=max(hot,smoothstep(1.05,2.2,k)*mix(.25,1.,b2*t)*smoothstep(1.02,.97,t));}
+   float k=textureLod(L,w_,2.).r*5.;hot=max(hot,smoothstep(1.05,2.2,k)*mix(.03,1.,smoothstep(.34,.96,t))*smoothstep(1.02,.97,t));}
   // More, smaller ones, each at its own angle from the light. x,y: cosine and sine of the angle, z: half length, w: half thickness; more_: how deep, how strong
   const vec4 at_[6]=vec4[6](vec4(.616,-.788,10.5,1.),vec4(.643,.766,6.,1.2),vec4(-.259,-.966,5.,1.3),vec4(-.515,.857,8.,.85),vec4(.940,.342,1.6,1.3),vec4(-.883,-.469,1.5,1.2));const vec2 more_[6]=vec2[6](vec2(.7,1.),vec2(.7,.95),vec2(.8,.9),vec2(.7,.62),vec2(5.4,.7),vec2(3.8,.42));
   for(int i=0;i<6;i++){vec4 m=at_[i];vec2 d=vec2(Lt.x*m.x-Lt.y*m.y,Lt.x*m.y+Lt.y*m.x);float r1=lens.w-more_[i].x*s,u=atan(d.x*ball_.y-d.y*ball_.x,dot(d,ball_))*r1,a=length(vec2(u/m.z,(deep-r1)/max(m.w,.8*point_/s))/s);hot=max(hot,more_[i].y*(1.-smoothstep(mix(.76,.15,clamp((more_[i].x-.7)/4.,0.,1.)),.94,a))*run_);}
