@@ -3,7 +3,7 @@
 // what WebGPU wants: pipelines, bind groups, render passes and one list of commands for each picture.
 // GPU.open() gets the graphics chip. GPU.on(canvas) gives the drawing tool of one canvas; all of them use the same device.
 // The shaders are written in shaders.js, and tools/wgsl changes them to the language of WebGPU before the page goes out (wgsl.js). A shader is found by the hash of its text.
-const GPU = (() => {
+let GPU = (() => {
   // the numbers of the names that the game uses
   const C = { TRIANGLES: 4, TRIANGLE_STRIP: 5, ONE: 1, ONE_MINUS_SRC_ALPHA: 771, NONE: 0, LEQUAL: 515, BLEND: 3042, DEPTH_TEST: 2929, SAMPLE_ALPHA_TO_COVERAGE: 32926,
     BYTE: 5120, UNSIGNED_BYTE: 5121, SHORT: 5122, UNSIGNED_SHORT: 5123, UNSIGNED_INT: 5125, FLOAT: 5126, ARRAY_BUFFER: 34962, ELEMENT_ARRAY_BUFFER: 34963, STATIC_DRAW: 35044, DYNAMIC_DRAW: 35048, STREAM_DRAW: 35040,
