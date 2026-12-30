@@ -1014,7 +1014,7 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
  bool air_=pane.z>.004&&abs(q.x)<lens.z+75.&&abs(q.y)<60.;if(air_){vec2 k=vec2(q.x-clamp(q.x,-lens.z,lens.z),q.y);far=length(k)-lens.w;big=lens.w;   // the air bubble at the top. far: the distance to its edge, below 0 is inside. in_n: from the middle to here
   for(int i=0;i<8;i++){vec3 b=drops[i].xyz;if(b.z<.1)continue;vec2 v=q-b.xy;float e=length(v)-b.z,K=min(5.,b.z*1.7),h=clamp(.5+.5*(far-e)/K,0.,1.);far=mix(far,e,h)-K*h*(1.-h);k=mix(k,v,h);big=mix(big,b.z,h);old*=1.-h;}   // small bubbles: near the large one the two edges pull together and become one
   in_n=k/big;float t=max(0.,1.+far/big);if(t<1.06){float in_=smoothstep(1.06,.98,t)*pane.z,ends=clamp(q.x/(lens.z+lens.w),-1.,1.);   // the middle makes things larger, and the edge shows a wide view, pressed together
-   bend=(k*(-.48+2.9*t*t*t*t)+vec2(-q.x*.42*(1.-ends*ends)+ends*ends*ends*lens.w*.8+sin(q.y*.32+time*2.3)*1.3,sin(q.x*.13-time*1.9)*1.5))*in_/pane.xy;rim=smoothstep(.45,.96,t)*(1.-smoothstep(.94,.99,t))*pane.z;}}
+   float deep_=1.-sqrt(max(0.,1.-t*t));bend=(k*(-.56+5.2*pow(deep_,1.25))+vec2(q.x*(1.-ends*ends)*(-.56+1.3*deep_)+ends*abs(ends*ends*ends)*lens.w*2.6+sin(q.y*.32+time*2.3)*1.3,sin(q.x*.13-time*1.9)*1.5))*in_/pane.xy;rim=smoothstep(.45,.96,t)*(1.-smoothstep(.94,.99,t))*pane.z;}}
  vec2 at_=uv+bend,look_=fu+wob+bend/fall.x,u=clamp(look_,.001,.999);
  vec4 S1=texture(S,u);vec3 c=S1.rgb;
  if(sharp>.01){vec2 t=1./vec2(textureSize(S,0));vec3 a1=texture(S,u+vec2(t.x,0)).rgb,a2=texture(S,u-vec2(t.x,0)).rgb,a3=texture(S,u+vec2(0,t.y)).rgb,a4=texture(S,u-vec2(0,t.y)).rgb;   // small details get more contrast, but never brighter or darker than the points beside them
@@ -1055,6 +1055,7 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
   c+=w*vec3(.80,.93,1.)*(.15*smoothstep(-.2,1.,up)*t*t+.05*(1.-t*t))*in2;                                      // a veil of light in the upper half
   c=mix(c,w,clamp(mirror*sqrt(mirror)*day_*.95*(1.-.35*smoothstep(.94,1.,t))+mirror*(1.-smoothstep(.91,1.,t))*out_*1.05,0.,1.)*in2);
   c=mix(c,w,(1.-smoothstep(.10,.10+max(point_,.3),abs(far+.25)))*mix(.46,.92,clamp(day_+.6*out_,0.,1.))*pane.z);      // a very thin white edge, brighter on the side of the light
+  {vec3 ball=vec3(in_n*min(1.,1./max(length(in_n),.001)),sqrt(max(0.,1.-t*t)));float lit_=max(0.,dot(ball,normalize(vec3(L*.95,.62)))),dim=max(0.,dot(ball,normalize(vec3(-L,.25))));c=c*(1.-.13*dim*dim*in2)+w*vec3(.86,.96,1.)*.20*pow(lit_,4.)*in2;}      // soft light on a round body
   float gx=clamp(glint.x*1.5,-1.,1.),cap=smoothstep(.75,1.,abs(gx))*abs(glint.x);vec2 n=normalize(vec2(glint.x*cap,glint.y+(glint.y<0.?-.02:.02))),tn=vec2(n.y,-n.x);   // the shine of the sun goes round the edge with the light: flat along the sides, turned at the two ends
   vec2 r1=q-vec2(gx*lens.z,0.)-glint*(lens.w-4.6*s),r2=q+vec2(gx*lens.z,0.)+glint*(lens.w-4.6*s);float u1=dot(r1,tn),u2=dot(r2,tn);
   vec2 g=vec2(u1/(7.+2.*wave),(dot(r1,n)+u1*u1*cap/(2.2*lens.w))/2.7)/s,g2=vec2(u2/4.5,(dot(r2,n)-u2*u2*cap/(2.2*lens.w))/1.7)/s;float a1=length(g),a2=length(g2);
