@@ -996,7 +996,7 @@ face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(du
 // FS_WATER2, full size: the picture of the bottom and the animals, with the light from FS_WET, then the colour of the water
 const FS_WATER2 = `#version 300 es
 precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;out vec4 o;uniform sampler2D S,L,B,R,D,F,FH,SH;uniform sampler2D W0,W1;uniform float shady,shoal,eye,blur,sharp;uniform vec4 mb;uniform vec4 you;uniform vec2 rot1;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot;   /* S: the picture of the bottom, rgb: colour, a: height. It is made for this same frame */
-uniform float W,d,time,low,still,silty,hdr;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;   /* day: colour of the sunlight, and how low the sun is */
+uniform float W,d,time,low,still,silty,hdr;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade,pane;uniform vec4 lens;   /* day: colour of the sunlight, and how low the sun is */
 float glow_(vec3 c,float dive){float y=mix(dot(c,vec3(.3,.59,.11)),max(c.r,c.g),.35),k=clamp((y-mix(.36,.22,dive))/mix(.64,.58,dive),0.,1.05);return .60*k*k;}
 const float T=6.2831853;
 // Clouds of sand: the sand in the water (H.g) is smooth. One pattern of swirls, which goes through all of it, gives it folds and torn edges.
@@ -1010,16 +1010,19 @@ void fish_(inout vec3 c,inout float h,inout float slope,vec2 w,vec2 b){if(shoal<
  float z=texture(FH,w).r;if(on)z=(z+texture(FH,w+b*.33).r+texture(FH,w-b*.33).r)/3.;if(sharp>.01){vec2 t=1./vec2(textureSize(F,0));f.rgb=clamp(f.rgb+(f.rgb-(texture(F,w+vec2(t.x,0)).rgb+texture(F,w-vec2(t.x,0)).rgb+texture(F,w+vec2(0,t.y)).rgb+texture(F,w-vec2(0,t.y)).rgb)*.25)*sharp*.7,0.,f.a);}
  z*=110./f.a;f*=1.-smoothstep(z+.3,z+2.,h);c=c*(1.-f.a)+f.rgb;h=mix(h,z,f.a);slope*=1.-f.a;}
 void main(){vec2 e=uv-.5;float r2=dot(e,e);
- vec2 sc=sc_,p=cam+sc;vec3 sl=sl_;vec2 u=clamp(fu+wob,.001,.999);
+ vec2 sc=sc_,p=cam+sc;vec3 sl=sl_;vec2 bend=vec2(0.);float rim=0.;
+ if(pane.z>.004){vec2 q=(uv-lens.xy)*pane.xy,k=vec2(q.x-clamp(q.x,-lens.z,lens.z),q.y);float t=length(k)/lens.w;if(t<1.06){float in_=smoothstep(1.06,.98,t)*pane.z,ends=q.x/(lens.z+lens.w);   // the air bubble at the top: the middle makes things larger, and the edge shows a wide view, pressed together
+   bend=(k*(-.48+2.9*t*t*t*t)+vec2(-q.x*.42*(1.-ends*ends)+ends*ends*ends*lens.w*.8+sin(q.y*.32+time*2.3)*1.3,sin(q.x*.13-time*1.9)*1.5))*in_/pane.xy;rim=smoothstep(.45,.96,t)*(1.-smoothstep(.94,.99,t))*pane.z;}}
+ vec2 at_=uv+bend,look_=fu+wob+bend/fall.x,u=clamp(look_,.001,.999);
  vec4 S1=texture(S,u);vec3 c=S1.rgb;
  if(sharp>.01){vec2 t=1./vec2(textureSize(S,0));vec3 a1=texture(S,u+vec2(t.x,0)).rgb,a2=texture(S,u-vec2(t.x,0)).rgb,a3=texture(S,u+vec2(0,t.y)).rgb,a4=texture(S,u-vec2(0,t.y)).rgb;   // small details get more contrast, but never brighter or darker than the points beside them
   vec3 lo=min(min(a1,a2),min(a3,a4)),hi=max(max(a1,a2),max(a3,a4)),room=(hi-lo)*.35;c=clamp(c+(c-(a1+a2+a3+a4)*.25)*sharp,min(c,lo-room),max(c,hi+room));}
  vec2 q_=(u-.5)*view,b_=mb.xy-(vec2(-q_.y,q_.x)*mb.z+q_*mb.w)/view;{if(sharp<.01&&dot(b_,b_)>4e-7){float j=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.2;c=(texture(S,u+b_*j).rgb+texture(S,u+b_*(j+.2)).rgb+texture(S,u+b_*(j-.2)).rgb+texture(S,u+b_*(j+.4)).rgb+texture(S,u+b_*(j-.4)).rgb)*.2;}}   /* sharp is 0 while the blur is on: one of the two is enough. Motion blur: the way that this point moves over the screen: xy: you swim, z: you turn, w: you dive */
  // The light falls on the shape below: a high point catches it earlier, and a side that faces the sun gets more of it.
- float h=S1.a*110.,slope=0.,cl=0.;vec4 w0=texture(W0,uv);c=mix(vec3(.05,.09,.15),c,w0.a);
+ float h=S1.a*110.,slope=0.,cl=0.;vec4 w0=texture(W0,at_);c=mix(vec3(.05,.09,.15),c,w0.a);
  {vec2 v=sc_-you.xy,a=vec2(rot1.y,-rot1.x),n=vec2(rot1.x,rot1.y);v=vec2(dot(v,a),dot(v,n))/you.z;float a1=smoothstep(1.,0.,length((v-vec2(.1,0.))/vec2(1.,.55)))*.22,a2=smoothstep(1.,0.,length((v+vec2(.75,0.))/vec2(.8+you.w,.4)))*.13;c=mix(c,vec3(.05,.10,.20),a1+a2-a1*a2);}   /* your own shadow: soft, always with its head to the top of the screen */
- fish_(c,h,slope,clamp(fu+wob,.001,.999),b_);
- float dp=sl.x,over=w0.g,lit=w0.r*4.-1.;if(silty>.5){vec4 w1=texture(W1,uv);cl=min(w1.a*1.1,1.);h*=1.-smoothstep(0.,.45,cl);c=c*(1.-w1.a)+w1.rgb*1.25;}
+ fish_(c,h,slope,clamp(look_,.001,.999),b_);
+ float dp=sl.x,over=w0.g,lit=w0.r*4.-1.;if(silty>.5){vec4 w1=texture(W1,at_);cl=min(w1.a*1.1,1.);h*=1.-smoothstep(0.,.45,cl);c=c*(1.-w1.a)+w1.rgb*1.25;}
  c*=1.+lit*mix(.25,.11,d);c+=lit*mix(.05,.02,d)*(1.-smoothstep(.2,.7,dot(c,vec3(.33))));   // dark coral shows the light too
  c*=mix(vec3(.68,.93,1.04),vec3(.852,.888,.912),d);
  c*=side_;
@@ -1040,4 +1043,5 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
  c=mix(c,vec3(dot(c,vec3(.3,.59,.11))),low*.38);c*=1.-min(low*1.15,1.)*.92*smoothstep(mix(.40,.16,low),mix(.92,.68,low),length(e));   // little air left: colours get weaker, and black closes in softly from the edges
  float top=mix(.72,.80,d);vec3 hi=max(c-top,0.);c=min(c,top)+(.98-top)*(1.-exp(-hi/(.98-top))); // soft highlights
  if(hdr>.5){float y=dot(c,vec3(.3,.59,.11));c+=c*(glow_(c,d)+.30*clamp(lit,0.,1.)*smoothstep(.12,.45,y)+.50*min(shaft,1.)*smoothstep(.45,.8,y)*(1.-.75*d))*(1.-low);c=max(c+hi*.7*(1.-low),0.);}   // HDR: all that is bright gets real light, more than the white of a page: sand, corals and fish in the sun, light lines, sun rays. Shadows and dark colours stay as they are
+ c*=mix(vec3(1.),vec3(.70,.86,.93),rim*rim);   // its own edge is a little darker, as with a real bubble. There is no shadow behind it
  o=vec4(c,1);}`;
