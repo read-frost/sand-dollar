@@ -129,10 +129,10 @@ const GUIDE = (() => {
     made = true; $('cards').replaceChildren(...PAGES.map(() => { const s = document.createElement('section'); s.innerHTML = '<div class="card"><i class="shade"></i><canvas></canvas></div>'; return s; }));
     $('dots').replaceChildren(...[0, ...PAGES].map(() => document.createElement('i'))); const c = $('cards');
     c.onpointerdown = e => { if (press) return; press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, on: e.target }; try { c.setPointerCapture(e.pointerId); } catch (_) { } };
-    c.onpointermove = e => { if (!press || press.id !== e.pointerId) return; const dx = e.clientX - press.x, dy = e.clientY - press.y; if (!press.way && Math.hypot(dx, dy) > 8) press.way = Math.abs(dx) > Math.abs(dy) ? 'side' : 'down'; if (press.way === 'side') side(dx); else if (press.way) cb.pull(Math.max(0, dy), true); };
+    c.onpointermove = e => { if (!press || press.id !== e.pointerId) return; const dx = e.clientX - press.x, dy = e.clientY - press.y; if (!press.way && Math.hypot(dx, dy) > 8) press.way = Math.abs(dx) > Math.abs(dy) ? 'side' : 'down'; if (press.way === 'side') side(dx); else if (press.way) { const t = Math.max(1, e.timeStamp - (press.lt || press.t)); press.v = .5 * (press.v || 0) + .5 * (e.clientY - (press.ly ?? press.y)) / t * 1000; press.lt = e.timeStamp; press.ly = e.clientY; cb.pull(Math.max(0, dy), true); } };
     c.onpointerup = c.onpointercancel = e => {
       if (!press || press.id !== e.pointerId) return; const s = press, dx = e.clientX - s.x, dy = e.clientY - s.y, v = 1000 / Math.max(1, e.timeStamp - s.t), up = e.type === 'pointerup'; press = null;
-      if (s.way === 'side') return side(dx, up ? dx * v : 0, true); if (s.way) return up && (dy > 150 || dy > 24 && dy * v > 380) ? cb.close() : cb.pull(0, false);
+      if (s.way === 'side') return side(dx, up ? dx * v : 0, true); if (s.way) return up && (dy > 150 || dy > 24 && dy * v > 380) ? cb.close(e.timeStamp - s.lt < 120 ? s.v : 0) : cb.pull(0, false);
       if (!up) return; const card = s.on.closest('.card'); if (!card) return cb.close(); 
     };
   }

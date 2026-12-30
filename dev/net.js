@@ -219,9 +219,22 @@ k=net_(p+off);float l=dot(c.rgb,vec3(.3,.59,.11));c.rgb=c.rgb*(1.-clamp(-k*.26,0
   function number(v, x, y, px, al = 1, side = 'center') { if (!(al > .01)) return; g.globalAlpha = Math.min(1, al); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = `400 ${px}px ui-rounded,Digits,system-ui,sans-serif`; g.textAlign = side; g.textBaseline = 'middle'; g.shadowColor = 'rgba(8,38,92,.60)'; g.shadowBlur = 6 * dpr; g.fillStyle = px > 20 ? '#e8f6ff' : '#c4e6ff'; g.fillText(v, x, y); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }
   // The cloth gives way when the bag moves: it goes first where your finger pulls it, and the rest comes after. Then it swings back.
   let off = null, bend = 0, bendV = 0, grip = 0, by = 0, speed = 0, leaving = false, nr = 1;
+  // While you pull the bag away, it is one still picture (off): only its bend changes. So the phone has almost nothing to do, and the movement is smooth. With a card in front, the bag does not bend: the two move as one thing.
+  let froze = false, thaw = false, snap = false, shot_ = '';
   function draw() {
-    if (Math.abs(bend) < .4) return drawBag(); const main = g, H = cv.height; if (!off) off = document.createElement('canvas'); if (off.width !== cv.width || off.height !== H) { off.width = cv.width; off.height = H; }
-    g = off.getContext('2d'); curve = true; drawBag(); curve = false; g = main; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, H); g.globalAlpha = 1;
+    if (!froze && Math.abs(bend) < .4) return drawBag(); if (froze && snap) { const k = bend.toFixed(1) + nr.toFixed(2); if (k === shot_) return; shot_ = k; }
+    const main = g, H = cv.height; if (!off) off = document.createElement('canvas'); if (off.width !== cv.width || off.height !== H) { off.width = cv.width; off.height = H; snap = false; }
+    if (!froze || !snap) { const n = nr; if (froze) nr = 0; g = off.getContext('2d'); curve = true; drawBag(); curve = false; nr = n; snap = froze; g = main; } g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, H); g.globalAlpha = 1;
+    if (Math.abs(bend) < .05) g.drawImage(off, 0, 0); else bent(H); if (str && Math.abs(bend) < .05) lock(0, 0);
+    if (froze && nr > .01) { const v = grid && grid.to ? kinds.get(grid.row.kind) : total; if (v && Math.abs(slip) < .5) number(v, B.x, inset + Math.max(34, (B.y - BAND - inset) * .42), 26, nr * (1 - Math.abs(slip) * 2)); }
+  }
+  // Pulled away: the speed of the bend has no swing, so the cloth does not wobble
+  function pulled(dt) {
+    nr += ((leaving || !thaw ? 0 : 1) - nr) * Math.min(1, dt * (thaw ? 7 : 22)); speed *= 1 - Math.min(1, dt * 9);
+    if (!calm && !leaving) for (let i = 0; i < 2; i++) { const to = thaw || Math.abs(slip) > .01 ? 0 : clamp(by * .10 + speed * .02, 0, 50); bendV += ((to - bend) * 240 - bendV * 31) * dt / 2; bend += bendV * dt / 2; }
+    if (thaw && Math.abs(bend) < .4) { bend = bendV = 0; froze = thaw = snap = false; still = 0; } draw();
+  }
+  function bent(H) {
     const wide = w * .42, at = x => { const u = (x - grip) / wide; return bend * (Math.exp(-u * u) - .42) * dpr; }, n = 8;
     for (let x = 0; x < w; x += n) { const a = at(x), b = at(x + n), px = x * dpr, pw = Math.min(n * dpr + 1, cv.width - px); if (pw <= 0) break; g.setTransform(1, (b - a) / (n * dpr), 0, 1 - a / H, px, a); g.drawImage(off, px, 0, pw, H, 0, 0, pw, H); }   // the lower end stays below the screen, so the cloth gets longer or shorter
     if (str) { const x = str.lock.x, a = at(x); lock(a * (1 - str.lock.y * dpr / H), Math.atan((at(x + 6) - at(x - 6)) / (12 * dpr))); }
@@ -240,11 +253,11 @@ k=net_(p+off);float l=dot(c.rgb,vec3(.3,.59,.11));c.rgb=c.rgb*(1.-clamp(-k*.26,0
   }
   let rest = 0;
   function frame(now) {
-    if (!on) return; const dt = Math.min(.034, Math.max(.001, (now - last) / 1000)); last = now; clock += dt; if (!calm) { TILT.step(dt); if (TILT.moved > .0015) still = 0; } if (Math.abs(slip) > .001 || slipTo) SHINE.light(calm ? 3 : performance.now() / 1000 * .8); if (cb.tick) cb.tick(calm ? 0 : dt); slip = Math.abs(slipTo - slip) < .001 || sliding || calm ? slipTo : slip + (slipTo - slip) * Math.min(1, dt * 11);
+    if (!on) return; const dt = Math.min(.034, Math.max(.001, (now - last) / 1000)); last = now; if (froze) { pulled(dt); return requestAnimationFrame(frame); } clock += dt; if (!calm) { TILT.step(dt); if (TILT.moved > .0015) still = 0; } if (Math.abs(slip) > .001 || slipTo) SHINE.light(calm ? 3 : performance.now() / 1000 * .8); if (cb.tick) cb.tick(calm ? 0 : dt); slip = Math.abs(slipTo - slip) < .001 || sliding || calm ? slipTo : slip + (slipTo - slip) * Math.min(1, dt * 11);
     if (grid) { if (press && press.cell && !press.moved && !held && grid.to && now - press.at > 280) lift(press.cell); stepGrid(dt); }
     if (held) { const kx = press.x - skew(press.y) - press.gx, ky = press.y - press.gy, px = held.x; held.x += (kx - held.x) * Math.min(1, dt * 26); held.y += (ky - held.y) * Math.min(1, dt * 26); held.vx = held.vx * .7 + (held.x - px) / dt * .3; if (!calm && held.y > B.y) swayV += (held.x - px) * .00022; still = 0; }
     if (!calm) { swayV += (-(sway - Math.sin(clock * 1.1) * .0022 - TILT.x * .020) * 15 - swayV * 1.7) * dt; sway = clamp(sway + swayV * dt, -.03, .03); if (Math.abs(swayV) > .02) still = 0; }
-    { nr += ((leaving || by > 6 ? 0 : 1) - nr) * Math.min(1, dt * (leaving || by > 6 ? 22 : 7)); speed *= 1 - Math.min(1, dt * 9); if (!calm) for (let i = 0; i < 2; i++) { const to = leaving ? 58 : clamp(by * .10 + speed * .045, -34, 62); bendV += ((to - bend) * 190 - bendV * 13) * dt / 2; bend += bendV * dt / 2; } }
+    { nr += (1 - nr) * Math.min(1, dt * 7); if (!calm) for (let i = 0; i < 2; i++) { bendV += (-bend * 190 - bendV * 13) * dt / 2; bend += bendV * dt / 2; } }
     if (!calm) { const f = Math.cos(clock * SWELL - .6) * .085 + Math.sin(clock * 2.3) * .025 - swayV * .9 - TILT.x * .30; angV += ((f - ang) * 9 - angV * 1.5) * dt; ang = clamp(ang + angV * dt, -.3, .3); tail += (ang * 1.35 - tail) * Math.min(1, dt * 3.2); }
     shown = filled ? Math.min(1, shown + dt * 3) : 0; if (still < 24) { const m = Math.max(step(dt / 2), step(dt / 2)); still = m < 1 ? still + 1 : 0; }
     if (shown >= 1 && !leaving && !press && !slipTo && Math.abs(slip) < .001 && Math.abs(bend) < 1.5 && ++rest > 5) { const p = items.findLast(p => p.rough && !(p.wait && !p.sharp)); if (p) { rest = 0; const o = !p.sharp && p.far && p.far(); if (o) { p.wait = true; o.then(c => { p.sharp = c; p.wait = false; if (!c) p.far = null; }); } else { stamp(p); p.sharp = null; } } }      // far: the second thread makes the sharp picture
@@ -261,7 +274,7 @@ k=net_(p+off);float l=dot(c.rgb,vec3(.3,.59,.11));c.rgb=c.rgb*(1.-clamp(-k*.26,0
   function up(e) {
     if (!press || e.pointerId !== press.id) return; const s = press, p = held; press = held = null; cv.style.cursor = 'default'; still = 0;
     if (s.side) { const dx = e.clientX - s.x0; cb.side(dx, e.type === 'pointerup' ? dx / Math.max(1, e.timeStamp - s.t0) * 1000 : 0, true); return; }
-    if (s.pull) { by = 0; const dy = e.clientY - s.y0; if (e.type === 'pointerup' && e.timeStamp - s.lt < 120 && Math.max(s.v, dy / Math.max(1, e.timeStamp - s.t0) * 1000) > 380 && dy > 24 || dy > Math.min(h * .22, 170)) cb.close(); else cb.pull(0, false); return; }
+    if (s.pull) { by = 0; const dy = e.clientY - s.y0; if (e.type === 'pointerup' && e.timeStamp - s.lt < 120 && Math.max(s.v, dy / Math.max(1, e.timeStamp - s.t0) * 1000) > 380 && dy > 24 || dy > Math.min(h * .22, 170)) cb.close(e.type === 'pointerup' && e.timeStamp - s.lt < 120 ? s.v : 0); else cb.pull(0, false); return; }
     if (grid) {
       if (s.scroll) { grid.v = e.timeStamp - s.lt < 90 ? clamp(s.v, -3600, 3600) : 0; return; }
       if (!p) { if (!s.moved && !s.ran && e.type === 'pointerup') fold(); return; }
@@ -286,7 +299,7 @@ k=net_(p+off);float l=dot(c.rgb,vec3(.3,.59,.11));c.rgb=c.rgb*(1.-clamp(-k*.26,0
     // First the empty bag, then the finds when their pictures are ready
     open(canvas, n, back) {
       cv = canvas; g = cv.getContext('2d'); cb = back; size(canvas); cv.width = w * dpr | 0; cv.height = h * dpr | 0; 
-      items = []; rows = []; gone = []; filled = false; shown = 0; held = press = grid = null; total = n; kinds = new Map(); still = 0; grip = w / 2; bend = calm ? 0 : 30; slip = slipTo; sliding = false; bendV = by = speed = 0; leaving = false; nr = 1; sway = calm ? 0 : .014; swayV = 0; shape(); paint(); layers = saved;
+      items = []; rows = []; gone = []; filled = false; shown = 0; held = press = grid = null; total = n; kinds = new Map(); still = 0; grip = w / 2; bend = calm ? 0 : 30; slip = slipTo; sliding = false; bendV = by = speed = 0; leaving = froze = thaw = snap = false; nr = 1; sway = calm ? 0 : .014; swayV = 0; shape(); paint(); layers = saved;
       cv.onpointerdown = down; cv.onpointermove = move; cv.onpointerup = cv.onpointercancel = up; cv.onwheel = wheel; on = true; last = performance.now(); draw(); requestAnimationFrame(frame);
     },
     // groups: [{ kind, list }], newest find first
@@ -295,7 +308,9 @@ k=net_(p+off);float l=dot(c.rgb,vec3(.3,.59,.11));c.rgb=c.rgb*(1.-clamp(-k*.26,0
       rows = groups.map(r => ({ kind: r.kind, items: r.list.slice(0, each).reverse().map(body), rest: r.list.slice(each) })); sortOut(true); filled = true;
     },
     slide(p, now) { slipTo = Math.max(-.3, Math.min(1.1, p)); sliding = !!now; },   // the page beside the finds comes
-    leave() { leaving = true; },   // the bag slides away
+    leave() { this.hold(true); leaving = true; },   // the bag slides away
+    // true: the bag is a still picture while it is pulled. false: it comes back, and then it lives again
+    hold(k) { if (!on || leaving) return; if (!k) { thaw = froze; return; } thaw = false; if (!froze) { froze = true; snap = false; shot_ = ''; slip = slipTo; } },
     shut() { on = false; held = press = grid = null; }
   };
 })();
