@@ -96,6 +96,7 @@ vec4 bitsAt(vec2 at,vec2 go,float n,float much,float off,float s_,int kind){vec2
  vec3 c=dye*(1.+1.1*clamp(dot(e,vec2(-.62,-.78)),-.6,1.));c+=.30*smoothstep(.42,.08,length(e+vec2(.34,.40)))*smoothstep(.9,.35,px/rr);return vec4(c,in_);}
 // Broken coral that covers the ground: a picture of many old branches that lie over each other (rubblePicture in game.js). rgb: colour, a: height. It is used at two angles, so you do not see that it repeats.
 uniform sampler2D RUBB;
+const float NETS=.695;   // how rare the net is: only where a wide noise is higher than this. It is never near a reef
 // The confused sand where the long waves end: a net of thin, low, round ridges that never stops. Each dip is a random point, and a ridge lies on the line between the two nearest points, so it has the same height all along. The net has no direction, and it repeats with the sea. Height, 0 to 1
 float net_(vec2 p){vec2 q=p*182./W+(vec2(vt(p/25.+vec2(7,31)),vt(p/25.+vec2(83,59)))-.5)*1.3+(vec2(vt(p/12.5+vec2(21,5)),vt(p/12.5+vec2(9,90)))-.5)*.5,i=floor(q),f=q-i,r1=vec2(9),r2=vec2(9);float a=99.,b=99.;
  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),d=g+.5+(cell(mod(i+g,182.)+31.).xy-.5)*.84-f;float l=dot(d,d);if(l<a){b=a;r2=r1;a=l;r1=d;}else if(l<b){b=l;r2=d;}}
@@ -121,8 +122,9 @@ void main(){ivec3 here_=half_();vec4 reef_=texelFetch(CH,here_,0);if(reef_.g>.99
  float g3=smoothstep(.5,2.6,3.2/px), g4=smoothstep(.6,2.4,1.6/px);
  /* where the ridges are low, they are also narrow: one becomes two, and little dark sand lies on them */
  float fine_=smoothstep(.72,.46,rip),ph2=ph*2.+1.2;s=mix(s,.5+.5*cos(ph2),fine_);
- float bar_=smoothstep(.0,.3,hard),calm=smoothstep(.0,.10,rip)*(1.-smoothstep(.58,.82,rip))*(1.-bar_*(1.-smoothstep(60.,150.,abs(lipD)))),sq=0.;
- if(calm>.01){sq=(1.-bar_*(1.-smoothstep(170.,250.,abs(lipD))))*mix(.6,1.,smoothstep(.25,.6,n1));for(int i=0;i<8;i++){float a=float(i)*.7854;vec4 q=texture(map,(p+vec2(cos(a),sin(a))*62.)/W);sq=min(sq,smoothstep(.07,.17,q.r)*(1.-smoothstep(.52,.66,q.r))*(1.-smoothstep(.0,.05,q.b)));}}   // sq: how much of the sand is the net. calm: a wider place round it with no waves and no ripples, at least 62 units wide, because the net is only where a full circle round the point is calm
+ float bar_=smoothstep(.0,.3,hard),many=slow(p,2.).r+(sl1.r-.5)*.16,room=smoothstep(NETS-.17,NETS-.06,many),calm=smoothstep(.0,.10,rip)*(1.-smoothstep(mix(.16,.58,room),mix(.40,.82,room),rip))*(1.-bar_*(1.-smoothstep(60.,150.,abs(lipD)))),sq=0.;
+ if(calm>.01){sq=(1.-bar_*(1.-smoothstep(170.,250.,abs(lipD))))*mix(.6,1.,smoothstep(.25,.6,n1))*smoothstep(NETS,NETS+.07,many);if(sq>.01)for(int i=0;i<8;i++){float a=float(i)*.7854;vec4 q=texture(map,(p+vec2(cos(a),sin(a))*62.)/W);sq=min(sq,smoothstep(.07,.17,q.r)*(1.-smoothstep(.52,.66,q.r))*(1.-smoothstep(.0,.05,q.b)));
+  vec2 e=vec2(cos(a+.4),sin(a+.4));sq*=1.-smoothstep(.0,.04,max(texture(map,(p+vec2(cos(a),sin(a))*400.)/W).b,max(texture(map,(p+e*130.)/W).b,texture(map,(p+e*260.)/W).b)));}}   // sq: how much of the sand is the net. calm: a wider place round it with no waves and no ripples, at least 62 units wide, because the net is only where a full circle round the point is calm
  float amp=rip*mix(.72,1.05,n1)*(1.-.97*calm);
  // coarse, darker sand collects on the ridge tops
  float cs=s+(n2-.5)*.24+(n3-.5)*.16*g3;
