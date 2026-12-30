@@ -747,7 +747,11 @@ const FS_SOLID = FS_CORAL.replace('in vec3 at,nor;in vec2 uv,pale_;in vec3 world
  if(near>.01){vec2 z=m.z>max(m.x,m.y)*.8?q.xy:m.x>m.y?q.yz:q.xz;vec3 e=textureLod(SKIN,vec3(z,what.x),l).rgb;vec2 b=textureLod(BUMP,vec3(z,what.x),l).xy*2.-1.;c=mix(c,e,near*.9);vec3 b3=m.z>max(m.x,m.y)*.8?vec3(b,0.):m.x>m.y?vec3(0.,b):vec3(b.x,0.,b.y);n=normalize(n+vec3(b3.x*spin.x-b3.y*spin.y,b3.x*spin.y+b3.y*spin.x,b3.z)*1.1*near);}`)
  .replace('clamp(world.z/110.,0.,1.));}\n#else', 'cover);}\n#else');
 // Grass and seaweed as pictures: the same, but lighter. The net gives the depth, the fine skin is only in the picture, and thin leaves far away get a softer edge in place of going away
-const FS_PLANT = FS_SOLID.replace('gl_FragDepth=deep_(world.z);', '').replace('near=1.-smoothstep(2.,3.7,l);', 'near=0.;').replace('for(int i=0;i<2;i++){vec4 g=textureLod(PICS', 'for(int i=0;i<1;i++){vec4 g=textureLod(PICS').replace('(g.a-.5)/max(fw*.55,.24)', '(g.a-.60)/max(fw*.55,.24)').replace('if(cover<.04)discard;', 'cover=mix(cover,min(1.,g.a*1.3),smoothstep(.1,1.4,sh_));if(cover<.04)discard;');
+const FS_PLANT = FS_SOLID.replace('gl_FragDepth=deep_(world.z);', '').replace('near=1.-smoothstep(2.,3.7,l);', 'near=0.;').replace('for(int i=0;i<2;i++){vec4 g=textureLod(PICS', 'for(int i=0;i<1;i++){vec4 g=textureLod(PICS').replace('(g.a-.5)/max(fw*.55,.24)', '(g.a-.60)/max(fw*.55,.24)').replace('if(cover<.04)discard;', 'cover=mix(cover,min(1.,g.a*1.3),smoothstep(.1,1.4,sh_));if(cover<.04)discard;')
+ .replace('sampler2DArray PICS,PICK;', 'sampler2DArray PICS,PICK,MASK;').replace('*.5+.5,l),1.);if(g.a<.2)', '*.5+.5,l),0.);if(g.a<.2)').replace('vec4 g=textureLod(PICS,w,sh_);', 'float ma=textureLod(MASK,w,sh_).r,sl=max(0.,sh_-1.);vec4 g=textureLod(PICS,w,sl);').replace('clamp((g.a-.60)', 'clamp((ma-.60)').replace('min(1.,g.a*1.3)', 'min(1.,ma*1.3)').replace('textureLod(PICK,w,sh_)', 'textureLod(PICK,w,sl)');
+// Copies the outline of a picture into its own fine picture
+const FS_MASK = `#version 300 es
+precision highp float;uniform sampler2D from;out vec4 o;void main(){o=vec4(texelFetch(from,ivec2(gl_FragCoord.xy),0).a,0.,0.,1.);}`;
 // Only the height of these corals, for the light and the colour of the water. A second, very short drawing, because the first one needs the alpha for soft edges
 const FS_HIGH = `#version 300 es
 precision highp float;precision highp sampler2DArray;in vec3 at3;uniform float pts,eye;flat in vec2 from_,part,now_;flat in float foot,size_,first;flat in vec3 e_;uniform sampler2DArray PICS;out vec4 o;
