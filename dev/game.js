@@ -40,6 +40,8 @@ const EYE = 560, RISE = 13, ROCK = 24;      // your height above the sand at the
 const SWIPE = 0.38, DEEP = 0.66, FLOW = 5, SOFT = 18, GLIDE = 0.75, TOP = 400, STREAK = 4; let streak = 0;
 // You swim forward better than sideways. SIDE: how far you go sideways, as a part of forward. HEAVY: how quickly a push to the side starts, as a part of forward.
 const SIDE = 0.68, HEAVY = 0.58, aside = (x, y) => lerp(1, .74, x * x / (x * x + y * y || 1));
+// A push on a glide in the same direction always adds a little, less and less up to the limit. Without this, a gentle swipe in a fast glide did nothing.
+const plus = (on, l, most) => on > 0 ? on + l * .8 * Math.max(0, 1 - on / most) : l;
 const REACH = 0.6;              // how deep you must be to uncover finds
 const DOLLARS = 52, SHELLCOUNT = 22, PLAIN = 8, RUBBLE = 42;   // how many: sand dollars, coloured shells, plain white shells, pieces of white coral (128 at most)
 const FINDS = DOLLARS + SHELLCOUNT + PLAIN + RUBBLE, sort = i => i < DOLLARS ? 0 : i < DOLLARS + SHELLCOUNT ? 1 : i < DOLLARS + SHELLCOUNT + PLAIN ? 2 : 3;   // 0 sand dollar, 1 shell, 2 white shell, 3 coral
@@ -531,13 +533,14 @@ const silt = []; let kicked = 0, fin = 1, loft = 20, plumes = 0, finX = null, fi
 const swell = { on: !calm, x: .82, y: -.57, me: 0, period: 4.4 };
 const swellAt = (x, y) => { if (!swell.on) return 0; const p = time * TAU / swell.period - (x * 2 + y) * TAU / W; return Math.sin(p + .35 * Math.sin(p)) * (.78 + .22 * Math.sin(time * .37)); };
 const surge = (o, far) => { const w = swellAt(o.x, o.y) * far; o.sx += swell.x * w; o.sy += swell.y * w; return true; };
+const LUNG = 24, lungs = { full: 0, next: .4, big: .5 };
 const bubbles = [], flow_ = [0, 0];      // flow_: how fast you swim, in screen pixels each second, along the axes of the sea
 // When you go down or stay there, only a few small ones come out. When you go up, you breathe out: larger ones, and more of them near the surface (up: 0 to 1).
 // Small: round, they rise almost straight. Middle: a little flat, they go from side to side. Large: wide caps that shake, with small ones round them.
 const putBubble = (x, y, r, wide, o) => { if (bubbles.length > 170) return; const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * wide; bubbles.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, r, flat: .97 + Math.random() * .03, wob: 0, zig: 0, a: Math.random() * TAU, p: Math.random() * 9, v: .42 + Math.random() * .3, t: -Math.random() * .25, vx: (Math.random() - .5) * 26, vy: (Math.random() - .5) * 26, mx: flow_[0] * .55, my: flow_[1] * .55, ...o }); if (Math.hypot(...flow_) > 60) bubbles.at(-1).a = Math.atan2(flow_[1], flow_[0]) + (Math.random() < .5 ? Math.PI : 0) + (Math.random() - .5) * .5; };
 const bubble = (x, y, up) => {
   if (!up) { for (let i = 2 + Math.random() * 5 | 0; i--;) putBubble(x, y, .38 + Math.random() ** 2.2 * .85, 9, { t: -i * .05 - Math.random() * .04 }); return; }
-  if (Math.random() < .10 + .32 * up) putBubble(x, y, (6 + Math.random() ** 1.5 * 8) * (.55 + .55 * up), 14, { flat: .94 + Math.random() * .06, wob: 1 + Math.random(), zig: 8, t: 0, v: .60 + Math.random() * .24 });
+  lungs.big += .10 + .32 * up; if (lungs.big >= 1) lungs.big--, putBubble(x, y, (6 + Math.random() ** 1.5 * 8) * (.55 + .55 * up), 14, { flat: .94 + Math.random() * .06, wob: 1 + Math.random(), zig: 8, t: 0, v: .60 + Math.random() * .24 });
   for (let i = 1 + Math.random() * 3 | 0; i--;) putBubble(x, y, 1 + Math.random() * 1.5, 20, { flat: .92 + Math.random() * .08, wob: .16 + Math.random() * .16, zig: 34 });
   for (let i = 6 + Math.random() * 9 | 0; i--;) putBubble(x, y, .36 + Math.random() ** 2 * .6, 30, { t: -Math.random() * .4, vx: (Math.random() - .5) * 60, vy: (Math.random() - .5) * 60 });
 };
@@ -586,14 +589,15 @@ const open = f => { if (!f.open) { f.open = true; f.bare = BARE; puff(f, 16); sf
 // Swipe: the sea floor moves with the finger (or the mouse with its button down), but slower, like in water. Let go, and you glide.
 const pull = () => SWIPE * lerp(.91, DEEP, me.d), topSpeed = () => TOP * lerp(.89, .8, me.d);
 // Two fingers: when they move in opposite directions, you turn on the spot. The sea floor follows the fingers, a little later, and the turn fades softly after you let go.
+let lastDown = 0; addEventListener('pointerdown', () => lastDown = performance.now(), true);
 const fingers = new Map(), twist = { on: false, v: 0, left: 0, a: 0, two: null };
 const trail = (path, e) => { path.push([e.timeStamp, e.clientX, e.clientY]); while (path.length > 2 && e.timeStamp - path[0][0] > 90) path.shift(); };
 const went = path => { const a = path[0], b = path[path.length - 1]; return Math.hypot(b[1] - a[1], b[2] - a[2]); };
 // The finger that swims is the one that moves. So a hand that rests on the glass, or the last finger that did not lift yet, never blocks a swipe.
 const takeOver = e => {
-  const f = fingers.get(e.pointerId); if (!f || f.used || twist.on || swim && swim.id === e.pointerId || Math.hypot(e.clientX - f.dx, e.clientY - f.dy) < 9 || went(f.path) < 6) return;
-  if (swim && e.timeStamp - swim.path[swim.path.length - 1][0] < 70 && went(swim.path) > 5) return;      // the other finger still swims
-  if (twist.two && twist.two.id === e.pointerId) twist.two = null; grab(e); Object.assign(swim, { f: null, moved: true, t: f.t, x0: f.dx, y0: f.dy, path: f.path.slice() });
+  const f = fingers.get(e.pointerId); if (!f || twist.on || swim && swim.id === e.pointerId || Math.hypot(e.clientX - f.dx, e.clientY - f.dy) < (f.slack || 9) || went(f.path) < 6) return;
+  if (swim && e.timeStamp - swim.path[swim.path.length - 1][0] < 70 && went(swim.path) > Math.max(5, went(f.path) * .6)) return;      // the other finger still swims
+  if (twist.two && twist.two.id === e.pointerId) twist.two = null; grab(e); Object.assign(swim, { f: null, moved: true, t: f.t, x0: f.dx, y0: f.dy, path: f.path.slice(), log: f.path.slice() });
 };
 const lineOf = () => { const [p, q] = [...fingers.values()]; return Math.atan2(q.y - p.y, q.x - p.x); };
 canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, dx: e.clientX, dy: e.clientY, t: performance.now(), path: [[e.timeStamp, e.clientX, e.clientY]] }); if (fingers.size === 2) { for (const f of fingers.values()) { f.x0 = f.x; f.y0 = f.y; } twist.a = lineOf(); twist.on = false; twist.left = 0; } }, true);
@@ -609,18 +613,27 @@ const twistNow = () => {
 for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => {
   const own = fingers.get(e.pointerId); if (own && t === 'pointerup' && Math.hypot(e.clientX - own.x, e.clientY - own.y) >= 1) { own.x = e.clientX; own.y = e.clientY; trail(own.path, e); follow(e); }      // a quick flick can end before its last movement was told
   const n = twist.two; if (n && n.id === e.pointerId) { twist.two = null; if (t === 'pointerup' && !twist.on && performance.now() - n.t < 450 && Math.hypot(e.clientX - n.x, e.clientY - n.y) < 12) tap(n.x, n.y, n.f || undefined); }
-  if (!fingers.delete(e.pointerId)) return; if (twist.on && fingers.size < 2) { twist.on = false; twist.left = 0; for (const f of fingers.values()) f.used = true; }      // the finger that stays after a turn does not swim
+  if (!fingers.delete(e.pointerId)) return; if (twist.on && fingers.size < 2) { twist.on = false; twist.left = 0; for (const f of fingers.values()) { f.dx = f.x; f.dy = f.y; f.slack = 24; f.path = f.path.slice(-1); } }      // the finger that stays after a turn swims only when it really moves
 }, true);
 // No finger is on the glass: forget all of them, also one whose end was never told
-for (const t of ['touchend', 'touchcancel']) addEventListener(t, e => { if (e.touches.length) return; fingers.clear(); swim = twist.two = null; twist.on = false; twist.left = 0; if (pad) { pad = null; dive.classList.remove('on'); } }, true);
+for (const t of ['touchend', 'touchcancel']) addEventListener(t, e => { if (e.touches.length) { const n = e.touches.length, at = performance.now(); setTimeout(() => { if (lastDown > at) return; for (const [id] of fingers) { if (fingers.size + (pad ? 1 : 0) <= n) break; fingers.delete(id); if (swim && swim.id === id) swim = null; if (twist.two && twist.two.id === id) twist.two = null; } }, 30); return; } fingers.clear(); swim = twist.two = null; twist.on = false; twist.left = 0; if (pad) { pad = null; dive.classList.remove('on'); } }, true);
 // A push f on a glide v. Along the push you keep the faster of the two; the rest of the glide stays and only bends your way. So a new swipe never stops the old one.
-const join = (v, x, y) => { const l = Math.hypot(x, y); if (l < .01) return [v[0], v[1]]; const more = Math.max(0, l - (v[0] * x + v[1] * y) / l) / l; return [v[0] + x * more, v[1] + y * more]; };
+const join = (v, x, y, g, most) => { const l = Math.hypot(x, y); if (l < .01) return [v[0], v[1]]; const more = Math.max(0, Math.max(l, plus((g[0] * x + g[1] * y) / l, l, most)) - (v[0] * x + v[1] * y) / l) / l; return [v[0] + x * more, v[1] + y * more]; };
 // A stroke, like with a paddle: the push (x, y) adds to the glide v and bends it your way. It never takes speed away, except when you push against the glide.
 const stroke = (v, x, y) => {
   const l = Math.hypot(x, y), was = Math.hypot(v[0], v[1]); if (l < .01) return [v[0], v[1]]; const ux = x / l, uy = y / l, on = v[0] * ux + v[1] * uy, bend = 1 - .18 * Math.min(1, l / (was || 1)), go = Math.max(on, l);
   const nx = (v[0] - ux * on) * bend + ux * go, ny = (v[1] - uy * on) * bend + uy * go, now = Math.hypot(nx, ny), k = now < was && now > .01 ? lerp(1, was / now, step(-.55, -.05, on / was)) : 1; return [nx * k, ny * k];
 };
-const grab = e => { try { canvas.setPointerCapture(e.pointerId); } catch (_) { } swim = { f: e.pointerType === 'mouse' ? null : findAt(e.clientX, e.clientY, 22), v: [me.cx, me.cy], v0: [me.cx, me.cy], id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, t: performance.now(), moved: false, path: [[e.timeStamp, e.clientX, e.clientY]] }; };
+// How fast was the swipe? Not only its last moment counts: a thumb often rests before the flick, gets slower at the end, or turns a little to the side. Then a strong swipe looked weak.
+// So this takes the average speed of the part where the finger really moved: slow parts before and after do not count. If the finger turned back, only the last way counts.
+// If it stopped before it left the glass, less and less stays. Gives: the speed of the finger in x and y.
+const readSwipe = (log, up) => {
+  const s = []; let a = log[0]; for (const b of log.slice(1)) if (b[0] - a[0] >= 12 || b === log.at(-1)) { s.push([Math.max(8, b[0] - a[0]), b[1] - a[1], b[2] - a[2], b[0]]); a = b; }
+  const fast = q => Math.hypot(q[1], q[2]) / q[0], most = Math.max(0, ...s.map(fast)) * .38; let t = 0, x = 0, y = 0, end = 0; if (!most) return [0, 0];
+  for (let i = s.length; i--;) { const q = s[i]; if (fast(q) < most) continue; if (t && q[1] * x + q[2] * y < 0) break; t += q[0]; x += q[1]; y += q[2]; end ||= q[3]; }
+  const k = 1000 / Math.max(16, t) * Math.exp(-Math.max(0, up - end - 90) / 80); return [x * k, y * k];
+};
+const grab = e => { try { canvas.setPointerCapture(e.pointerId); } catch (_) { } swim = { f: e.pointerType === 'mouse' ? null : findAt(e.clientX, e.clientY, 22), v: [me.cx, me.cy], v0: [me.cx, me.cy], g: [me.cx, me.cy], id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, t: performance.now(), moved: false, path: [[e.timeStamp, e.clientX, e.clientY]], log: [[e.timeStamp, e.clientX, e.clientY]] }; };
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') { if (!mouse.on && !e.clientX && !e.clientY) return; mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = true; mouse.touch = false; start(); }
   follow(e);
@@ -633,7 +646,7 @@ const follow = e => {
     const x = e.clientX - s.x0, y = e.clientY - s.y0, l = Math.hypot(x, y), min = e.pointerType === 'mouse' ? 4 : 7;
     if (l > min) { s.moved = true; s.dx = x * (1 - min / l) * pull() * SIDE; s.dy = y * (1 - min / l) * pull(); }
   }
-  s.x = e.clientX; s.y = e.clientY; s.path.push([e.timeStamp, s.x, s.y]); while (s.path.length > 2 && e.timeStamp - s.path[0][0] > 90) s.path.shift();
+  s.x = e.clientX; s.y = e.clientY; s.log.push([e.timeStamp, s.x, s.y]); while (s.log.length > 2 && e.timeStamp - s.log[0][0] > 330) s.log.shift(); s.path.push([e.timeStamp, s.x, s.y]); while (s.path.length > 2 && e.timeStamp - s.path[0][0] > 90) s.path.shift();
 };
 canvas.addEventListener('pointerdown', e => {
   start();
@@ -682,11 +695,11 @@ function tap(x, y, f = findAt(x, y, 22)) {
 for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => {
   if (!swim || swim.id !== e.pointerId) return; const s = swim; swim = null;
   if (s.moved) {                                 // speed of the last part of the swipe; it fades if the finger stopped first
-    const a = s.path[0], b = s.path[s.path.length - 1], dt = Math.max(16, b[0] - a[0]) / 1000, k = pull() / dt * Math.exp(-Math.max(0, e.timeStamp - b[0] - 40) / 80) * lerp(.5, 1, clamp(Math.hypot(s.x - s.x0, s.y - s.y0) / 60));   // a very short swipe gives a small push
-    let vx = (a[1] - b[1]) * k * SIDE - s.dx * GLIDE, vy = (a[2] - b[2]) * k - s.dy * GLIDE;                   // the part of the swipe that is left goes into the glide
+    const f = readSwipe(s.log, e.timeStamp), k = pull() * lerp(.5, 1, clamp(Math.max(Math.hypot(s.x - s.x0, s.y - s.y0) / 60, Math.hypot(...f) / 900)));   // a very short swipe gives a small push, but not a quick flick
+    let vx = -f[0] * k * SIDE - s.dx * GLIDE, vy = -f[1] * k - s.dy * GLIDE;                   // the part of the swipe that is left goes into the glide
     const l = Math.hypot(vx, vy) || 1, along = (s.v0[0] * vx + s.v0[1] * vy) / l, more = Math.max(0, along) * .7 * Math.min(1, l / 60);     // a second swipe the same way adds to the first
     streak = along > 40 && along > .8 * Math.hypot(...s.v0) ? Math.min(STREAK, streak + 1) : 0;         // more swipes the same way raise the top speed, up to a limit
-    const top = topSpeed() * aside(vx, vy) * (1 + .15 * streak), v = top * Math.tanh((l + more) / top); [me.cx, me.cy] = stroke(s.v, vx / l * v, vy / l * v);
+    const top = topSpeed() * aside(vx, vy) * (1 + .15 * streak), v = Math.max(top * Math.tanh((l + more) / top), plus((s.g[0] * vx + s.g[1] * vy) / l, top * Math.tanh(l / top), top)); [me.cx, me.cy] = stroke(s.v, vx / l * v, vy / l * v);
     if (l > 40) { if (Math.abs(vx) > Math.abs(vy) * .8) whirl.add(Math.sign(vx) * Math.min(1, l / 110)); else whirl.n *= .6; }
   } else if (e.pointerType !== 'mouse' && t === 'pointerup' && performance.now() - s.t < 450) tap(s.x, s.y, s.f || undefined);
   else if (e.pointerType === 'mouse' && t === 'pointerup' && !findAt(s.x, s.y, 8)) { const n = performance.now() - s.t < 450 && fishAt(s.x, s.y); if (n) { if (me.d < REACH * .85) showHint(); else meet(n, s.x, s.y); } else if (me.d > REACH) poke(s.x, s.y); }
@@ -998,16 +1011,16 @@ function update(dt) {
   const ff = Math.hypot(fx, fy), rest = swim && performance.now() - swim.t > 260; if (held) swim.still = ff < 12 ? (swim.still || 0) + dt : 0;
   for (let i = 0; i < steps; i++) {
     if (held) {
-      const v = swim.v, l = Math.hypot(v[0], v[1]), way = l > 1 && ff > 12 ? (fx * v[0] + fy * v[1]) / (l * ff) : 1, g = Math.exp(-(swim.still > .16 ? 2.4 : GLIDE) * h); v[0] *= g; v[1] *= g;
+      const v = swim.v, l = Math.hypot(v[0], v[1]), way = l > 1 && ff > 12 ? (fx * v[0] + fy * v[1]) / (l * ff) : 1, g = Math.exp(-(swim.still > .16 ? 2.4 : GLIDE) * h); v[0] *= g; v[1] *= g; swim.g[0] *= g; swim.g[1] *= g;
       if (way < 0) { const ux = fx / ff, uy = fy / ff, on = (v[0] * ux + v[1] * uy) * (1 - Math.exp(-5.2 * step(0, .35, -way) * h)); v[0] -= ux * on; v[1] -= uy * on; }      // only the part of the glide that goes against the finger is slowed
-      { const x = fx - swim.dx * FLOW * .72, y = fy - swim.dy * FLOW, l = Math.hypot(x, y), T = topSpeed() * .72, k = l > 1 ? T * Math.tanh(l / T) / l : 1; [me.cx, me.cy] = join(v, x * k, y * k); }      // a very fast finger does not throw you: the water gives way
+      { const x = fx - swim.dx * FLOW * .72, y = fy - swim.dy * FLOW, l = Math.hypot(x, y), T = topSpeed() * .72, k = l > 1 ? T * Math.tanh(l / T) / l : 1; [me.cx, me.cy] = join(v, x * k, y * k, swim.g, topSpeed() * aside(x, y) * (1 + .15 * streak)); }      // a very fast finger does not throw you: the water gives way
     }
     else if (ax || ay) { const fade = Math.exp(-GLIDE * 1.3 * h); if (ax) me.cx += (ax * sp * .72 - me.cx) * ease(1.7, h); else me.cx *= fade; if (ay) me.cy += (ay * sp - me.cy) * ease(2.6, h); else me.cy *= fade; }
     else { const g = Math.exp(-(rest ? 2.4 : GLIDE) * h); me.cx *= g; me.cy *= g; if (twist.on) { const g = Math.exp(-4 * h); me.cx *= g; me.cy *= g; } }      // glide; a finger that rests on the water slows you softly
     // The push itself starts and ends softly, so a turn in the opposite direction has no jolt.
     me.qx += ((me.cx - me.px) * SX * SX - 2 * SX * me.qx) * h; me.qy += ((me.cy - me.py) * SOFT * SOFT - 2 * SOFT * me.qy) * h; me.px += me.qx * h; me.py += me.qy * h;
     if (held) { const r = Math.hypot(swim.dx, swim.dy); if (r > .01) { const k = Math.max(0, 1 + (swim.dx * me.px + swim.dy * me.py) * h / (r * r)); swim.dx *= k; swim.dy *= k; }      // what is left of the stroke. A glide to the side of the stroke is not a mistake: nothing pulls it back
-      const v = swim.v; if (Math.hypot(me.px, me.py) > Math.hypot(v[0], v[1])) { const e = ease(34, h); v[0] += (me.px - v[0]) * e; v[1] += (me.py - v[1]) * e; } } else if (swim) { swim.v[0] = me.cx; swim.v[1] = me.cy; }
+      const v = swim.v; if (Math.hypot(me.px, me.py) > Math.hypot(v[0], v[1])) { const e = ease(34, h); v[0] += (me.px - v[0]) * e; v[1] += (me.py - v[1]) * e; } } else if (swim) { swim.g[0] = swim.v[0] = me.cx; swim.g[1] = swim.v[1] = me.cy; }
     gx += me.px * h; gy += me.py * h;
   }
   { const w = swellAt(me.x, me.y) * lerp(9, 5, me.d), by = w - swell.me; swell.me = w; me.x = wrap(me.x + swell.x * by); me.y = wrap(me.y + swell.y * by); }   // the swell moves you too
@@ -1018,7 +1031,7 @@ function update(dt) {
     const go = Math.hypot(me.px, me.py), off = Math.atan2(me.px, -me.py), want = playing && (!busy || more > .02 && Math.sign(off) === Math.sign(whirl.n)) && !calm && view.on && !twist.on && Math.abs(twist.v) < .06 ? clamp(soften(off) * .65 * quick, -TURN * quick, TURN * quick) * step(30, lerp(170, 105, me.d), go) * (busy ? more : 1) : 0;      // with many side strokes the turn goes on while your finger swims
     view.spin += (want - view.spin) * ease((Math.abs(want) < Math.abs(view.spin) ? 3.6 : 2.2) * quick, dt); twistNow(); { const n = Math.ceil(dt / .006), h = dt / n; twist.by = 0; for (let i = 0; i < n; i++) { if (twist.on) twist.v += (clamp(twist.left * 6.5, -3.4, 3.4) - twist.v) * ease(24, h); else twist.v *= Math.exp(-5.2 * h); twist.by += twist.v * h; twist.left -= twist.on ? twist.v * h : 0; } if (Math.abs(twist.v) < .002) twist.v = 0; }
     const t = view.spin * dt + twist.by, c = Math.cos(t), n = Math.sin(t); view.a += t; view.c = Math.cos(view.a); view.s = Math.sin(view.a);
-    if (swim) { const v = swim.v, x = v[0], y = v[1]; v[0] = x * c + y * n; v[1] = y * c - x * n; }
+    if (swim) for (const v of [swim.v, swim.g, swim.v0]) { const x = v[0], y = v[1]; v[0] = x * c + y * n; v[1] = y * c - x * n; }
     for (const k of ['p', 'q', 'c']) { const x = me[k + 'x'], y = me[k + 'y']; me[k + 'x'] = x * c + y * n; me[k + 'y'] = y * c - x * n; } }
   const v = Math.hypot(me.vx, me.vy); if (v > 14) { let da = Math.atan2(me.vy, me.vx) - me.head; da = Math.atan2(Math.sin(da), Math.cos(da)); me.head += da * ease(1.8, dt); } me.kick += dt * (2 + Math.min(v, 330) * .03 + (wantDive && me.d < .9 ? 4 : 0));
   // Uncover with the mouse
@@ -1058,7 +1071,11 @@ function update(dt) {
   for (const b of silt) { b.t += dt / b.T; b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 1 - .9 * dt; b.vy *= 1 - .9 * dt; b.rot += b.w * dt; } for (let i = silt.length; i--;) if (silt[i].t > 1) silt.splice(i, 1);
   // Sand puffs and bubbles
   for (const b of bits) { b.t += dt / b.T; b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 1 - 2.4 * dt; b.vy *= 1 - 2.4 * dt; } for (let i = bits.length; i--;) if (bits[i].t > 1) bits.splice(i, 1);
-  if (under && Math.random() < dt * (wantDive ? 1.1 : 6.5)) bubble(...toWorld((Math.random() - .5) * (wantDive ? 24 : 56), 40 + Math.random() * 26), wantDive ? 0 : clamp(1.15 - me.d, .15, 1));
+  // lungs.full: the air that you used and did not breathe out yet, in puffs (LUNG: a full breath). Down there a few small bubbles take a little of it. On the way up all the rest comes out, spread over the time to the surface.
+  // So a short dive gives a few bubbles and a long dive many. If you turn back before the surface, what came out is gone, and only the air that you use after that comes out later.
+  if (under) lungs.full += dt / BREATH * LUNG;
+  if (wantDive) { if (under && Math.random() < dt * 1.1) { lungs.full = Math.max(0, lungs.full - .12); bubble(...toWorld((Math.random() - .5) * 24, 40 + Math.random() * 26), 0); } }
+  else if (lungs.full > 0) { const left = Math.max(.25, far_ / 1.25 * Math.log(Math.max(me.d, .01) / .16)); lungs.next -= dt * Math.max(lungs.full, .6) / left; if (lungs.next <= 0) { lungs.next += .6 + Math.random() * .8; if (lungs.full > .35) bubble(...toWorld((Math.random() - .5) * 56, 40 + Math.random() * 26), clamp(1.15 - me.d, .15, 1)); lungs.full = Math.max(0, lungs.full - 1); } }
   // A clump pulls in small bubbles near it, and sometimes loses some
   for (const c of bubbles) if (c.wob >= 1 && c.t > 0) {
     if (!c.split && c.t > c.p % 1 * .4 + .3) { c.split = true; const a0 = Math.random() * TAU; for (let i = 2 + Math.random() * 4 | 0; i--;) { const a = a0 + (Math.random() - .5) * 2.4, go = 16 + Math.random() * 30; putBubble(c.x + Math.cos(a) * c.r * .5, c.y + Math.sin(a) * c.r * .5, .7 + Math.random() ** 1.6 * 2.2, 2, { t: c.t, v: c.v * (.9 + Math.random() * .15), flat: .92 + Math.random() * .08, wob: .2 + Math.random() * .3, zig: 26, vx: c.vx + Math.cos(a) * go, vy: c.vy + Math.sin(a) * go, fresh: .35, mx: c.mx, my: c.my }); } }
@@ -1308,14 +1325,14 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.cla
   for (const k of ['drawElements', 'drawArrays', 'drawArraysInstanced', 'drawElementsInstanced']) { const f = gl[k].bind(gl); gl[k] = (...a) => { if (cast ? off.has('shadows') : off.has(cur)) return; calls++; tris += (k === 'drawArrays' || k === 'drawArraysInstanced' ? a[2] : a[1]) / 3 * (k === 'drawArraysInstanced' ? a[3] : k === 'drawElementsInstanced' ? a[4] : 1); f(...a); }; }
   const real = render; render = () => {
     if (auto) { me.px = me.py = 0; me.d = auto.d; touched = performance.now(); wish = 0; }
-    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); clock.t0 = clock.t; } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); const st = (clock.steps ||= {})[0] ||= [0, 0]; st[0] += performance.now() - clock.t0; st[1]++; if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v72 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(12)}${v.toFixed(1)}`).join('\n') + `\n  sum+waits   ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}\nonly to compare the parts:\nreal time is "frame" above\neach step (with waiting)\n  ${Object.entries(o.steps).sort().map(([, v]) => (v[0] / v[1]).toFixed(0)).join(' ')}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
+    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); clock.t0 = clock.t; } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); const st = (clock.steps ||= {})[0] ||= [0, 0]; st[0] += performance.now() - clock.t0; st[1]++; if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v73 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(12)}${v.toFixed(1)}`).join('\n') + `\n  sum+waits   ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}\nonly to compare the parts:\nreal time is "frame" above\neach step (with waiting)\n  ${Object.entries(o.steps).sort().map(([, v]) => (v[0] / v[1]).toFixed(0)).join(' ')}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
     const gap = t - lastT; lastT = t; if (auto) return auto.beat(gap); if (gap < 400 && !resting) { gaps.push(gap); if (gaps.length > 240) gaps.shift(); }
   };
   canvas.addEventListener('webglcontextlost', () => { lost++; show(); }); const tell = (m, at, e) => { err = (String(m) + '\n' + at + '\n' + String(e?.stack || '').split('\n').slice(0, 4).join('\n')).replace(/https?:\/\/[^\s]*\//g, '').slice(0, 420); show(); };
   addEventListener('error', e => tell(e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error)); addEventListener('unhandledrejection', e => tell('promise: ' + (e.reason?.message || e.reason), '', e.reason));
   for (const [n, w] of [['sea maker', maker], ['find maker', helper]]) w?.addEventListener('error', e => tell(n + ': ' + e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error));
   // AUTO, the gentle one: exactly the work of normal play, one picture in each frame, never a new size. It leaves out one part at a time, rests between the steps, and stops by itself when a picture is very late
-  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v72  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
+  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v73  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
     const end = why => { auto = null; off.clear(); keep.off.forEach(n => off.add(n)); me.d = keep.d; report = out.join('\n') + '\n' + why; gaps = []; show(); };
     const note = s => { try { localStorage.setItem(KEY_, JSON.stringify({ auto: out.concat('> ' + s) })); } catch (_) { } report = out.concat('> ' + s).join('\n'); show(); };
     const step = () => { i++; sum = []; skip = window.FEW ? 5 : 20; off.clear(); if (i >= steps.length) { if (auto.d) return end('done'); auto.d = .7; i = 0; skip = window.FEW ? 8 : 60; } if (PARTS.some(p => p[1] === steps[i]) || steps[i] === 'shadows') off.add(steps[i]); note((auto.d ? 'dive ' : 'top ') + steps[i]); };
@@ -1339,7 +1356,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.cla
   for (const n of ['shadows', ...PARTS.map(p => p[1])]) key(n, () => !off.has(n), () => { off.has(n) ? off.delete(n) : off.add(n); gaps = []; });
   function show() { b.style.background = open_ ? '#1d7f97' : '#04212b88'; box.style.display = open_ ? 'block' : 'none'; if (!open_) return; keys.style.display = auto ? 'none' : 'flex'; for (const [k, on] of all) k.style.background = on() ? '#1d7f97' : '#0000';
     const g = gaps.slice().sort((a, c) => a - c), at = q => g.length ? g[Math.min(g.length - 1, g.length * q | 0)].toFixed(0) : '-', avg = g.length ? g.reduce((a, c) => a + c, 0) / g.length : 0;
-    text.textContent = `VERSION 72\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\n${resting ? 'rest, ' : ''}sharpen ${window.CRISP ?? .4}\nlate ${gaps.length ? Math.round(gaps.filter(g => g > 21).length / gaps.length * 100) : 0}%\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${START.info.bad.length ? '\nstopped before in: ' + START.info.bad.join(', ') : ''}${err ? '\n' + err : ''}\n${GPU.gl ? 'WebGL 2' : 'WebGPU ' + GPU.info}  HDR ${gl.look.hdr ? 'on' : 'off'} (screen ${HDR_.matches ? 'can' : 'can not'}, starter ${wake.note}${wake.v ? ' ' + wake.v.currentTime.toFixed(1) : ''})${GPU.errors.length ? '\nGPU: ' + GPU.errors.slice(-2).join('\n').slice(0, 400) : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
+    text.textContent = `VERSION 73\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\n${resting ? 'rest, ' : ''}sharpen ${window.CRISP ?? .4}\nlate ${gaps.length ? Math.round(gaps.filter(g => g > 21).length / gaps.length * 100) : 0}%\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${START.info.bad.length ? '\nstopped before in: ' + START.info.bad.join(', ') : ''}${err ? '\n' + err : ''}\n${GPU.gl ? 'WebGL 2' : 'WebGPU ' + GPU.info}  HDR ${gl.look.hdr ? 'on' : 'off'} (screen ${HDR_.matches ? 'can' : 'can not'}, starter ${wake.note}${wake.v ? ' ' + wake.v.currentTime.toFixed(1) : ''})${GPU.errors.length ? '\nGPU: ' + GPU.errors.slice(-2).join('\n').slice(0, 400) : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
   list.onclick = () => { { report = ''; show(); } };
   b.onclick = () => { open_ = !open_; show(); }; for (const e of ['pointerdown', 'touchstart', 'wheel']) for (const x of [b, box]) x.addEventListener(e, v => v.stopPropagation(), { passive: true });
   document.body.append(b, box);
@@ -1350,8 +1367,8 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.cla
   const bye = () => { try { localStorage.removeItem(KEY_); } catch (_) { } }; addEventListener('pagehide', bye); document.addEventListener('visibilitychange', () => document.hidden && bye());
   show();
   // The phone can keep an old page for some minutes. So ask for the newest one, past its memory, and change to it
-  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '72' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
+  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '73' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
 }
 
-window.sea = { MAPS, wake, UI, layAt, corals_: () => corals3, draw_: () => render(), shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
+window.sea = { MAPS, lungs, wake, UI, layAt, corals_: () => corals3, draw_: () => render(), shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
 })();
