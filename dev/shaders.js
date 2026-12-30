@@ -1018,7 +1018,7 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
  vec2 at_=uv+bend,look_=fu+wob+bend/fall.x,u=clamp(look_,.001,.999);
  vec4 S1=texture(S,u);vec3 c=S1.rgb;
  if(air_&&far<0.){float t=clamp(1.+far/big,0.,1.),t3=t*t*t;vec2 px=1./(pane.xy*fall.x),n=in_n*min(1.,1./max(length(in_n),.001));   // glass at its edge: green and magenta (red with blue) bend by a different amount, and the surroundings show as a reflection, pressed together, with strong colours
-  vec2 split=vec2(t3*2.6*px.x,0.);c.g=texture(S,clamp(u+split,.001,.999)).g;c.rb=texture(S,clamp(u-split,.001,.999)).rb;
+  vec2 split=vec2(t3*1.8*px.x,0.);c.g=texture(S,clamp(u+split,.001,.999)).g;c.rb=texture(S,clamp(u-split,.001,.999)).rb;
   vec2 to=fu+n*(lens.w+8.+85.*pow(t,5.))*px,side=vec2(-n.y,n.x)*5.*px;vec3 e=(texture(S,clamp(to,.001,.999)).rgb*2.+texture(S,clamp(to+side,.001,.999)).rgb+texture(S,clamp(to-side,.001,.999)).rgb)*.25;
   float y=dot(e,vec3(.3,.59,.11));e=max(vec3(0.),mix(vec3(y),e,1.7));env_=e/max(max(e.r,max(e.g,e.b)),.05);c=mix(c,e*1.12,smoothstep(.50,.92,t)*.82*pane.z);}
  if(sharp>.01&&!(air_&&far<0.)){vec2 t=1./vec2(textureSize(S,0));vec3 a1=texture(S,u+vec2(t.x,0)).rgb,a2=texture(S,u-vec2(t.x,0)).rgb,a3=texture(S,u+vec2(0,t.y)).rgb,a4=texture(S,u-vec2(0,t.y)).rgb;   // small details get more contrast, but never brighter or darker than the points beside them
@@ -1073,6 +1073,6 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
     hot=max(hot,((1.-smoothstep(mix(.55,.66,in_from),mix(.95,.90,in_from),a))*mix(1.,.72,in_from)+.22*exp(-a*a*.8))*mix(.35,1.,h2)*(.80+.35*net_)*smoothstep(0.,14.,way_)*smoothstep(0.,14.,all_-way_));}}
   for(int i=0;i<8;i++){vec4 b=drops[i];if(b.z<.1)continue;float a=length(q-b.xy-b.z*.56*glint)/b.z;a=min(a,.10+1.3*length(q-b.xy+b.z*.5*glint)/b.z+.06);hot=max(hot,(1.-smoothstep(.19,.29,a))*b.w);}
   hot=min(hot,1.);float tint=clamp(dFdx(hot)/point_*2.5,-1.,1.);      // a trace of green on the left side of each reflection, and of magenta on its right side
-  c=mix(c,vec3(hdr>.5?1.5:1.),hot*in2);c+=(tint>0.?vec3(-.20,.10,-.10):vec3(.10,-.17,.09))*abs(tint)*hot*(1.-hot)*1.2*in2;
-  {float lr=q.x/l;c+=(lr<0.?vec3(-.030,.034,-.012):vec3(.040,-.030,.034))*abs(lr)*abs(lr)*smoothstep(.55,.95,t)*in2;}}
+  c=mix(c,vec3(hdr>.5?1.5:1.),hot*in2);c+=(tint>0.?vec3(-.20,.10,-.10):vec3(.10,-.17,.09))*abs(tint)*hot*(1.-hot)*.65*in2;
+  {float lr=clamp(in_n.x,-1.,1.);c+=(lr<0.?vec3(-.017,.019,-.007):vec3(.021,-.017,.018))*lr*lr*smoothstep(.55,.95,t)*in2*mix(4.2,1.,smoothstep(.45,.9,big/lens.w));}}   // each bubble has its own green left side and magenta right side; the small ones need more, because their edge is thin
  o=vec4(c,1);}`;
