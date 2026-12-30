@@ -884,7 +884,7 @@ void main(){uv=vec2(float(gl_VertexID&1)+float(gl_InstanceID%20),float(gl_Vertex
  vec3 n=normalize(vec3(sl_.yz*mix(290.,190.,d),1.));side_=clamp(1.+(dot(n,normalize(vec3(-normalize(sun)*.71,.71)))/.7071-1.)*mix(1.,.7,d),.62,mix(1.22,1.05,d));}`;
 const FS_WATER = `#version 300 es
 precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;out vec4 o;uniform sampler2D S,L,B,R,D,F,FH,SH;uniform float shady,shoal,eye,blur,sharp;uniform vec4 mb;uniform vec4 you;uniform vec2 rot1;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot;   /* S: the picture of the bottom, rgb: colour, a: height. It is made for this same frame */
-uniform float W,d,time,low,still,silty;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;   /* day: colour of the sunlight, and how low the sun is */
+uniform float W,d,time,low,still,silty,hdr;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;   /* day: colour of the sunlight, and how low the sun is */
 const float T=6.2831853;
 // Clouds of sand: the sand in the water (H.g) is smooth. One pattern of swirls, which goes through all of it, gives it folds and torn edges.
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);return texture(R,(i+f*f*(3.-2.*f)+.5)/256.).r;}
@@ -948,11 +948,12 @@ face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(du
  c*=1.-r2*mix(.12,.42,d);
  c=mix(c,vec3(dot(c,vec3(.3,.59,.11))),low*.38);c*=1.-min(low*1.15,1.)*.92*smoothstep(mix(.40,.16,low),mix(.92,.68,low),length(e));   // little air left: colours get weaker, and black closes in softly from the edges
  float top=mix(.72,.80,d);vec3 hi=max(c-top,0.);c=min(c,top)+(.98-top)*(1.-exp(-hi/(.98-top))); // soft highlights
+ if(hdr>.5){float y=dot(c,vec3(.3,.59,.11)),s=smoothstep(mix(.64,.60,d),mix(.96,.98,d),y);c+=c*(mix(.60,.42,d)*s*s+.55*min(shaft,1.)*smoothstep(.45,.8,y)*(1.-.75*d))*(1.-low);c=max(c+hi*.8*(1.-low),0.);}   // HDR: a screen that can do more than white shows the brightest light lines and sun rays above white. All other colours stay the same
  o=vec4(c,1);}`;
 // The cheaper water in two steps. FS_WET, half as wide and high: all that is soft (light on the bottom, shadows, rays, clouds of sand). o: light, cloud shadow, rays, how much the shadows leave. o1: the sand in the water
 const FS_WET = `#version 300 es
 precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;layout(location=0)out vec4 o;layout(location=1)out vec4 o1;uniform sampler2D S,L,B,R,D,F,FH,SH;uniform float shady,shoal,eye,blur,sharp;uniform vec4 mb;uniform vec4 you;uniform vec2 rot1;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot;   /* S: the picture of the bottom, rgb: colour, a: height. It is made for this same frame */
-uniform float W,d,time,low,still,silty;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;   /* day: colour of the sunlight, and how low the sun is */
+uniform float W,d,time,low,still,silty,hdr;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;   /* day: colour of the sunlight, and how low the sun is */
 const float T=6.2831853;
 // Clouds of sand: the sand in the water (H.g) is smooth. One pattern of swirls, which goes through all of it, gives it folds and torn edges.
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);return texture(R,(i+f*f*(3.-2.*f)+.5)/256.).r;}
@@ -992,7 +993,7 @@ face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(du
 // FS_WATER2, full size: the picture of the bottom and the animals, with the light from FS_WET, then the colour of the water
 const FS_WATER2 = `#version 300 es
 precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;out vec4 o;uniform sampler2D S,L,B,R,D,F,FH,SH;uniform sampler2D W0,W1;uniform float shady,shoal,eye,blur,sharp;uniform vec4 mb;uniform vec4 you;uniform vec2 rot1;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot;   /* S: the picture of the bottom, rgb: colour, a: height. It is made for this same frame */
-uniform float W,d,time,low,still,silty;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;   /* day: colour of the sunlight, and how low the sun is */
+uniform float W,d,time,low,still,silty,hdr;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;   /* day: colour of the sunlight, and how low the sun is */
 const float T=6.2831853;
 // Clouds of sand: the sand in the water (H.g) is smooth. One pattern of swirls, which goes through all of it, gives it folds and torn edges.
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);return texture(R,(i+f*f*(3.-2.*f)+.5)/256.).r;}
@@ -1034,4 +1035,5 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
  c*=1.-r2*mix(.12,.42,d);
  c=mix(c,vec3(dot(c,vec3(.3,.59,.11))),low*.38);c*=1.-min(low*1.15,1.)*.92*smoothstep(mix(.40,.16,low),mix(.92,.68,low),length(e));   // little air left: colours get weaker, and black closes in softly from the edges
  float top=mix(.72,.80,d);vec3 hi=max(c-top,0.);c=min(c,top)+(.98-top)*(1.-exp(-hi/(.98-top))); // soft highlights
+ if(hdr>.5){float y=dot(c,vec3(.3,.59,.11)),s=smoothstep(mix(.64,.60,d),mix(.96,.98,d),y);c+=c*(mix(.60,.42,d)*s*s+.55*min(shaft,1.)*smoothstep(.45,.8,y)*(1.-.75*d))*(1.-low);c=max(c+hi*.8*(1.-low),0.);}   // HDR: a screen that can do more than white shows the brightest light lines and sun rays above white. All other colours stay the same
  o=vec4(c,1);}`;

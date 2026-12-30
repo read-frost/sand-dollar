@@ -228,7 +228,7 @@ const wants = h => { const { bh } = layout(h); return wood && wood.bh === bh ? 0
   }
   // a line below the railing to move very fast; only when there is much to see
   const long = () => end > w * 1.5, track = () => { const len = Math.min(w - 80, 420), x = (w - len) / 2; return [x, L.y + L.rail + (h - L.y - L.rail) * .58, len, Math.max(34, len * w / (end + w))]; };
-  function frame(now) { if (!on) return; const dt = Math.min(.034, (now - last) / 1000 || .016); last = now; if (!LOOK.on || fresh > 0) { fresh -= dt; step(dt); draw(); } requestAnimationFrame(frame); }
+  function frame(now) { if (!on) return; const dt = Math.min(.034, Math.max(.001, (now - last) / 1000)); last = now; if (!LOOK.on || fresh > 0) { fresh -= dt; step(dt); draw(); } requestAnimationFrame(frame); }
   // ---------- take a find off the deck ----------
   // Pull a find up or down (or hold it for a moment), and it comes with your finger. On the sand it stays until you leave the deck; then the sea has it. You can also put it back on the wood.
   // c.free: { to: 'hand', 'sand' or 'home', x, y, s (size) }. x is on the screen; on the sand it is a place on the sand, which moves slower.
