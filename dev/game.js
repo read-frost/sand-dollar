@@ -6,7 +6,17 @@ const $ = id => document.getElementById(id), canvas = $('sea'), dotEl = $('dot')
 const HDR_ = matchMedia('(dynamic-range: high)'), wantHdr = () => window.HDR != null ? !!window.HDR : HDR_.matches;      // a screen that can show light that is brighter than white
 START.at('graphics chip'); const gl = await GPU.open().catch(e => { console.error(e); return false; }) && GPU.on(canvas, { hdr: wantHdr() });
 if (!gl) { if (window.NOGPU) window.NOGPU(); $('nogl').hidden = false; $('load').remove(); throw new Error('WebGPU is not available'); }
-HDR_.addEventListener?.('change', () => gl.setup(wantHdr()));
+HDR_.addEventListener?.('change', () => { gl.setup(wantHdr()); wake.go(); });
+// Safari tells the screen that the sea needs only the light that the screen gives now. On an iPhone that is "no more than white" until something else asks for more.
+// A video with HDR asks for it: a small one in the corner, 4 points wide, in the colour of the water. When the screen follows, the sea is set up again, to use the new light.
+const wake = { v: null, note: 'off', go() {
+  if (!gl.look.hdr) return; let v = wake.v;
+  if (!v) { v = wake.v = document.createElement('video'); for (const k of ['muted', 'loop', 'playsInline', 'autoplay', 'disableRemotePlayback', 'disablePictureInPicture']) v[k] = true; v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true'); v.tabIndex = -1;
+    v.style.cssText = 'position:absolute;left:0;top:0;width:4px;height:4px;pointer-events:none;z-index:99;dynamic-range-limit:no-limit'; v.src = 'hdr.mp4'; wake.note = 'waits';
+    v.addEventListener('playing', () => { if (wake.note === 'plays') return; wake.note = 'plays'; for (const ms of [700, 2500]) setTimeout(() => gl.look.hdr && gl.setup(true), ms); });
+    v.addEventListener('error', () => { wake.note = 'error ' + (v.error?.code || ''); v.remove(); }); document.body.append(v); }
+  v.play()?.catch(e => { if (wake.note === 'waits') wake.note = 'waits: ' + e.name; }); } };
+wake.go();
 // The phone can take the graphics chip away, for example after a long time in the background. Then the page starts again at the same place
 GPU.onlost = () => { const k = 'sand-dollar-lost', t = +sessionStorage[k] || 0; if (Date.now() - t < 20000) return; sessionStorage[k] = Date.now(); try { store(); } catch (_) { } const go = () => document.hidden ? addEventListener('visibilitychange', go, { once: true }) : location.reload(); go(); };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -841,23 +851,24 @@ addEventListener('keydown', e => {
 
 // ---------- sound ----------
 let ac, master, lapGain, crackGain, humGain, noise, loops = 0, bites = [], nextBite = 0, farBite = 2;
-const toBuffer = d => { const b = ac.createBuffer(1, d.length, ac.sampleRate); b.getChannelData(0).set(d); return b; };
+const toBuffer = d => { const b = ac.createBuffer(1, d.length, RATE); b.getChannelData(0).set(d); return b; };
 // You hear a parrotfish bite: louder when it is near and you are deep, from its side of the screen, duller when it is far away
 function crunch(dx, dist) {
   if (!ac || !save.sound || !bites.length || ac.state !== 'running') return; const t = ac.currentTime, loud = .5 * me.d ** 1.5 * Math.exp(-dist / 330); if (loud < .012 || t < nextBite) return; nextBite = t + .7 + Math.random() * 1.8;
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = bites[Math.random() * bites.length | 0]; s.playbackRate.value = .85 + Math.random() * .35; f.type = 'lowpass'; f.frequency.value = lerp(1500, 7500, Math.exp(-dist / 380)); g.gain.value = loud * (.7 + Math.random() * .5);
   s.connect(f).connect(g); if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = clamp(dx / 420, -.8, .8); g.connect(p).connect(master); } else g.connect(master); s.start();
 }
+const RATE = 48000, early = {}, tone = k => { const d = early[k]; if (k === 'crunch') return d?.pop() || SOUND[k](RATE); delete early[k]; return d || SOUND[k](RATE); };      // the sounds that are ready before the start
 function audio() {
   try {
     if (!ac) {
       if (!save.sound) return; ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination);
       noise = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate); const n = noise.getChannelData(0); let b = 0; for (let i = 0; i < n.length; i++) { b = b * .97 + (Math.random() * 2 - 1) * .1; n[i] = b * 1.6; } for (let i = 0; i < 4000; i++) n[i] = lerp(n[n.length - 4000 + i], n[i], i / 4000);
       // The surface and the bottom each have their own quiet sound; the depth moves you from one to the other. They are made one after the other, so the game does not stop for it.
-      const loop = make => { const v = ac.createGain(); v.gain.value = 0; v.connect(master); setTimeout(() => { const s = ac.createBufferSource(); s.buffer = toBuffer(make(ac.sampleRate)); s.loop = true; s.connect(v); s.start(); }, 60 * ++loops); return v; };
-      lapGain = loop(SOUND.lap); crackGain = loop(SOUND.crackle);
+      const loop = make => { const v = ac.createGain(); v.gain.value = 0; v.connect(master); setTimeout(() => { const s = ac.createBufferSource(); s.buffer = toBuffer(tone(make)); s.loop = true; s.connect(v); s.start(); }, 60 * ++loops); return v; };
+      lapGain = loop('lap'); crackGain = loop('crackle');
       { const s = ac.createBufferSource(), f = ac.createBiquadFilter(); humGain = ac.createGain(); humGain.gain.value = 0; s.buffer = noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 170; s.connect(f).connect(humGain).connect(master); s.start(); }
-      for (let i = 0; i < 7; i++) setTimeout(() => bites.push(toBuffer(SOUND.crunch(ac.sampleRate))), 200 + i * 40);
+      for (let i = 0; i < 7; i++) setTimeout(() => bites.push(toBuffer(tone('crunch'))), 200 + i * 40);
     }
     ac.resume(); master.gain.setTargetAtTime(save.sound ? .5 : 0, ac.currentTime, .3);
   } catch (e) { }
@@ -1198,17 +1209,20 @@ const pace = raw => {
 // Heat: a phone gets hot from the work of each second. So there are never more than 60 pictures a second, and only 30 when you rest for a long time: no finger on the glass, almost no movement
 let touched = 0; for (const e of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'wheel', 'keydown']) addEventListener(e, () => touched = performance.now(), { passive: true, capture: true });
 // What can wait until after the start, one thing at a time, while nothing moves fast: the phone must not do it all behind the loading screen, that needs too much memory at one time
-function later() {
-  const jobs = [], add = (name, f) => { if (!START.bad(name)) jobs.push(ok => { START.at(name); f(ok); }); };
-  for (const k of [9, 5, 6]) add('small program ' + k, ok => progLater(VS_SPR, FS_SPR.replace('int kind=int(k.x+.5)', 'const int kind=' + k), o => { only[k] = o; later.made?.(k, o.p); ok(); }, pSpr));
-  add('rock program', ok => progLater(VS_ROCK, FS_ROCK3.replace('#version 300 es', '#version 300 es\n#define FADE'), o => { pRockFade = o; later.made?.('rock', o.p); ok(); }, pRock));
-  for (const [i, def] of ['', '#define FAR 1\n'].entries()) add('fade program ' + i, ok => progLater(VS_CORAL, FS_CORAL.replace('#version 300 es\n', '#version 300 es\n#define FADE 1\n' + def), o => { pFade[i] = o; later.made?.('fade' + i, o.p); ok(); }, i ? pFar : pCoral));
-  const calmly = f => ok => { const go = () => document.hidden || Math.hypot(me.px, me.py) > 30 || me.d > .02 && me.d < .98 ? setTimeout(go, 400) : (dialogOpen() || f(), ok()); go(); };      // the bag and the cards stop the sea for a moment, so not while you swim
-  add('bag', calmly(() => { later.bag = true; NET.warm($('net')); })); add('cards', calmly(() => GUIDE.warm(save.fish || [])));
-  jobs.push(ok => { START.at('end'); setTimeout(() => { START.done(); ok(); }, 2500); });
-  const next = () => { const j = jobs[0]; if (!j) return; if (document.hidden || dialogOpen()) return setTimeout(next, 500); jobs.shift(); j(() => setTimeout(next, 700)); }; next();
+// All of this is ready before the start button comes, so nothing stops the sea after the start. If one of the parts stopped the page the last time, it is left out.
+let ready_ = 0;
+async function later() {
+  const breath = () => new Promise(ok => setTimeout(ok, 30)), part = async (name, f) => { if (START.bad(name)) return; START.at(name); try { await f(); } catch (e) { console.error(e); } await breath(); };
+  await part('late programs', () => Promise.all([
+    ...[9, 5, 6].map(k => new Promise(ok => progLater(VS_SPR, FS_SPR.replace('int kind=int(k.x+.5)', 'const int kind=' + k), o => { only[k] = o; later.made?.(k, o.p); ok(); }, pSpr))),
+    new Promise(ok => progLater(VS_ROCK, FS_ROCK3.replace('#version 300 es', '#version 300 es\n#define FADE'), o => { pRockFade = o; later.made?.('rock', o.p); ok(); }, pRock)),
+    ...['', '#define FAR 1\n'].map((def, i) => new Promise(ok => progLater(VS_CORAL, FS_CORAL.replace('#version 300 es\n', '#version 300 es\n#define FADE 1\n' + def), o => { pFade[i] = o; later.made?.('fade' + i, o.p); ok(); }, i ? pFar : pCoral)))]));
+  if (save.sound) await part('sounds', async () => { for (const k of ['lap', 'crackle']) { early[k] = SOUND[k](RATE); await breath(); } early.crunch = []; for (let i = 0; i < 7; i++) early.crunch.push(SOUND.crunch(RATE)); });
+  await part('bag', () => { later.bag = true; NET.warm($('net')); });
+  await part('cards', async () => { await Promise.race([GUIDE.load(), new Promise(ok => setTimeout(ok, 4000))]); GUIDE.warm(save.fish || []); });
+  ready_ = 2;
 }
-let begun = false; const begin = async () => { const b = $('go'); if (b.disabled || !b.classList.contains('on')) return; b.disabled = true; b.classList.add('hit'); audio(); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await TILT.ask(); b.classList.remove('on'); begun = true; setTimeout(() => b.remove(), 700); };
+let begun = false; const begin = async () => { const b = $('go'); if (b.disabled || !b.classList.contains('on')) return; b.disabled = true; b.classList.add('hit'); wake.go(); audio(); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await TILT.ask(); b.classList.remove('on'); begun = true; setTimeout(() => b.remove(), 700); };
 for (const n of ['go', 'load']) $(n).addEventListener('click', begin);      // a tap at any place on the loading screen starts the game
  addEventListener('keydown', e => { if (!begun && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) begin(); } }, true);
 function frame(now) {
@@ -1216,8 +1230,9 @@ function frame(now) {
   resting = rest_; if (now - last < (rest_ ? 30 : 14.5) && !loading) return requestAnimationFrame(frame);
   if (loading && (loading < 6 || begun)) START.at('picture ' + loading);
   // The sea is ready: the start button comes. Until the tap the game rests, so the phone stays cool. The tap also lets the sound start, and a phone asks about motion only after a tap
+  if (loading === 6 && ready_ < 2) { if (!ready_) { ready_ = 1; later(); } last = now; return requestAnimationFrame(frame); }
   if (loading === 6 && !begun) { if (!$('go').classList.contains('on')) { START.rest?.(); $('go').hidden = false; $('go').offsetWidth; $('go').classList.add('on'); if (window.GO_NOW) begin(); } last = now; return requestAnimationFrame(frame); }
-  if (loading && ++loading > 6) { loading = 0; START.at('open'); setTimeout(later, 2500); const l = $('load'); if (l) l.classList.add('off'); setTimeout(() => l && l.remove(), 1300); }   // the sea is ready: the loading screen fades out
+  if (loading && ++loading > 6) { loading = 0; START.at('open'); setTimeout(() => { START.at('end'); START.done(); }, 5000); const l = $('load'); if (l) l.classList.add('off'); setTimeout(() => l && l.remove(), 1300); }   // the sea is ready: the loading screen fades out
   const raw = now - last; last = now; const dt = pace(raw);  if (stale) { stale = false; resize(); } if (!dialogOpen()) { update(dt); render(); }
   // Slow device: draw a smaller picture. The time is measured above a reef, where the work is hardest. The size changes only when no reef is on the screen,
   // in the middle of a dive, or when your finds cover it, because you would see the fine texture of the rock jump. The size is kept for the next time.
@@ -1233,7 +1248,6 @@ START.at('plants'); await pics_.make(); flat_.ready();
 const put = s => { if (s && s.on) start(); requestAnimationFrame(t => { last = t; frame(t); }); };
 window.claude?.hot?.snapshot(() => playing ? { on: 1 } : {});
 if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.claude?.hot?.data);
-setTimeout(() => GUIDE.load(), 9000);      // the pictures of the fish cards
 // The debug screen of the dev page. Only the dev page loads this file; the game does not know it.
 // It only watches normal play. It never draws more than the game does: a test that did, stopped a phone.
 {
@@ -1251,14 +1265,14 @@ setTimeout(() => GUIDE.load(), 9000);      // the pictures of the fish cards
   for (const k of ['drawElements', 'drawArrays', 'drawArraysInstanced', 'drawElementsInstanced']) { const f = gl[k].bind(gl); gl[k] = (...a) => { if (cast ? off.has('shadows') : off.has(cur)) return; calls++; tris += (k === 'drawArrays' || k === 'drawArraysInstanced' ? a[2] : a[1]) / 3 * (k === 'drawArraysInstanced' ? a[3] : k === 'drawElementsInstanced' ? a[4] : 1); f(...a); }; }
   const real = render; render = () => {
     if (auto) { me.px = me.py = 0; me.d = auto.d; touched = performance.now(); wish = 0; }
-    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); clock.t0 = clock.t; } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); const st = (clock.steps ||= {})[0] ||= [0, 0]; st[0] += performance.now() - clock.t0; st[1]++; if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v68 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(12)}${v.toFixed(1)}`).join('\n') + `\n  sum+waits   ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}\nonly to compare the parts:\nreal time is "frame" above\neach step (with waiting)\n  ${Object.entries(o.steps).sort().map(([, v]) => (v[0] / v[1]).toFixed(0)).join(' ')}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
+    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); clock.t0 = clock.t; } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); const st = (clock.steps ||= {})[0] ||= [0, 0]; st[0] += performance.now() - clock.t0; st[1]++; if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v69 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(12)}${v.toFixed(1)}`).join('\n') + `\n  sum+waits   ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}\nonly to compare the parts:\nreal time is "frame" above\neach step (with waiting)\n  ${Object.entries(o.steps).sort().map(([, v]) => (v[0] / v[1]).toFixed(0)).join(' ')}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
     const gap = t - lastT; lastT = t; if (auto) return auto.beat(gap); if (gap < 400 && !resting) { gaps.push(gap); if (gaps.length > 240) gaps.shift(); }
   };
   canvas.addEventListener('webglcontextlost', () => { lost++; show(); }); const tell = (m, at, e) => { err = (String(m) + '\n' + at + '\n' + String(e?.stack || '').split('\n').slice(0, 4).join('\n')).replace(/https?:\/\/[^\s]*\//g, '').slice(0, 420); show(); };
   addEventListener('error', e => tell(e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error)); addEventListener('unhandledrejection', e => tell('promise: ' + (e.reason?.message || e.reason), '', e.reason));
   for (const [n, w] of [['sea maker', maker], ['find maker', helper]]) w?.addEventListener('error', e => tell(n + ': ' + e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error));
   // AUTO, the gentle one: exactly the work of normal play, one picture in each frame, never a new size. It leaves out one part at a time, rests between the steps, and stops by itself when a picture is very late
-  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v68  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
+  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v69  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
     const end = why => { auto = null; off.clear(); keep.off.forEach(n => off.add(n)); me.d = keep.d; report = out.join('\n') + '\n' + why; gaps = []; show(); };
     const note = s => { try { localStorage.setItem(KEY_, JSON.stringify({ auto: out.concat('> ' + s) })); } catch (_) { } report = out.concat('> ' + s).join('\n'); show(); };
     const step = () => { i++; sum = []; skip = window.FEW ? 5 : 20; off.clear(); if (i >= steps.length) { if (auto.d) return end('done'); auto.d = .7; i = 0; skip = window.FEW ? 8 : 60; } if (PARTS.some(p => p[1] === steps[i]) || steps[i] === 'shadows') off.add(steps[i]); note((auto.d ? 'dive ' : 'top ') + steps[i]); };
@@ -1269,14 +1283,20 @@ setTimeout(() => GUIDE.load(), 9000);      // the pictures of the fish cards
   const mono = 'font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;color:#fff;', top = 'calc(12px + var(--tp, env(safe-area-inset-top, 0px)))';
   const b = el('button', `position:fixed;z-index:60;right:12px;top:${top};width:44px;height:36px;border:1px solid #fff9;border-radius:9px;background:#04212b88;${mono}font-weight:700;padding:0;touch-action:manipulation`, 'DEV'); b.id = 'debug';
   const box = el('div', `position:fixed;z-index:59;right:12px;top:calc(${top} + 44px);width:214px;max-height:calc(100% - 210px);overflow:auto;border-radius:10px;background:#04212bcc;${mono}padding:8px;display:none;-webkit-user-select:none;user-select:none`), text = el('div', 'white-space:pre-wrap;overflow-wrap:anywhere'), keys = el('div', 'display:flex;flex-wrap:wrap;gap:5px;margin-top:7px'), list = el('div', 'white-space:pre;margin-top:7px'); box.append(text, list, keys);
+  // three squares on a dark plate: 1 the white of the page, 2 the same way as the sea but 4 times brighter than white, 3 a white HDR video
+  let tst = null; const hdrTest = () => { if (tst) { tst.stop = 1; tst.box.remove(); tst.g.free(); tst = null; return; }
+    const box = el('div', 'position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);display:flex;gap:14px;padding:18px;background:#234;border-radius:12px;z-index:98;color:#fff;font:600 18px system-ui;text-align:center'), put = (n, e) => { e.style.cssText = 'display:block;width:76px;height:76px;background:#fff'; const b = el('div', ''); b.append(e, String(n)); box.append(b); };
+    const c = el('canvas', ''); c.width = c.height = 76; const v = el('video', ''); for (const k of ['muted', 'loop', 'playsInline', 'autoplay']) v[k] = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.src = 'white.mp4';
+    put(1, el('div', '')); put(2, c); put(3, v); v.style.objectFit = 'cover'; document.body.append(box); v.play()?.catch(() => 0); const g = GPU.on(c, { hdr: true }); tst = { box, g }; const me_ = tst;
+    const go = () => { if (me_.stop) return; g.clearColor(1.8, 1.8, 1.8, 1); g.clear(g.COLOR_BUFFER_BIT); g.flush(); requestAnimationFrame(go); }; setTimeout(() => me_.stop || g.setup(true), 1500); go(); };
   const all = []; const key = (n, on, act) => { const k = el('button', `border:1px solid #fff7;border-radius:7px;padding:6px 7px;${mono}touch-action:manipulation`, n); k.onclick = e => { e.stopPropagation(); act(); show(); }; all.push([k, on]); keys.append(k); };
   const runTime = () => { if (clock || auto || dialogOpen()) return; report = ''; clock = { sum: {}, hits: {}, n: 0, now: 'start', t: 0 }; }; window.runTime = runTime; window.timeText = () => clock ? null : report;
   key('sharpen', () => (window.CRISP ?? .4) > 0, () => { const L = [0, .4, .8, 1.3]; window.CRISP = L[(L.indexOf(window.CRISP ?? .4) + 1) % 4]; });
-  key('HDR', () => gl.look.hdr === 1, () => { window.HDR = gl.look.hdr ? 0 : 1; gl.setup(window.HDR); }); key('AUTO', () => !!auto, runAuto); key('smoothing', () => window.SMP !== 0, () => { window.SMP = window.SMP === 0 ? undefined : 0; stale = true; }); key('motion blur', () => window.BLUR !== 0, () => { window.BLUR = window.BLUR === 0 ? 1 : 0; }); key('painted rock', () => window.ROCKMAP !== 0, () => { window.ROCKMAP = window.ROCKMAP === 0 ? 1 : 0; }); key('cheap walls', () => window.WALLS !== 0, () => { window.WALLS = window.WALLS === 0 ? 1 : 0; }); key('cheap water', () => window.WET !== 0, () => { window.WET = window.WET === 0 ? 1 : 0; }); key('coral pictures', () => window.CPICS === 1, () => { window.CPICS = window.CPICS === 1 ? 0 : 1; }); key('plant pictures', () => window.PLANTS !== 0, () => { window.PLANTS = window.PLANTS === 0 ? 1 : 0; }); key('light plants', () => window.PICS !== 0, () => { window.PICS = window.PICS === 0 ? 1 : 0; }); key('flat corals', () => window.FLAT !== 0, () => { window.FLAT = window.FLAT === 0 ? 1 : 0; }); key('sharp', () => resScale > .75, () => { resScale = resScale > .75 ? .7 : 1; wish = 0; settled = true; stale = true; });
+  key('HDR', () => gl.look.hdr === 1, () => { window.HDR = gl.look.hdr ? 0 : 1; gl.setup(window.HDR); wake.go(); }); key('HDR test', () => !!tst, hdrTest); key('AUTO', () => !!auto, runAuto); key('smoothing', () => window.SMP !== 0, () => { window.SMP = window.SMP === 0 ? undefined : 0; stale = true; }); key('motion blur', () => window.BLUR !== 0, () => { window.BLUR = window.BLUR === 0 ? 1 : 0; }); key('painted rock', () => window.ROCKMAP !== 0, () => { window.ROCKMAP = window.ROCKMAP === 0 ? 1 : 0; }); key('cheap walls', () => window.WALLS !== 0, () => { window.WALLS = window.WALLS === 0 ? 1 : 0; }); key('cheap water', () => window.WET !== 0, () => { window.WET = window.WET === 0 ? 1 : 0; }); key('coral pictures', () => window.CPICS === 1, () => { window.CPICS = window.CPICS === 1 ? 0 : 1; }); key('plant pictures', () => window.PLANTS !== 0, () => { window.PLANTS = window.PLANTS === 0 ? 1 : 0; }); key('light plants', () => window.PICS !== 0, () => { window.PICS = window.PICS === 0 ? 1 : 0; }); key('flat corals', () => window.FLAT !== 0, () => { window.FLAT = window.FLAT === 0 ? 1 : 0; }); key('sharp', () => resScale > .75, () => { resScale = resScale > .75 ? .7 : 1; wish = 0; settled = true; stale = true; });
   for (const n of ['shadows', ...PARTS.map(p => p[1])]) key(n, () => !off.has(n), () => { off.has(n) ? off.delete(n) : off.add(n); gaps = []; });
   function show() { b.style.background = open_ ? '#1d7f97' : '#04212b88'; box.style.display = open_ ? 'block' : 'none'; if (!open_) return; keys.style.display = auto ? 'none' : 'flex'; for (const [k, on] of all) k.style.background = on() ? '#1d7f97' : '#0000';
     const g = gaps.slice().sort((a, c) => a - c), at = q => g.length ? g[Math.min(g.length - 1, g.length * q | 0)].toFixed(0) : '-', avg = g.length ? g.reduce((a, c) => a + c, 0) / g.length : 0;
-    text.textContent = `VERSION 68\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\n${resting ? 'rest, ' : ''}sharpen ${window.CRISP ?? .4}\nlate ${gaps.length ? Math.round(gaps.filter(g => g > 21).length / gaps.length * 100) : 0}%\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${START.info.bad.length ? '\nstopped before in: ' + START.info.bad.join(', ') : ''}${err ? '\n' + err : ''}\nWebGPU ${GPU.info}  HDR ${gl.look.hdr ? 'on' : 'off'} (screen ${HDR_.matches ? 'can' : 'can not'})${GPU.errors.length ? '\nGPU: ' + GPU.errors.slice(-2).join('\n').slice(0, 400) : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
+    text.textContent = `VERSION 69\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\n${resting ? 'rest, ' : ''}sharpen ${window.CRISP ?? .4}\nlate ${gaps.length ? Math.round(gaps.filter(g => g > 21).length / gaps.length * 100) : 0}%\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${START.info.bad.length ? '\nstopped before in: ' + START.info.bad.join(', ') : ''}${err ? '\n' + err : ''}\nWebGPU ${GPU.info}  HDR ${gl.look.hdr ? 'on' : 'off'} (screen ${HDR_.matches ? 'can' : 'can not'}, starter ${wake.note}${wake.v ? ' ' + wake.v.currentTime.toFixed(1) : ''})${GPU.errors.length ? '\nGPU: ' + GPU.errors.slice(-2).join('\n').slice(0, 400) : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
   list.onclick = () => { { report = ''; show(); } };
   b.onclick = () => { open_ = !open_; show(); }; for (const e of ['pointerdown', 'touchstart', 'wheel']) for (const x of [b, box]) x.addEventListener(e, v => v.stopPropagation(), { passive: true });
   document.body.append(b, box);
@@ -1287,8 +1307,8 @@ setTimeout(() => GUIDE.load(), 9000);      // the pictures of the fish cards
   const bye = () => { try { localStorage.removeItem(KEY_); } catch (_) { } }; addEventListener('pagehide', bye); document.addEventListener('visibilitychange', () => document.hidden && bye());
   show();
   // The phone can keep an old page for some minutes. So ask for the newest one, past its memory, and change to it
-  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '68' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
+  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '69' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
 }
 
-window.sea = { MAPS, layAt, corals_: () => corals3, draw_: () => render(), shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
+window.sea = { MAPS, wake, layAt, corals_: () => corals3, draw_: () => render(), shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
 })();
