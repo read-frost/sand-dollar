@@ -996,7 +996,7 @@ face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(du
 // FS_WATER2, full size: the picture of the bottom and the animals, with the light from FS_WET, then the colour of the water
 const FS_WATER2 = `#version 300 es
 precision highp float;in vec2 uv,sc_,wob,fu;in vec3 sl_;in float side_;out vec4 o;uniform sampler2D S,L,B,R,D,F,FH,SH;uniform sampler2D W0,W1;uniform float shady,shoal,eye,blur,sharp;uniform vec4 mb;uniform vec4 you;uniform vec2 rot1;uniform float loft,smooth_;uniform vec2 sun,place;uniform vec2 cam,view,rot;   /* S: the picture of the bottom, rgb: colour, a: height. It is made for this same frame */
-uniform float W,d,time,low,still,silty,hdr;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;uniform vec4 lens,pane,drops[8];   /* day: colour of the sunlight, and how low the sun is */
+uniform float W,d,time,low,still,silty,hdr;uniform vec3 scatter,deep;uniform vec4 fall;uniform vec4 day;uniform vec3 beamc,shade;uniform vec4 lens,pane,drops[8];uniform vec2 glint;   /* day: colour of the sunlight, and how low the sun is */
 float glow_(vec3 c,float dive){float y=mix(dot(c,vec3(.3,.59,.11)),max(c.r,c.g),.35),k=clamp((y-mix(.36,.22,dive))/mix(.64,.58,dive),0.,1.05);return .60*k*k;}
 const float T=6.2831853;
 // Clouds of sand: the sand in the water (H.g) is smooth. One pattern of swirls, which goes through all of it, gives it folds and torn edges.
@@ -1045,11 +1045,20 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
  c=mix(c,vec3(dot(c,vec3(.3,.59,.11))),low*.38);c*=1.-min(low*1.15,1.)*.92*smoothstep(mix(.40,.16,low),mix(.92,.68,low),length(e));   // little air left: colours get weaker, and black closes in softly from the edges
  float top=mix(.72,.80,d);vec3 hi=max(c-top,0.);c=min(c,top)+(.98-top)*(1.-exp(-hi/(.98-top))); // soft highlights
  if(hdr>.5){float y=dot(c,vec3(.3,.59,.11));c+=c*(glow_(c,d)+.30*clamp(lit,0.,1.)*smoothstep(.12,.45,y)+.50*min(shaft,1.)*smoothstep(.45,.8,y)*(1.-.75*d))*(1.-low);c=max(c+hi*.7*(1.-low),0.);}   // HDR: all that is bright gets real light, more than the white of a page: sand, corals and fish in the sun, light lines, sun rays. Shadows and dark colours stay as they are
- c*=mix(vec3(1.),vec3(.70,.86,.93),rim*rim);   // its own edge is a little darker, as with a real bubble. There is no shadow behind it
- if(air_&&far<2.){vec3 w=mix(vec3(1.),vec3(1.,.95,.74),pane.w*old)*(hdr>.5?1.5:1.);float s=lens.w/10.,in2=smoothstep(point_*.6,-point_*.6,far),up=in_n.y;
-  float a=mix(0.,.30,smoothstep(.25,1.,up))+mix(0.,.20,smoothstep(.2,1.,-up))+.55*exp(min(far,0.)/1.5)*(.35+.65*abs(up));c=mix(c,mix(w,vec3(1.,.88,.48),pane.w*old*.6),clamp(a+pane.w*old*.20,0.,1.)*in2*pane.z);
-  float l=lens.z+lens.w;vec2 g=(q-vec2(-l+13.*s,lens.w-5.4*s))/vec2(8.,3.2)/s,g2=(q-vec2(l-11.*s,5.4*s-lens.w))/vec2(4.,2.)/s;float hot=1.-smoothstep(.35,1.,length(g));hot=max(hot,.8*(1.-smoothstep(.2,1.,length(g2))));
-  {float x0=-l+24.*s,x1=l-18.*s;if(x1>x0+4.){float x=q.x-sin(time*2.4)*2.5-2.5;hot=max(hot,(1.-smoothstep(.6,1.3,abs(q.y-lens.w+4.5*s)))*smoothstep(x0,x0+3.,x)*(1.-smoothstep(x0+2.,x1,x))*.9);}}
-  for(int i=0;i<8;i++){vec4 b=drops[i];if(b.z<.1)continue;hot=max(hot,(1.-smoothstep(.3,1.,length((q-b.xy-b.z*vec2(-.34,.36))/b.z/vec2(.36,.25))))*b.w);}
-  c=mix(c,vec3(hdr>.5?1.5:1.),hot*in2*pane.z);c=mix(c,w,(1.-smoothstep(.45,.45+max(point_,.4),abs(far+.6)))*.88*pane.z);}
+ c*=mix(vec3(1.),vec3(.93,.97,.985),rim*rim);   // its own edge is a little darker, as with a real bubble. There is no shadow behind it
+ if(air_&&far<2.){vec3 w=mix(vec3(1.),vec3(1.,.94,.70),pane.w*old)*(hdr>.5?1.5:1.);float s=lens.w/10.,in2=smoothstep(point_*.7,-point_*.7,far)*pane.z,t=clamp(1.+far/big,0.,1.),hot=0.;vec2 L=glint/max(length(glint),.2);
+  // A real bubble has no drawn edge. Its rim is a mirror: near the edge it shows the bright surface on the side of the light, the dark water on the other sides, and a soft bright arc where the light comes out again
+  float up=dot(in_n,L),l=lens.z+lens.w,far_=q.x/l*sign(L.x),wave=vn(vec2(q.x*.16+time*.5,q.y*.10+7.))*.6+vn(vec2(q.x*.37-time*.7,q.y*.2+31.))*.4,wide=mix(.42,.74,wave);
+  float mirror=smoothstep(wide,1.,t),day_=smoothstep(.10,.95,up)*mix(.45,1.,smoothstep(-.9,.7,far_))*mix(.55,1.15,wave),out_=pow(clamp(-up,0.,1.),1.7)*mix(.45,1.,smoothstep(.9,-.7,far_))*mix(.5,1.1,wave);
+  c=mix(c,c*vec3(.56,.72,.80),mirror*mirror*.14*in2);                                             // the dark water
+  c=mix(c,mix(w,vec3(1.,.87,.45),.75),pane.w*old*.30*(1.-.5*t)*in2);                              // little air: yellow
+  c+=w*vec3(.80,.93,1.)*(.15*smoothstep(-.2,1.,up)*t*t+.05*(1.-t*t))*in2;                                      // a veil of light in the upper half
+  c=mix(c,w,clamp(mirror*sqrt(mirror)*day_*.95*(1.-.35*smoothstep(.94,1.,t))+mirror*(1.-smoothstep(.91,1.,t))*out_*1.05,0.,1.)*in2);
+  c=mix(c,w,(1.-smoothstep(.10,.10+max(point_,.3),abs(far+.25)))*mix(.46,.92,clamp(day_+.6*out_,0.,1.))*pane.z);      // a very thin white edge, brighter on the side of the light
+  float gx=clamp(glint.x*1.5,-1.,1.),cap=smoothstep(.75,1.,abs(gx))*abs(glint.x);vec2 n=normalize(vec2(glint.x*cap,glint.y+(glint.y<0.?-.02:.02))),tn=vec2(n.y,-n.x);   // the shine of the sun goes round the edge with the light: flat along the sides, turned at the two ends
+  vec2 r1=q-vec2(gx*lens.z,0.)-glint*(lens.w-4.6*s),r2=q+vec2(gx*lens.z,0.)+glint*(lens.w-4.6*s);float u1=dot(r1,tn),u2=dot(r2,tn);
+  vec2 g=vec2(u1/(7.+2.*wave),(dot(r1,n)+u1*u1*cap/(2.2*lens.w))/2.7)/s,g2=vec2(u2/4.5,(dot(r2,n)-u2*u2*cap/(2.2*lens.w))/1.7)/s;float a1=length(g),a2=length(g2);
+  hot=(1.-smoothstep(.25,.8,a1))+.35*exp(-a1*a1*.9);hot=max(hot,.42*exp(-a2*a2*1.6));
+  for(int i=0;i<8;i++){vec4 b=drops[i];if(b.z<.1)continue;float a=length(q-b.xy-b.z*.45*glint)/b.z;hot=max(hot,(1.-smoothstep(.12,.36,a))*b.w);}
+  c=mix(c,vec3(hdr>.5?1.5:1.),min(hot,1.)*in2);}
  o=vec4(c,1);}`;

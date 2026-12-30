@@ -219,7 +219,7 @@ k=net_(p+off);float l=dot(c.rgb,vec3(.3,.59,.11));c.rgb=c.rgb*(1.-clamp(-k*.26,0
   function number(v, x, y, px, al = 1, side = 'center') { if (!(al > .01)) return; g.globalAlpha = Math.min(1, al); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = `400 ${px}px ui-rounded,Digits,system-ui,sans-serif`; g.textAlign = side; g.textBaseline = 'middle'; g.shadowColor = 'rgba(8,38,92,.60)'; g.shadowBlur = 6 * dpr; g.fillStyle = px > 20 ? '#e8f6ff' : '#c4e6ff'; g.fillText(v, x, y); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }
   // The cloth gives way when the bag moves: it goes first where your finger pulls it, and the rest comes after. Then it swings back.
   let off = null, bend = 0, bendV = 0, grip = 0, by = 0, speed = 0, leaving = false, nr = 1;
-  // While you pull the bag away, it is one still picture (off): only its bend changes. So the phone has almost nothing to do, and the movement is smooth. With a card in front, the bag does not bend: the two move as one thing.
+  // While you pull the bag away, it is one still picture (off): only its bend changes. So the phone has almost nothing to do, and the movement is smooth. A card in front stays stiff, and the bag bends below it.
   let froze = false, thaw = false, snap = false, shot_ = '';
   function draw() {
     if (!froze && Math.abs(bend) < .4) return drawBag(); if (froze && snap) { const k = bend.toFixed(1) + nr.toFixed(2); if (k === shot_) return; shot_ = k; }
@@ -231,7 +231,7 @@ k=net_(p+off);float l=dot(c.rgb,vec3(.3,.59,.11));c.rgb=c.rgb*(1.-clamp(-k*.26,0
   // Pulled away: the speed of the bend has no swing, so the cloth does not wobble
   function pulled(dt) {
     nr += ((leaving || !thaw ? 0 : 1) - nr) * Math.min(1, dt * (thaw ? 7 : 22)); speed *= 1 - Math.min(1, dt * 9);
-    if (!calm && !leaving) for (let i = 0; i < 2; i++) { const to = thaw || Math.abs(slip) > .01 ? 0 : clamp(by * .10 + speed * .02, 0, 50); bendV += ((to - bend) * 240 - bendV * 31) * dt / 2; bend += bendV * dt / 2; }
+    if (!calm && !leaving) for (let i = 0; i < 2; i++) { const to = thaw ? 0 : clamp(by * .10 + speed * .02, 0, 50); bendV += ((to - bend) * 240 - bendV * 31) * dt / 2; bend += bendV * dt / 2; }
     if (thaw && Math.abs(bend) < .4) { bend = bendV = 0; froze = thaw = snap = false; still = 0; } draw();
   }
   function bent(H) {
@@ -310,7 +310,8 @@ k=net_(p+off);float l=dot(c.rgb,vec3(.3,.59,.11));c.rgb=c.rgb*(1.-clamp(-k*.26,0
     slide(p, now) { slipTo = Math.max(-.3, Math.min(1.1, p)); sliding = !!now; },   // the page beside the finds comes
     leave() { this.hold(true); leaving = true; },   // the bag slides away
     // true: the bag is a still picture while it is pulled. false: it comes back, and then it lives again
-    hold(k) { if (!on || leaving) return; if (!k) { thaw = froze; return; } thaw = false; if (!froze) { froze = true; snap = false; shot_ = ''; slip = slipTo; } },
+    // x, dy, v: the finger is on a card: its place, how far it pulled, and its speed
+    hold(k, dy, x, v) { if (!on || leaving) return; if (k && x != null) { by = dy; grip = x; speed = clamp(v, -900, 1400); } if (!k) by = 0; if (!k) { thaw = froze; return; } thaw = false; if (!froze) { froze = true; snap = false; shot_ = ''; slip = slipTo; } },
     shut() { on = false; held = press = grid = null; }
   };
 })();
