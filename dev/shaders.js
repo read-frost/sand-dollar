@@ -1057,14 +1057,14 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
   c=mix(c,w,clamp(mirror*sqrt(mirror)*day_*.95*(1.-.35*smoothstep(.94,1.,t))+mirror*(1.-smoothstep(.91,1.,t))*out_*1.05,0.,1.)*in2);
   c=mix(c,w,(1.-smoothstep(.10,.10+max(point_,.3),abs(far+.25)))*mix(.46,.92,clamp(day_+.6*out_,0.,1.))*pane.z);      // a very thin white edge, brighter on the side of the light
   {vec3 ball=vec3(in_n*min(1.,1./max(length(in_n),.001)),sqrt(max(0.,1.-t*t)));float lit_=max(0.,dot(ball,normalize(vec3(L*.95,.62)))),dim=max(0.,dot(ball,normalize(vec3(-L,.25))));c=c*(1.-.13*dim*dim*in2)+w*vec3(.86,.96,1.)*.20*pow(lit_,4.)*in2;}      // soft light on a round body
-  float gx=clamp(glint.x*1.5,-1.,1.),cap=smoothstep(.75,1.,abs(gx))*abs(glint.x);vec2 n=normalize(vec2(glint.x*cap,glint.y+(glint.y<0.?-.02:.02))),tn=vec2(n.y,-n.x);   // the shine of the sun goes round the edge with the light: flat along the sides, turned at the two ends
-  vec2 r1=q-vec2(gx*lens.z,0.)-glint*(lens.w-4.6*s),r2=q+vec2(gx*lens.z,0.)+glint*(lens.w-4.6*s);float u1=dot(r1,tn),u2=dot(r2,tn);
-  vec2 g=vec2(u1/(7.+2.*wave),(dot(r1,n)+u1*u1*cap/(2.2*lens.w))/2.7)/s,g2=vec2(u2/4.5,(dot(r2,n)-u2*u2*cap/(2.2*lens.w))/1.7)/s;float a1=length(g),a2=length(g2);
-  hot=max(1.-smoothstep(.56,.74,a1),.20*exp(-a1*a1*.9));hot=max(hot,max(.40*(1.-smoothstep(.50,.72,a2)),.14*exp(-a2*a2*1.2)));
-  // More, smaller reflections all around, each at its own angle from the light. x,y: cosine and sine of the angle, z: half length, w: half thickness; more_: how deep, how strong
-  const vec4 at_[7]=vec4[7](vec4(.940,-.342,1.7,1.5),vec4(.616,-.788,13.,1.15),vec4(.643,.766,7.5,1.2),vec4(-.259,-.966,6.,1.3),vec4(-.515,.857,11.,1.),vec4(-.883,.469,1.5,1.2),vec4(.985,.174,6.5,1.2));const vec2 more_[7]=vec2[7](vec2(4.6,.75),vec2(.8,1.),vec2(.8,.95),vec2(.9,.9),vec2(.8,.8),vec2(3.8,.42),vec2(.8,1.));
-  for(int i=0;i<7;i++){vec4 m=at_[i];vec2 d=vec2(L.x*m.x-L.y*m.y,L.x*m.y+L.y*m.x);float X=clamp(d.x*1.5,-1.,1.),e=smoothstep(.75,1.,abs(X))*abs(d.x);vec2 N=normalize(vec2(d.x*e,d.y+(d.y<0.?-.02:.02))),r=q-vec2(X*lens.z,0.)-d*(lens.w-more_[i].x*s);float u=dot(r,vec2(N.y,-N.x));
-   float a=length(vec2(u/m.z,(dot(r,N)+u*u*e/(2.*lens.w))/max(m.w,.8*point_/s))/s);hot=max(hot,more_[i].y*(1.-smoothstep(.50,.90,a))*mix(.8,1.1,wave));}
+  // The reflections. The bubble is a ball that is pulled long: at the two ends a reflection is a spot or an arc, and on the straight sides it runs along the full length
+  vec2 ball_=vec2(q.x-clamp(q.x,-lens.z,lens.z),q.y);ball_.y+=ball_.y<0.?-.001:.001;float deep=length(ball_),run_=.72+.28*sin(q.x/l*3.+1.1+L.x*2.),flat_=1.-smoothstep(0.,lens.w*.42,abs(ball_.x));   // flat_: 1 on the straight sides
+  {float r1=lens.w-4.4*s,k=1.-flat_,u1=atan(L.x*ball_.y-L.y*ball_.x,dot(L,ball_))*r1,u2=atan(-L.x*ball_.y+L.y*ball_.x,-dot(L,ball_))*r1;
+  float a1=length(vec2(u1/(6.6+1.6*wave),(deep-r1)/mix(1.05,2.7,k))/s),a2=length(vec2(u2/4.5,(deep-r1)/mix(1.,1.7,k))/s);
+  hot=max((1.-smoothstep(.54,.90,a1))*mix(.72*run_,1.,k),.20*exp(-a1*a1*.9)*k);hot=max(hot,max(.40*(1.-smoothstep(.25,.95,a2)),.14*exp(-a2*a2*1.2)));}
+  // More, smaller ones, each at its own angle from the light. x,y: cosine and sine of the angle, z: half length, w: half thickness; more_: how deep, how strong
+  const vec4 at_[6]=vec4[6](vec4(.616,-.788,10.5,1.),vec4(.643,.766,6.,1.2),vec4(-.259,-.966,5.,1.3),vec4(-.515,.857,8.,.85),vec4(.940,.342,1.6,1.3),vec4(-.883,-.469,1.5,1.2));const vec2 more_[6]=vec2[6](vec2(.7,1.),vec2(.7,.95),vec2(.8,.9),vec2(.7,.62),vec2(5.4,.7),vec2(3.8,.42));
+  for(int i=0;i<6;i++){vec4 m=at_[i];vec2 d=vec2(L.x*m.x-L.y*m.y,L.x*m.y+L.y*m.x);float r1=lens.w-more_[i].x*s,u=atan(d.x*ball_.y-d.y*ball_.x,dot(d,ball_))*r1,a=length(vec2(u/m.z,(deep-r1)/max(m.w,.8*point_/s))/s);hot=max(hot,more_[i].y*(1.-smoothstep(mix(.76,.15,clamp((more_[i].x-.7)/4.,0.,1.)),.94,a))*run_);}
   for(int i=0;i<8;i++){vec4 b=drops[i];if(b.z<.1)continue;float a=length(q-b.xy-b.z*.56*glint)/b.z;a=min(a,.10+1.3*length(q-b.xy+b.z*.5*glint)/b.z+.06);hot=max(hot,(1.-smoothstep(.19,.29,a))*b.w);}
   c=mix(c,vec3(hdr>.5?1.5:1.),min(hot,1.)*in2);}
  o=vec4(c,1);}`;
