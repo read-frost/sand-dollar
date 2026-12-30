@@ -116,6 +116,7 @@ function curious(f, g, i, time, md, dt) {      // it comes, looks at you for som
   if (me.d > .8 && quiet && looks < 3 && f.wary < .5 && !(f.next > time) && md > at && md < 380 && !g.below && CURIOUS.test(f.n) && f.s < .55 && Math.random() < dt * .16) { f.look = time + 9 + 8 * Math.random(); f.side = Math.atan2(near(f.y, me.y), near(f.x, me.x)); looks++; }
   return false;
 }
+const close = (g, d) => g.fish.some(f => Math.hypot(near(f.x, me.x), near(f.y, me.y)) < d);
 function update(dt, time) {
   const danger = me.d > .45 ? step(.45, .9, me.d) : 0, dived = danger > 0 && !was; was = danger; if (me.d < .3) { for (const g of groups) for (const f of g.fish) if (f.look) { f.look = 0; f.next = time + 5; } } looks = 0; for (const g of groups) for (const f of g.fish) if (f.look) looks++;
   const calm_ = lerp(.38, 1, step(50, 130, Math.hypot(me.vx, me.vy)));      // when you are still, they come much nearer before they are afraid
@@ -130,7 +131,7 @@ function update(dt, time) {
       g.a += clamp(turn(want - g.a), -.55, .55) * dt; g.x = wrap(g.x + Math.cos(g.a) * sp * dt); g.y = wrap(g.y + Math.sin(g.a) * sp * dt); g.sp = sp;
       if (gd > 1600) { for (const f of g.fish) { const c = Math.cos(g.a), s = Math.sin(g.a); f.x = wrap(g.x + f.ox * c - f.oy * s); f.y = wrap(g.y + f.ox * s + f.oy * c); f.a = g.a; f.v = sp; } continue; }
     } else {
-      if (gd > 1500) continue;
+      if (gd > 1500 && !close(g, 1300)) continue;      // far away: it rests. But not while one of its fish is still near you
       if (g.t < 0) {          // time for a new place
         const q = g.q;
         if (g.mode === 'graze' && !g.dig && R() < (PARROT.test(g.fish[0].n) ? .55 : .15)) { g.dig = true; [g.x, g.y] = onReef(q, 0, .03, 1.2); g.t = rnd(16, 30); for (const f of g.fish) if (!f.bite) f.t = Math.min(f.t, rnd(0, 2.5)); }      // the parrotfish leave the rock for a time, and take mouthfuls of sand beside it
@@ -150,7 +151,8 @@ function update(dt, time) {
       if (danger && !f.look && md < (g.fish.length > 2 ? g.shy * 1.35 : g.shy) * calm_ + f.L * .3) { if (g.fish.length > 2 && !(time < g.calm)) { g.calm = time + 4.5; for (const h of g.fish) { h.soft = 0; h.wary = Math.max(h.wary, .55); h.hold = time + .4; h.fx = me.x; h.fy = me.y; h.scare = time + Math.hypot(near(h.x, f.x), near(h.y, f.y)) / 800; h.way = Math.atan2(near(h.y, me.y), near(h.x, me.x)) + (Math.random() + Math.random() - 1) * 1.5; } } else if (!f.scare) f.fear = Math.max(f.fear, 1); }
       if (f.scare && time > f.scare) { f.scare = 0; f.fear = f.soft ? .66 + .2 * f.s : 1.7 + Math.random() * .7; } if (f.fear <= .35) f.way = null; f.fear = Math.max(0, f.fear - dt * .8);
       if (f.fear > .35) {      // you came too near: a quick start, then calm again
-        const out = f.way ?? Math.atan2(my, mx) + (f.s - .5) * .9; swim(f, f.x + Math.cos(out) * 90, f.y + Math.sin(out) * 90, clamp(130 + f.L * 1.4, 150, 360) * Math.min(1, f.fear) * (g.mode === 'cruise' ? 1.25 : 1) * (g.mode === 'hide' ? .5 : f.soft ? .85 : 1), dt, 5.5);
+        let out = f.way ?? Math.atan2(my, mx) + (f.s - .5) * .9; if (g.mode !== 'cruise') { const hx = near(g.x, f.x), hy = near(g.y, f.y), home = step(240, 640, Math.hypot(hx, hy)); if (home > 0) { const off = Math.atan2(my, mx), to = off + clamp(turn(Math.atan2(hy, hx) - off), -1.75, 1.75); out += turn(to - out) * home; } }      // far from home it does not swim away for ever: it goes round you and back
+        swim(f, f.x + Math.cos(out) * 90, f.y + Math.sin(out) * 90, clamp(130 + f.L * 1.4, 150, 360) * Math.min(1, f.fear) * (g.mode === 'cruise' ? 1.25 : 1) * (g.mode === 'hide' ? .5 : f.soft ? .85 : 1), dt, 5.5);
         if (g.mode === 'rest') { f.gx = f.x; f.gy = f.y; } f.t = Math.max(f.t, .5);
       } else if (curious(f, g, i, time, md, dt)) {
       } else if (f.wary > .04 && g.mode !== 'cruise' && g.mode !== 'hide' && !g.below && Math.hypot(near(f.x, f.fx), near(f.y, f.fy)) < RING(f) + 90 && Math.hypot(near(g.x, f.fx), near(g.y, f.fy)) < RING(f) + (g.wide || 60)) {      // it waits, and the circle gets smaller
@@ -193,7 +195,7 @@ function drop(q) { if (!q.fish) return; q.fish = false; if (work && work.q === q
 function tend(all) {
   do {
     if (work) { if (work.g.next().done) { work = null; dirty = true; } }
-    else { let best = null, bd = 2300; for (const q of reefs) { const d = Math.hypot(near(q.x, me.x), near(q.y, me.y)) - q.r; if (q.fish) { if (d > 2700) drop(q); } else if (d < bd) { bd = d; best = q; } } if (best) { best.fish = true; work = { q: best, g: settle(best) }; } }
+    else { let best = null, bd = 2300; for (const q of reefs) { const d = Math.hypot(near(q.x, me.x), near(q.y, me.y)) - q.r; if (q.fish) { if (d > 2700 && !groups.some(g => g.q === q && close(g, 1000))) drop(q); } else if (d < bd) { bd = d; best = q; } } if (best) { best.fish = true; work = { q: best, g: settle(best) }; } }
   } while (all && work);
   if (dirty && !work) { dirty = false; sort_(); }
 }
