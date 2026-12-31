@@ -225,16 +225,29 @@ function drawDollar(f, K = 1) {
   return c;
 }
 
-// One find with the sun from n sides, for the pile in the bag. The same light as in the other pictures, but its side changes; a soft shadow falls away from it. Each picture: 160, with the find as 128 in the middle
-function litFind(f, n) {
-  const { S, H, C, gloss } = rawFind(f), soft_ = !f.shell, c = mk(S), g = c.getContext('2d'), out = [];
-  for (let t = 0; t < n; t++) { const a = t / n * TAU, X = Math.cos(a), Y = Math.sin(a), im = g.createImageData(S, S), d = im.data;
-    for (let y = 2; y < S - 2; y++) for (let x = 2; x < S - 2; x++) { const i = y * S + x, j = i * 5, p = i * 4, al = C[j + 3]; if (!al) continue;
-      if (soft_) { d[p + 3] = 255 * al; if (C[j + 4] < 0) { d[p] = C[j]; d[p + 1] = C[j + 1]; d[p + 2] = C[j + 2]; continue; } const z = H[i], v = e => C[e * 5 + 4] < 0 ? z - .7 : C[e * 5 + 3] ? H[e] : z, nx = (v(i + 1) - v(i - 1)) * .40 + (v(i + 2) - v(i - 2)) * .06, ny = (v(i + S) - v(i - S)) * .40 + (v(i + 2 * S) - v(i - 2 * S)) * .06, m = 1 / Math.sqrt(1 + nx * nx + ny * ny), lit = Math.max(0, (.65 - (nx * X + ny * Y) * .758) * m) / .65, k = lit < 1 ? .66 + .32 * lit : .98 + (lit - 1) * .20; d[p] = C[j] * k; d[p + 1] = C[j + 1] * k; d[p + 2] = C[j + 2] * k; continue; }
-      const dx = (H[i - 1] - H[i + 1]) * .5, dy = (H[i - S] - H[i + S]) * .5, m = 1 / Math.sqrt(1 + dx * dx + dy * dy), thin = C[j + 4], lit = Math.max(0, ((X * dx + Y * dy) * .704 + .71) * m) / .71, h = Math.max(0, ((X * dx + Y * dy) * .381 + .925) * m), s0 = h ** 120 * gloss * .95 + h ** 16 * gloss * .20, sp = gloss > 1.5 ? .34 * (1 - Math.exp(-(s0 - h ** 16 * gloss * .12) / .34)) : s0;
-      const k = (lit < 1 ? .50 + .44 * lit : .94 + .22 * Math.min(.35, lit - 1)) * (1 - thin * .30) + thin * .32, glow = thin * Math.max(0, 1 - lit) * .30; for (let q = 0; q < 3; q++) { const v = C[j + q] / 255; d[p + q] = 255 * Math.min(1, v * k + v * v * glow + sp * .8); } d[p + 3] = 255 * al * (1 - thin * .44 * (1 - Math.min(1, sp))); }
-    g.clearRect(0, 0, S, S); g.putImageData(im, 0, 0); const o = mk(160), u = o.getContext('2d'); u.imageSmoothingQuality = 'high'; u.shadowColor = 'rgba(5,60,78,.38)'; u.shadowBlur = 7; u.shadowOffsetX = -X * 5; u.shadowOffsetY = -Y * 5; u.drawImage(c, 16, 16, 128, 128); out.push(o); }
-  return out;
+// A picture file from its points (red, green, blue, cover), n x n, not packed
+function png(d, n) {
+  const T = png.t ||= Uint32Array.from({ length: 256 }, (_, i) => { for (let k = 0; k < 8; k++) i = i & 1 ? 0xedb88320 ^ i >>> 1 : i >>> 1; return i; }), w = n * 4 + 1, raw = new Uint8Array(w * n); for (let y = 0; y < n; y++) raw.set(d.subarray(y * n * 4, (y + 1) * n * 4), y * w + 1);
+  let a = 1, b = 0; for (let i = 0; i < raw.length;) { for (const e = Math.min(raw.length, i + 3000); i < e; i++) { a += raw[i]; b += a; } a %= 65521; b %= 65521; }
+  const blocks = Math.ceil(raw.length / 65535), size = 6 + blocks * 5 + raw.length, out = new Uint8Array(57 + size), V = new DataView(out.buffer); let at = 8;
+  const part = (name, len, put) => { V.setUint32(at, len); for (let k = 0; k < 4; k++) out[at + 4 + k] = name.charCodeAt(k); put(at + 8); let c = -1; for (let k = at + 4; k < at + 8 + len; k++) c = T[(c ^ out[k]) & 255] ^ c >>> 8; V.setUint32(at + 8 + len, ~c >>> 0); at += 12 + len; };
+  out.set([137, 80, 78, 71, 13, 10, 26, 10]); part('IHDR', 13, p => { V.setUint32(p, n); V.setUint32(p + 4, n); out[p + 8] = 8; out[p + 9] = 6; });
+  part('IDAT', size, p => { out[p++] = 120; out[p++] = 1; for (let i = 0; i < raw.length; i += 65535) { const l = Math.min(65535, raw.length - i); out[p] = i + l >= raw.length ? 1 : 0; V.setUint16(p + 1, l, true); V.setUint16(p + 3, ~l & 65535, true); out.set(raw.subarray(i, i + l), p + 5); p += 5 + l; } V.setUint32(p, (b << 16 | a) >>> 0); });
+  part('IEND', 0, () => {}); return out;
+}
+// One find for the pile in the bag: [0] its soft shadow, [1] with light from above, then only what the sun adds (light and shade) from the right, left, below, above. Each picture: 160, with the find as 128 in the middle
+function litFind(f) {
+  const { S, H, C, gloss } = rawFind(f), dollar = !f.shell, N = 160, D = [0, 1, 2, 3, 4].map(() => new Uint8ClampedArray(S * S * 4));
+  for (let y = 2; y < S - 2; y++) for (let x = 2; x < S - 2; x++) { const i = y * S + x, j = i * 5, p = i * 4, al = C[j + 3], thin = Math.max(0, C[j + 4]); if (!al) continue; const cut = C[j + 4] < 0; let dx = 0, dy = 0;
+    if (dollar) { if (!cut) { const z = H[i], v = e => C[e * 5 + 4] < 0 ? z - .7 : C[e * 5 + 3] ? H[e] : z; dx = -((v(i + 1) - v(i - 1)) * .40 + (v(i + 2) - v(i - 2)) * .06); dy = -((v(i + S) - v(i - S)) * .40 + (v(i + 2 * S) - v(i - 2 * S)) * .06); } } else { dx = (H[i - 1] - H[i + 1]) * .5; dy = (H[i - S] - H[i + S]) * .5; }
+    const m = 1 / Math.sqrt(1 + dx * dx + dy * dy), k0 = cut ? 1 : dollar ? .69 + .29 * m : (.52 + .46 * m) * (1 - thin * .30) + thin * .32, a = al * (1 - thin * .40); for (let q = 0; q < 3; q++) D[0][p + q] = Math.min(255, C[j + q] * k0); D[0][p + 3] = 255 * a; if (cut) continue;
+    [dx, -dx, dy, -dy].forEach((s, n) => { const e = s * m * (dollar ? .36 : .46 * (1 - thin * .5)), o = D[n + 1], h = Math.max(0, (s * .381 + .925) * m), h0 = m * .925, sp = Math.min(.55, Math.max(0, h ** 60 - h0 ** 60) * gloss * .5 + Math.max(0, h ** 12 - h0 ** 12) * gloss * .15);
+      if (e > 0) { const w = 1 - Math.exp(-e / .20), t = w + sp * (1 - w), white = t ? sp * (1 - w) / t : 0; for (let q = 0; q < 3; q++) { const b = Math.min(255, C[j + q] * (k0 + .20)); o[p + q] = b + (255 - b) * white; } o[p + 3] = 255 * a * t; }
+      else { o[p] = C[j] * .46; o[p + 1] = C[j + 1] * .43; o[p + 2] = C[j + 2] * .42; o[p + 3] = 255 * a * (1 - Math.exp(e / .42)) * .8; } }); }
+  // to half the size, by hand: no canvas, so each browser gives exactly the same pictures
+  const out = D.map(d => { const o = new Uint8Array(N * N * 4); for (let y = 0; y < S / 2; y++) for (let x = 0; x < S / 2; x++) { let r = 0, g = 0, b = 0, a = 0; for (const e of [0, 4, S * 4, S * 4 + 4]) { const p = (y * 2 * S + x * 2) * 4 + e, w = d[p + 3]; r += d[p] * w; g += d[p + 1] * w; b += d[p + 2] * w; a += w; } if (a) { const p = ((y + 16) * N + x + 16) * 4; o[p] = r / a; o[p + 1] = g / a; o[p + 2] = b / a; o[p + 3] = a / 4; } } return o; });
+  let A = new Float32Array(N * N).map((_, i) => out[0][i * 4 + 3]); for (let n = 0; n < 3; n++) for (const s of [1, N]) { const B = new Float32Array(N * N); for (let i = 3 * N; i < N * N - 3 * N; i++) { let v = 0; for (let k = -3; k < 4; k++) v += A[i + k * s]; B[i] = v / 7; } A = B; }
+  const fall = new Uint8Array(N * N * 4); A.forEach((a, i) => fall.set([5, 60, 78, a * .42], i * 4)); return [fall, ...out].map(d => png(d, N));
 }
 // ---------- pieces of coral ----------
 // Broken pieces that the sea made smooth. Common: branch (staghorn) and finger. Rare: brain, star, rose and a piece of a sea fan.

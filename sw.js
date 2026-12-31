@@ -1,5 +1,5 @@
 // Keeps the game on the phone, so it starts fast and without internet. tools/build.py writes the list of files.
-const FILES = ["index.html?v=25ac7086", "art.js?v=40815214", "shaders.js?v=cc0f52c9", "life.js?v=4ef3ca8e", "fish.js?v=3b2a29a0", "net.js?v=228179a8", "guide.js?v=ff39369b", "look.js?v=139eb1d0", "deck.js?v=c49d9dfb", "sound.js?v=bb50513e", "world.js?v=6b880eba", "wgsl.js?v=e3ea6bab", "gpu.js?v=037585c8", "gl2.js?v=404a54d6", "game.js?v=ee22b0bb", "cards.js?v=33069cef", "manifest.webmanifest?v=4b58be78", "icons/icon-180.png?v=56f4c103", "icons/icon-192.png?v=64a6cff1", "icons/icon-512.png?v=169cdb66"];
+const FILES = ["index.html?v=55c4b5e3", "art.js?v=60158d4e", "shaders.js?v=c58896df", "life.js?v=5223a1d7", "fish.js?v=5d6eaf44", "net.js?v=228179a8", "guide.js?v=066a18d4", "look.js?v=139eb1d0", "deck.js?v=c49d9dfb", "sound.js?v=bb50513e", "world.js?v=6b880eba", "wgsl.js?v=10b17ebb", "gpu.js?v=037585c8", "gl2.js?v=404a54d6", "game.js?v=c97cf9d9", "cards.js?v=33069cef", "manifest.webmanifest?v=4b58be78", "icons/icon-180.png?v=56f4c103", "icons/icon-192.png?v=64a6cff1", "icons/icon-512.png?v=169cdb66"];
 const STORE = 'sand-dollar-drift';
 const plain = u => new URL(u, registration.scope).href;
 addEventListener('install', e => e.waitUntil((async () => {

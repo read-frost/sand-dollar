@@ -101,6 +101,7 @@ function* dens(q) {
 }
 // It sits deep in its hole, and only its antennae show and feel around. When you dive near, it pulls them in at once, and they come out again after some seconds
 function lobsters(dt, time) {
+  for (let i = lobs.length; i--;) if (lobs[i].left !== undefined && (lobs[i].left -= dt) <= 0) lobs.splice(i, 1);
   for (const f of lobs) { const d = Math.hypot(near(f.x, me.x), near(f.y, me.y)); if (d > 1500) continue; if (me.d > .45 && d < 95 + f.L) f.scared = 4 + f.s; f.scared = Math.max(0, f.scared - dt);
     f.fear += ((f.scared > 0 ? 1 : 0) - f.fear) * ease(f.scared > 0 ? 7 : .5, dt); const calm_ = .70 - .035 * Math.sin(time * .11 + f.s * 5) - .02 * Math.sin(time * .29 + f.s * 3), to = lerp(calm_, Math.max(calm_, f.most), f.fear); f.in_ += (to - f.in_) * ease(f.scared > 0 ? 6 : .7, dt); f.a = f.a0 + 0.03 * Math.sin(time * .17 + f.s * 2); f.ph += dt * (1 + f.fear * 2.5 + 2 * clamp(Math.abs(to - f.in_) * 6)); }
 }

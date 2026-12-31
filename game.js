@@ -67,7 +67,7 @@ const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } c
 let blurs = false;
 // ---------- the map of the sea floor ----------
 const N = 512, map = new Float32Array(N * N * 4), R = Math.random; if (save.sea == null) save.sea = R() * 1e9 | 0;      // save.sea: the number that the whole sea is made from. It stays the same, so you can find a good reef again
-const wrap = v => ((v % W) + W) % W, near = (v, c) => ((v - c + W * 1.5) % W + W) % W - W / 2;
+const wrap = v => ((v % W) + W) % W, near = (v, c) => { const d = v - c; return d >= -W / 2 && d < W / 2 ? d : ((d + W * 1.5) % W + W) % W - W / 2; };
 const reefs = [];
 const step = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
 // The large sand bars. One current makes them all, so they are long, calm curves that lie almost parallel to each other and to the small ridges, far apart. A slow back on one side, a steeper front on the other.
@@ -135,7 +135,7 @@ tex(1, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE); gl.texImage2D(gl.TEXTURE_2D, 
 life.atlas.width = life.atlas.height = 1; await pause();
 { const im = await take('fish'); tex(9, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); gl.flush(); drop(im); await pause(); }
 { const t = []; for (const [i, k] of ['fishX', 'fishY', 'fishS'].entries()) { const im = await take(k); t.push(tex(13 + i, gl.NEAREST, gl.CLAMP_TO_EDGE)); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, im); gl.flush(); drop(im); await pause(); }
-  const p = prog(VS_FULL, FS_JOIN), fb = gl.createFramebuffer(), va = gl.createVertexArray(), w = 4096, h = 2048; gl.bindVertexArray(va); gl.useProgram(p.p); gl.disable(gl.BLEND); [...'abc'].forEach((n, i) => gl.uniform1i(p.u[n], 13 + i));
+  const p = prog(VS_FULL, FS_JOIN), fb = gl.createFramebuffer(), va = gl.createVertexArray(), w = 2048, h = 1024; gl.bindVertexArray(va); gl.useProgram(p.p); gl.disable(gl.BLEND); [...'abc'].forEach((n, i) => gl.uniform1i(p.u[n], 13 + i));
   const o = tex(10, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE); gl.texStorage2D(gl.TEXTURE_2D, 9, gl.RGBA8, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o, 0); gl.viewport(0, 0, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.generateMipmap(gl.TEXTURE_2D); t.forEach(x => gl.deleteTexture(x));
   gl.deleteFramebuffer(fb); gl.deleteProgram(p.p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null); gl.flush(); await pause(); }
 { // skins of the corals: 16 layers. 14: colour and cut-out. 15: bump map
@@ -609,7 +609,11 @@ const pull = () => SWIPE * lerp(.91, DEEP, me.d), topSpeed = () => TOP * lerp(.8
 // Two fingers: when they move in opposite directions, you turn on the spot. The sea floor follows the fingers, a little later, and the turn fades softly after you let go.
 let lastDown = 0; addEventListener('pointerdown', () => lastDown = performance.now(), true);
 const fingers = new Map(), twist = { on: false, v: 0, left: 0, a: 0, two: null };
-const trail = (path, e) => { path.push([e.timeStamp, e.clientX, e.clientY]); while (path.length > 2 && e.timeStamp - path[0][0] > 90) path.shift(); };
+// When a picture is late, the browser tells several movements at once, or only the last one with a list of the others. parts: all of them, with their own times
+const parts = (path, e) => { const from = path.length ? path[path.length - 1][0] : -1, l = e.getCoalescedEvents ? e.getCoalescedEvents() : [], out = []; let t = from; for (const c of l) if (c.timeStamp > t && c.timeStamp < e.timeStamp) out.push([t = c.timeStamp, c.clientX, c.clientY]); out.push([e.timeStamp, e.clientX, e.clientY]); return out; };
+const trail = (path, e) => { path.push(...parts(path, e)); while (path.length > 2 && e.timeStamp - path[1][0] > 74) path.shift(); };      // the first point is always old enough, so a group of late points never looks like a very fast finger
+// Points that all came at the same moment after a late picture get their true distance in time back: a finger gives about one point in 16 ms
+const even = log => { const q = log.map(a => a.slice()); for (let i = 1; i < q.length; i++) { const first = log[i][0] - log[i - 1][0] < 4 ? i - 1 : i; let j = i; while (j + 1 < q.length && log[j + 1][0] - log[j][0] < 4) j++; const gap = first ? log[first][0] - log[first - 1][0] : 1e9, n = j - first + 1; if (n > 1 && gap > 28) { const d = Math.min(16, gap / n); for (let k = first; k <= j; k++) q[k][0] = log[j][0] - (j - k) * d; } i = j; } return q; };
 const went = path => { const a = path[0], b = path[path.length - 1]; return Math.hypot(b[1] - a[1], b[2] - a[2]); };
 // The finger that swims is the one that moves. So a hand that rests on the glass, or the last finger that did not lift yet, never blocks a swipe.
 const takeOver = e => {
@@ -646,7 +650,7 @@ const stroke = (v, x, y) => {
 // So this takes the average speed of the part where the finger really moved: slow parts before and after do not count. If the finger turned back, only the last way counts.
 // If it stopped before it left the glass, less and less stays. Gives: the speed of the finger in x and y.
 const readSwipe = (log, up) => {
-  const s = []; let a = log[0]; for (const b of log.slice(1)) if (b[0] - a[0] >= 12 || b === log.at(-1)) { s.push([Math.max(8, b[0] - a[0]), b[1] - a[1], b[2] - a[2], b[0]]); a = b; }
+  log = even(log); const s = []; let a = log[0]; for (const b of log.slice(1)) if (b[0] - a[0] >= 12 || !s.length && b === log.at(-1)) { s.push([Math.max(12, b[0] - a[0]), b[1] - a[1], b[2] - a[2], b[0]]); a = b; } if (a !== log.at(-1) && s.length) { const b = log.at(-1), q = s.at(-1); q[0] += b[0] - a[0]; q[1] += b[1] - a[1]; q[2] += b[2] - a[2]; q[3] = b[0]; }
   const fast = q => Math.hypot(q[1], q[2]) / q[0], most = Math.max(0, ...s.map(fast)) * .38; let t = 0, x = 0, y = 0, end = 0; if (!most) return [0, 0];
   for (let i = s.length; i--;) { const q = s[i]; if (fast(q) < most) continue; if (t && q[1] * x + q[2] * y < 0) break; t += q[0]; x += q[1]; y += q[2]; end ||= q[3]; }
   const k = 1000 / Math.max(16, t) * Math.exp(-Math.max(0, up - end - 90) / 80); return [x * k, y * k];
@@ -664,7 +668,7 @@ const follow = e => {
     const x = e.clientX - s.x0, y = e.clientY - s.y0, l = Math.hypot(x, y), min = e.pointerType === 'mouse' ? 4 : 7;
     if (l > min) { s.moved = true; s.dx = x * (1 - min / l) * pull() * SIDE; s.dy = y * (1 - min / l) * pull(); }
   }
-  s.x = e.clientX; s.y = e.clientY; s.log.push([e.timeStamp, s.x, s.y]); while (s.log.length > 2 && e.timeStamp - s.log[0][0] > 330) s.log.shift(); s.path.push([e.timeStamp, s.x, s.y]); while (s.path.length > 2 && e.timeStamp - s.path[0][0] > 90) s.path.shift();
+  s.x = e.clientX; s.y = e.clientY; s.log.push(...parts(s.log, e)); while (s.log.length > 2 && e.timeStamp - s.log[0][0] > 330) s.log.shift(); trail(s.path, e);
 };
 canvas.addEventListener('pointerdown', e => {
   start();
@@ -685,19 +689,27 @@ const plume = (x, y, much) => {
   for (let i = 0; i < n && silt.length < 80; i++) { const a = way + (Math.random() - .5) * 5.2, go = (i ? 8 + Math.random() * 16 : 0) * much; silt.push({ x: wrap(x + Math.cos(a) * 3), y: wrap(y + Math.sin(a) * 3), vx: Math.cos(a) * go + Math.cos(way) * far, vy: Math.sin(a) * go + Math.sin(way) * far, r: 5 + Math.random() * 3, g: (30 + Math.random() * 22) * much, a: i ? .34 + Math.random() * .14 : .64, top: [.44, .08, .26, .12][i % 4], e: 3.6, q: 34, t: -Math.random() * .035 * Math.min(i, 3), T: 4.5 + Math.random() * 3 }); }
 };
 // The fish at a place on the screen: its name, or null
-const fishAt = (x, y) => {
+let lobHit = null;      // the lobster at that place, if it is one
+const fishAt = (x, y) => { lobHit = null;
   const [a, b] = toWorld((x - cw / 2) / zoom(), (y - ch / 2) / zoom()), m = 12 / zoom(); let best = null, bd = 1;
   for (const f of [...schools.flatMap(g => g.fish), cuda]) { const n = f === cuda ? 'barracuda' : f.n; if (!GUIDE.has(n)) continue; const k = lift(Math.min(f.z || 0, eye() * .5)), dx = a - near(f.x, me.x) * k, dy = b - near(f.y, me.y) * k, u = dx * Math.cos(f.a) + dy * Math.sin(f.a), v = dy * Math.cos(f.a) - dx * Math.sin(f.a), d = Math.hypot(u / (f.L * k * .5 + m), v / (f.L * k * .17 + m)); if (d < bd) { bd = d; best = n; } }
-  for (const f of fishes.lobs) { const k = lift(f.z), s = (.98 - f.in_) * f.L, d = Math.hypot(a - near(f.x + Math.cos(f.a) * s, me.x) * k, b - near(f.y + Math.sin(f.a) * s, me.y) * k) / (f.L * k * .42 + m); if (d < bd) { bd = d; best = f.n; } }
-  for (const f of eagle.on ? [...swimmers, eagle] : swimmers) { const k = lift(Math.min(f.z || 0, eye() * .5)), d = Math.hypot(a - near(f.x, me.x) * k, b - near(f.y, me.y) * k) / (f.r * k * .9 + m); if (d < bd) { bd = d; best = f.n; } }
+  for (const f of fishes.lobs) { if (f.left !== undefined) continue; const k = lift(f.z), s = (.98 - f.in_) * f.L, d = Math.hypot(a - near(f.x + Math.cos(f.a) * s, me.x) * k, b - near(f.y + Math.sin(f.a) * s, me.y) * k) / (f.L * k * .42 + m); if (d < bd) { bd = d; best = f.n; lobHit = f; } }
+  for (const f of eagle.on ? [...swimmers, eagle] : swimmers) { const k = lift(Math.min(f.z || 0, eye() * .5)), d = Math.hypot(a - near(f.x, me.x) * k, b - near(f.y, me.y) * k) / (f.r * k * .9 + m); if (d < bd) { bd = d; best = f.n; lobHit = null; } }
   return best;
 };
 // You tap a fish: its picture pops up, and at the same time the finds on the button fade into a fish card. The picture shoots into the card. Then the card fades back to the finds, or to the bag.
 // A fish that you already met only pops up, small and grey, and pops away. The bag does not change.
 let metT = 0;
+// How many lobsters you found, of each kind. Each animal counts one time. When you come back to a reef, new ones can live there: they count only after a full day of the sea
+const LOBS = ['spinylobster', 'spottedlobster']; if (typeof save.lobs !== 'object' || !save.lobs) save.lobs = {}; for (const n of LOBS) { if (!save.lobs[n] && (save.fish || []).includes(n)) save.lobs[n] = 1; if (save.lobs[n]) GUIDE.counts[n] = save.lobs[n]; }
+const countLob = f => {
+  if (!f || f.told) return 0; f.told = true; f.left = .45; const now = Date.now(), day = DAYLONG * 2000, at = save.lobAt ||= {}, key = [save.sea, Math.round(f.q.x), Math.round(f.q.y)].join(); for (const k in at) if (!(now - at[k] < day && now >= at[k])) delete at[k];
+  if (at[key] && !f.q.told) return 0; f.q.told = true; at[key] = now; f.scared = 5; save.lobs[f.n] = GUIDE.counts[f.n] = (save.lobs[f.n] || 0) + 1; store(); return save.lobs[f.n];
+};
 const meet = (n, x, y) => {
-  const known = (save.fish || []).includes(n); if (!known) { (save.fish ||= []).push(n); newFish.push(n); store(); }
-  const b = $('bag'), wide = known ? Math.min(92, cw * .22) : Math.min(148, cw * .35); rest = t => { clearTimeout(metT); metT = setTimeout(() => b.classList.remove('met_'), t); }; if (!known) { b.classList.add('met_'); clearTimeout(metT); if (calm) return rest(1300); }
+  const num = lobHit && lobHit.n === n ? countLob(lobHit) : 0;
+  const met = (save.fish || []).includes(n), known = met && !num; if (!met) { (save.fish ||= []).push(n); newFish.push(n); store(); }
+  const b = $('bag'), wide = known ? Math.min(92, cw * .22) : met ? Math.min(92, cw * .22) : Math.min(148, cw * .35); rest = t => { clearTimeout(metT); metT = setTimeout(() => b.classList.remove('met_'), t); }; if (!known) { b.classList.add('met_'); clearTimeout(metT); if (calm) return rest(1300); }
   for (const o of document.querySelectorAll('.met')) o.remove(); const c = GUIDE.picture(n, Math.round(wide * Math.min(devicePixelRatio || 1, 3))), r = $('mini').getBoundingClientRect(); x = clamp(x, wide / 2 + 12, cw - wide / 2 - 12); y = clamp(y - 34, 120, ch - 120);
   c.className = 'met'; c.style.cssText = `left:${x}px;top:${y}px;width:${wide}px` + (known ? ';filter:grayscale(1) opacity(.62) drop-shadow(0 2px 4px #02303f80)' : ''); document.body.append(c); const dx = r.left + r.width / 2 - x, dy = r.top + r.height / 2 - y, at = (a, b, k, t = 0) => `translate(-50%,-50%) translate(${dx * a}px,${dy * b}px) rotate(${t}deg) scale(${k})`;
   if (known) return void (c.animate(calm ? [{ transform: at(0, 0, 1), opacity: 0 }, { transform: at(0, 0, 1), opacity: 1, offset: .2 }, { transform: at(0, 0, 1), opacity: 1, offset: .75 }, { transform: at(0, 0, 1), opacity: 0 }] : [{ transform: at(0, 0, .3), opacity: 0, easing: 'cubic-bezier(.2,.9,.3,1)' }, { transform: at(0, 0, 1.08), opacity: 1, offset: .18, easing: 'ease-in-out' }, { transform: at(0, 0, 1), opacity: 1, offset: .30 }, { transform: at(0, 0, 1), opacity: 1, offset: .74, easing: 'ease-in' }, { transform: at(0, 0, 1.08), opacity: 1, offset: .82, easing: 'cubic-bezier(.6,0,.9,.6)' }, { transform: at(0, 0, .3), opacity: 0 }], 850).onfinish = () => c.remove());
@@ -777,7 +789,7 @@ function collect(f) {
   placeFind(f.i, true); gl.activeTexture(gl.TEXTURE2); gl.generateMipmap(gl.TEXTURE_2D);
 }
 // Small pictures of finds. Each one is drawn once and kept.
-const LITS = 12, thumbs = new Map(), thumbKey = r => r.s + ':' + r.h + (r.b ? 'b' : '');
+const thumbs = new Map(), thumbKey = r => r.s + ':' + r.h + (r.b ? 'b' : '');
 function keepThumb(r, pic) {
   const t = mk(128), g = t.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(pic, 0, 0, 128, 128);
   thumbs.set(thumbKey(r), t); if (thumbs.size > 600) thumbs.delete(thumbs.keys().next().value); return t;
@@ -791,11 +803,11 @@ try {
   if (typeof OffscreenCanvas !== 'undefined' && location.protocol !== 'file:') {
     helper = new Worker(URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(document.querySelector('script[src^="art.js"]').src)});const M=(${DECK.maker})(mk);
 onmessage=({data:q})=>{if(q.bh){const s=M.saw(q.bh);let o;do o=s.next();while(!o.done);const{bh,pics,sand}=o.value,bits=[...pics,sand,...[0,1,2,3,4].map(M.puddle)].map(c=>c.transferToImageBitmap());postMessage({bh,bits},bits);return}
-if(q.pile){const p=litFind(describeFind(q.s,q.h,q.m,q.b),${LITS}).map(c=>c.transferToImageBitmap());postMessage({pile:q.pile,p},p);return}
+if(q.pile){postMessage({pile:q.pile,p:litFind(describeFind(q.s,q.h,q.m,q.b))});return}
 if(q.big){const p=drawFind(describeFind(q.s,q.h,q.m,q.b),2).transferToImageBitmap();postMessage({big:q.big,p},[p]);return}
 const c=mk(128),g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(drawFind(describeFind(q.s,q.h,q.m,q.b)),0,0,128,128);const p=c.transferToImageBitmap();postMessage({key:q.key,p},[p])}`], { type: 'text/javascript' })));
     helper.onerror = helper.onmessageerror = () => { helper?.terminate(); helper = null; waits.clear(); };      // then the game does the work itself, in small parts
-    helper.onmessage = ({ data: o }) => { if (o.pile) { const f = pile.all.find(f => f.key === o.pile); if (f) { f.lit = o.p; f.k = -1; } } else if (o.big) { bigs.get(o.big)?.(o.p); bigs.delete(o.big); } else if (o.bits) { if (DECK.wants(document.body.clientHeight) === o.bh) DECK.take({ bh: o.bh, pics: o.bits.slice(0, 4), sand: o.bits[4], wet: o.bits.slice(5) }); asked = 0; } else { waits.delete(o.key); if (!thumbs.has(o.key)) { thumbs.set(o.key, o.p); if (thumbs.size > 600) thumbs.delete(thumbs.keys().next().value); } } };
+    helper.onmessage = ({ data: o }) => { if (o.pile) { const f = pile.all.find(f => f.key === o.pile); if (f) pile.dress(f, o.p.map(b => new Blob([b], { type: 'image/png' }))); } else if (o.big) { bigs.get(o.big)?.(o.p); bigs.delete(o.big); } else if (o.bits) { if (DECK.wants(document.body.clientHeight) === o.bh) DECK.take({ bh: o.bh, pics: o.bits.slice(0, 4), sand: o.bits[4], wet: o.bits.slice(5) }); asked = 0; } else { waits.delete(o.key); if (!thumbs.has(o.key)) { thumbs.set(o.key, o.p); if (thumbs.size > 600) thumbs.delete(thumbs.keys().next().value); } } };
   }
 } catch (_) { helper = null; }
 (function warm() {
@@ -870,22 +882,27 @@ if (!save.deck) { save.deck = 1; for (const r of save.finds) r.t = 0; store(); }
 // The button when there are no finds: a small dive bag, only a white outline
 const BAG = '<svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><clipPath id="sack"><path d="M9.500 12C9.200 21 8.800 29 8.500 37Q8.200 44 14 44.300Q22.500 45 31 44.300Q36.800 44 36.500 37C36.200 29 35.800 21 35.500 12Z"/></clipPath><path clip-path="url(#sack)" stroke-width=".95" opacity=".85" d="M-40 12L-7 45M-33 12L0 45M-26 12L7 45M-19 12L14 45M-12 12L21 45M-5 12L28 45M2 12L35 45M9 12L42 45M16 12L49 45M23 12L56 45M30 12L63 45M37 12L70 45M-3 12L-36 45M4 12L-29 45M11 12L-22 45M18 12L-15 45M25 12L-8 45M32 12L-1 45M39 12L6 45M46 12L13 45M53 12L20 45M60 12L27 45M67 12L34 45M74 12L41 45"/><path d="M9.500 12C9.200 21 8.800 29 8.500 37Q8.200 44 14 44.300Q22.500 45 31 44.300Q36.800 44 36.500 37C36.200 29 35.800 21 35.500 12"/><path stroke-width="4.600" d="M10.500 10.500H34.500"/><path stroke-width="1.500" d="M35.500 10.500C39.500 10.500 40.200 16 39.800 25M35.500 10.500C42.500 8.500 44.300 13 43.700 20"/><circle cx="39.700" cy="26" r="1.400" fill="#fff" stroke="none"/><circle cx="43.600" cy="21" r="1.400" fill="#fff" stroke="none"/></svg>';
 // The finds on the button. Each one hangs on a soft spring, so it stays behind when you swim and swings back.
-// Its light is true: the second thread draws each find 12 times, with the sun from 12 sides. Here the game only moves these pictures and fades from one to the next, which costs almost nothing
-const pile = { all: [], ran: false, set(few) {
+// Its light is true: the second thread draws the find one time with light from above, and four thin pictures of only the light and the shade that the sun adds from the right, left, below and above. The find itself never changes. When it turns, only the strength of two of these thin pictures changes, as cos and sin of the angle, so the sum of the light stays the same and nothing pulses
+// Each layer is a plain image, not a canvas: the browser shows it at all times and never loses it
+const pile = { all: [], ran: false, show(o, blobs) {
+  const pics = blobs.map(b => { const i = new Image(); i.alt = ''; i.draggable = false; i.src = URL.createObjectURL(b); return i; });
+  return Promise.all(pics.map(i => i.decode())).then(() => { if (o.gone || o.pics.length > pics.length || pics[1] && this.empty(pics[1])) { this.free(pics); return null; } const was = o.pics; o.pics = pics; o.box.replaceChildren(...pics); this.free(was); return pics; }, () => { this.free(pics); return null; });
+}, empty(i) { const c = mk(16), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0, 16, 16); let n = 0; g.getImageData(0, 0, 16, 16).data.forEach((v, k) => { if (k % 4 === 3) n += v; }); return n < 900; },      // without a good base picture the simple picture stays
+free(pics) { for (const i of pics) URL.revokeObjectURL(i.src); }, dress(o, blobs) { this.show(o, blobs).then(ok => { if (ok) o.lit = true; }); }, set(few) {
   const old = this.all; this.all = few.map((r, i) => { const key = thumbKey(r), [x, y, turn] = PILE[few.length - 1 - i]; let o = old.find(o => o.key === key);
-    if (!o) { o = { key, x: 0, y: 0, a: 0, vx: 0, vy: 0, va: 0, s: Math.random(), k: -1, img: thumb(r), box: document.createElement('i'), pics: [mk(160), mk(160)] }; o.box.append(...o.pics); const g = o.pics[0].getContext('2d'); g.shadowColor = '#053c4e60'; g.shadowBlur = 7; g.shadowOffsetY = 4; g.drawImage(o.img, 16, 16); helper?.postMessage({ pile: key, s: r.s, h: r.h, m: r.m, b: r.b }); }
+    if (!o) { o = { key, x: 0, y: 0, a: 0, vx: 0, vy: 0, va: 0, s: Math.random(), k: -1, img: thumb(r), box: document.createElement('i'), pics: [] }; const c = mk(160), g = c.getContext('2d'); g.shadowColor = '#053c4e60'; g.shadowBlur = 7; g.shadowOffsetY = 4; g.drawImage(o.img, 16, 16); c.toBlob(b => { if (b && !o.lit && !o.gone) this.show(o, [b]); }); helper?.postMessage({ pile: key, s: r.s, h: r.h, m: r.m, b: r.b }); }
     o.at = [x + 20, y + 20, turn * Math.PI / 180]; o.pop = 0; this.put(o); return o; });
+  for (const o of old) if (!this.all.includes(o)) { o.gone = true; this.free(o.pics); }
   if (few.length) $('last').replaceChildren(...this.all.map(o => o.box));
 }, put(o) { o.box.style.transform = `translate(${(o.at[0] + o.x - 25).toFixed(2)}px,${(o.at[1] + o.y - 25).toFixed(2)}px) rotate(${(o.at[2] + o.a).toFixed(4)}rad)${o.pop > 0 ? ` scale(${1 + .25 * Math.sin(Math.PI * o.pop)})` : ''}`; },
 step(dt) {
+  if (!this.moves && (this.odd = !this.odd)) { this.rest = dt; return; } dt += this.rest || 0; this.rest = 0; this.moves = Math.hypot(me.vx, me.vy) > 25 || this.all.some(o => o.pop > 0 || Math.abs(o.vx) + Math.abs(o.vy) > 3);      // when it is almost still, each second picture is enough
   if (!this.all.length || $('bag').hidden || dialogOpen()) return; const [x, y] = toScreen(me.vx, me.vy), [sx, sy] = toScreen(SUN[0], SUN[1]), sun = Math.atan2(-sy, -sx), h = Math.min(dt, .04), n = this.all.length;
   this.all.forEach((o, i) => {
     if (!calm) { const more = .55 + .45 * (i + 1) / n + o.s * .25, k = 46 + 40 * o.s, w = time * (.9 + o.s * .5) + o.s * 20;      // the ones on top move more
       const tx = clamp(-x / 100, -4.5, 4.5) * more + Math.sin(w) * .45, ty = clamp(-y / 100, -4.5, 4.5) * more + Math.cos(w * .8) * .45, ta = clamp(x / 1300, -.32, .32) * (o.s < .5 ? 1 : -.7) + clamp(y / 2400, -.16, .16) + Math.sin(w * .7) * .04;
       o.vx += ((tx - o.x) * k - o.vx * 6.5) * h; o.vy += ((ty - o.y) * k - o.vy * 6.5) * h; o.va += ((ta - o.a) * k - o.va * 6) * h; o.x += o.vx * h; o.y += o.vy * h; o.a += o.va * h; o.pop = Math.max(0, o.pop - h * 3); this.put(o); }
-    if (!o.lit) return; const a = sun - o.at[2] - o.a + (calm ? 0 : .20 * Math.sin(time * .7 + o.s * 9) + .12 * Math.sin(time * 1.3 + i)), v = ((a / TAU * LITS) % LITS + LITS) % LITS, k = Math.floor(v) % LITS;      // the waves move the light a little
-    if (k !== o.k) { o.k = k; [k, (k + 1) % LITS].forEach((q, j) => { const g = o.pics[j].getContext('2d'); g.clearRect(0, 0, 160, 160); g.drawImage(o.lit[q], 0, 0); }); }
-    o.pics[1].style.opacity = (v - Math.floor(v)).toFixed(2); });
+    if (!o.lit) return; const a = sun - o.at[2] - o.a + (calm ? 0 : .20 * Math.sin(time * .7 + o.s * 9) + .12 * Math.sin(time * 1.3 + i)), X = Math.cos(a), Y = Math.sin(a); [X, -X, Y, -Y].forEach((v, k) => { o.pics[2 + k].style.opacity = Math.max(0, v).toFixed(3); }); o.pics[0].style.transform = `translate(${(-X * 1.6).toFixed(2)}px,${(-Y * 1.6).toFixed(2)}px)`; });
 } };
 function bag(bump) {
   $('bag').hidden = false; const now = inBag(), few = now.slice(-PILE.length);
@@ -1067,7 +1084,7 @@ function update(dt) {
   // One continuous flow: the speed never jumps. It is worked out in small steps, so it is the same at each frame rate.
   const z = zoom(), sp = lerp(295, 175, me.d) / Math.sqrt(unit) * z, steps = Math.ceil(dt / .006), h = dt / steps; let gx = 0, gy = 0; const SX = SOFT * HEAVY;
   let fx = 0, fy = 0; const held = swim && swim.moved;
-  if (held) { const a = swim.path[0], b = swim.path[swim.path.length - 1], n = Math.max(16, b[0] - a[0]) / 1000; if (performance.now() - b[0] < 60) { fx = (a[1] - b[1]) / n * pull() * .6 * SIDE; fy = (a[2] - b[2]) / n * pull() * .6; } }   // speed of the finger
+  if (held) { const a = swim.path[0], b = swim.path[swim.path.length - 1], n = Math.max(16, b[0] - a[0]) / 1000; if (performance.now() - b[0] < 60 + lateBy) { fx = (a[1] - b[1]) / n * pull() * .6 * SIDE; fy = (a[2] - b[2]) / n * pull() * .6; } }   // speed of the finger
   // While you swipe, swim.v is the glide that you already have. It fades slowly, also when you swipe to the side. Only the part that goes against the finger fades quickly.
   const ff = Math.hypot(fx, fy), rest = swim && performance.now() - swim.t > 260; if (held) swim.still = ff < 12 ? (swim.still || 0) + dt : 0;
   for (let i = 0; i < steps; i++) {
@@ -1165,6 +1182,8 @@ const THIN = { branch: .46, finger: .80, fan: .32 };      // finds that are thin
 // Each frame draws one complete, real picture: the sand from its painted maps, then nothing is ever moved or mended from an old picture.
 let frameNo = 0, lit_ = false, resting = false, before_ = null, rocks_ = 0, frames_ = 0;
 const camera = () => ({ x: me.x, y: me.y, d: me.d, deep: me.deep, c: view.c, s: view.s, time, sw: [swell.x, swell.y, swell.me] }), lookFrom = o => { time = o.time; [swell.x, swell.y, swell.me] = o.sw; me.x = o.x; me.y = o.y; me.d = o.d; me.deep = o.deep; view.c = o.c; view.s = o.s; };
+// What lies near you, in the same order. The list is made again only when you have moved a part of the screen, so the game does not look at the full sea for each picture
+const nearBy = () => { let from = null, x = 0, y = 0, reach = 0, out = []; return (list, R) => { if (list !== from || R > reach || Math.hypot(near(me.x, x), near(me.y, y)) > 150) { from = list; x = me.x; y = me.y; reach = R * 1.15; out = list.filter(p => Math.hypot(near(p.x, x), near(p.y, y)) < reach + (p.r + 120) * 1.42 + 170); } return out; }; }, nearCorals = nearBy(), nearFlats = nearBy();
 function render() {
   // The picture must hold a little more than the screen, because a deep place at the edge is pulled in
   let more = 1; for (let i = 0; i < 24; i++) { const e = i % 6 / 3 - 1, s = i / 6 | 0, [a, b] = toSea(cw / 2 * (1 + (s < 2 ? e : s * 2 - 5)), ch / 2 * (1 + (s < 2 ? s * 2 - 1 : -e))), [x, y] = toScreen(a - me.x, b - me.y); more = Math.max(more, Math.abs(x) * 2 * zoom() / cw, Math.abs(y) * 2 * zoom() / ch); } more = more > 1.001 ? more * 1.012 : 1;
@@ -1175,7 +1194,7 @@ function render() {
   depth_();
   // 1. The corals from the direction of the sun, for the shadows
   const need = Math.ceil((Math.hypot(vw, vh) + 260) / 160) * 160, sd = now_.d < (frame.d || 0) - .002 ? Math.ceil(need * 1.35 / 160) * 160 : need,      // on the way up the view grows, so the next shadow picture is larger. Then it does not have to be made at once
-    st = sd / SM, shown = corals3.filter(p => { p.sx = near(p.x, me.x); p.sy = near(p.y, me.y); const g = p.r + 120; return Math.abs(p.sx * view.c + p.sy * view.s) < vw / 2 + g && Math.abs(p.sy * view.c - p.sx * view.s) < vh / 2 + g; });
+    st = sd / SM, shown = nearCorals(corals3, Math.hypot(vw, vh) / 2).filter(p => { p.sx = near(p.x, me.x); p.sy = near(p.y, me.y); const g = p.r + 120; return Math.abs(p.sx * view.c + p.sy * view.s) < vw / 2 + g && Math.abs(p.sy * view.c - p.sx * view.s) < vh / 2 + g; });
   // There are two shadow pictures: one is in use (sun3), and the next one (sun4) is made in 8 parts, one in each picture of the game. So no picture has more work than the others.
   // A shadow picture is made for one place, so 'sfix' moves it to the place where you are now. It moves only in whole pixels of its own, so the edge of a shadow never jumps when you swim or turn.
   const plan = o => Object.assign(o, { x: Math.round(me.x / st) * st, y: Math.round(me.y / st) * st, c: 1, s: 0, sv: [sd, sd], sc: [SUN[0] * .8, SUN[1] * .8], part: 0 });
@@ -1184,6 +1203,8 @@ function render() {
   // Corals of the same model are drawn together. fill: writes the numbers of all of them in a buffer, in buffer 'from', and gives the groups. o: the place that they are seen from
   // LEAF: how many leaves of a light model are drawn: the same number at each depth, so a bed never gets thin or full while you dive
   const LEAF = m => m.each === 15 ? Math.round(m.n / 15 * .55) * 15 : m.n;
+  // While the flat pictures fade in, the full models fade out on the other pixels (melt). Before, they stayed until the end and then went away at once
+  const goneNow = window.FLAT !== 0 && flat_.ready() ? step(.02, .14, me.d) : 1, flatOf = g => LAYER[g[0].n] !== 11 && !g.some(p => p.stand);
   const fill = (from, list, o, cast) => {
     const groups = new Map(), goal = me.d > .015 ? Math.min(1, Math.pow(2.35, me.d - 1)) : 1, dot = cast ? 3.6 * st : (PHONE ? 4.8 : 2.5) * vw * goal / RW, big = RW / vw / goal; let left = me.d > .015 ? 40 : 14;      // goal: in a dive each coral gets the model for the bottom at once, while it still looks small. left: how many may change in one picture
     if (!cast && me.d > .015 && me.d < .9) list = list.slice().sort((a, b) => Math.hypot(a.sx, a.sy) - Math.hypot(b.sx, b.sy));
@@ -1197,14 +1218,14 @@ function render() {
       if (inDive) { const plain = LAYER[p.n] !== 12 && LAYER[p.n] !== 13; if (p.dive !== dive_.no) { const seen_ = p.shown_ > frameNo - 4 && p.lod !== undefined; p.dive = dive_.no; p.wait = Math.abs(p.x * 12.9898 + p.y * 78.233) % 1 * .62 + .08; p.ends = bigs.map((b, i) => seen_ && (i === 0) === dive_.top ? [Math.min(p.lod, l.length - 1), p.far] : [pick(p, (PHONE ? 4.8 : 2.5) / b), plain && p.r * b < (i ? 29 : 43)]); p.from = null; }
         const w = step(p.wait, p.wait + .18, me.d), [A, B] = p.ends; [p.lod, p.far] = w < .5 ? A : B; p.shown_ = frameNo; if (w <= .002 || A[0] === B[0] && A[1] === B[1] && !A[1]) put(...A, 0, bigs[0]); else if (w >= .998) put(...B, 0, bigs[1]); else if (!(pFade[0] && pFade[1])) put(...(w < .5 ? A : B), 0, bigs[w < .5 ? 0 : 1]); else { put(...A, 1 + w, bigs[0]); put(...B, w, bigs[1]); } continue; }
       const f = cast || p.from == null ? 1 : fadeNow - p.since; if (f >= 1) { if (!cast) p.from = null; put(k, p.far, 0); } else { put(p.from, p.fromFar, 1.001 + f); if (f > 0) put(k, p.far, Math.max(.001, f)); } }   // under: corals below an overhang need a test for each pixel, as the nets do
-    let n = 0; const out = []; for (const [lod, g] of groups) { const m = g.leaf || (g.pic ? { ...g.pic.m, h: g.pic.hs } : g[0].m), L = LAYER[g[0].n + (g.leaf ? '_' : '')] ?? LAYER[g[0].n], net = L === 12 || L === 13; if (n + g.length > ROWN) break; out.push({ m, flat: LAYER[g[0].n] !== 11 && !g.some(p => p.stand), lod: g.leaf ? { first: m.first, n: LEAF(m) } : lod, pic: g.pic, fade: g.fade, far: !cast && g.far, near_: !g.leaf && (net || g.some(p => p.r * RW / vw > 46)), net, first: n, n: g.length });
+    let n = 0; const out = []; for (const [lod, g] of groups) { const m = g.leaf || (g.pic ? { ...g.pic.m, h: g.pic.hs } : g[0].m), L = LAYER[g[0].n + (g.leaf ? '_' : '')] ?? LAYER[g[0].n], net = L === 12 || L === 13; if (n + g.length > ROWN) break; out.push({ m, flat: flatOf(g), lod: g.leaf ? { first: m.first, n: LEAF(m) } : lod, pic: g.pic, fade: g.fade, far: !cast && g.far, melt: !cast && goneNow < 1 && pFade[1] && !!g.far && !net && !g.fade && !!m.cell && flatOf(g), near_: !g.leaf && (net || g.some(p => p.r * RW / vw > 46)), net, first: n, n: g.length });
       for (const [j_, p] of g.entries()) { const age = g.ages[j_], k = n++ * 28, sw = p.bend ? swellAt(p.x, p.y) * p.bend : 0, d = rows; d[k] = cast ? near(p.x, o.x) : p.sx; d[k + 1] = cast ? near(p.y, o.y) : p.sy; d[k + 2] = p.b; d[k + 3] = p.s; d[k + 4] = swell.x * sw; d[k + 5] = swell.y * sw; d[k + 6] = calm ? p.ph : (time * .8 + p.ph) % (TAU * 100); d[k + 7] = p.bend * .16; if (g.leaf) { const f = (m.h / p.m.h) ** 2; d[k + 4] *= f; d[k + 5] *= f; d[k + 7] *= f; }
         d[k + 8] = Math.cos(p.rot); d[k + 9] = Math.sin(p.rot); d[k + 10] = p.flip; d[k + 11] = p.s / CMS * 1.2; d[k + 12] = m.m; d[k + 13] = m.h; d[k + 14] = p.tall; d[k + 15] = p.old; d[k + 16] = Math.sin(p.stand); d[k + 17] = Math.cos(p.stand); d[k + 18] = p.stand ? -.42 * m.r : 0; d[k + 19] = L;
-        d[k + 20] = p.tint[0]; d[k + 21] = p.tint[1]; d[k + 22] = p.tint[2]; d[k + 23] = TILE_CM[L]; d[k + 24] = p.tip[0]; d[k + 25] = p.tip[1]; d[k + 26] = p.tip[2]; d[k + 27] = age ? (net ? 10 : 20) + age : net ? 1 : 0; } }
+        d[k + 20] = p.tint[0]; d[k + 21] = p.tint[1]; d[k + 22] = p.tint[2]; d[k + 23] = TILE_CM[L]; d[k + 24] = p.tip[0]; d[k + 25] = p.tip[1]; d[k + 26] = p.tip[2]; d[k + 27] = age ? (net ? 10 : 20) + age : out[out.length - 1].melt ? 20 + Math.max(.001, goneNow) : net ? 1 : 0; } }
     if (n) { gl.bindBuffer(gl.ARRAY_BUFFER, cBuf[from]); gl.bufferData(gl.ARRAY_BUFFER, rows, gl.DYNAMIC_DRAW, 0, n * 28); } return out; };
-  const kindOf = g => g.pic ? 'pic' : g.net ? 'net' : g.fade ? g.far ? 'farfade' : 'fade' : g.far ? 'far' : 'plain';
+  const kindOf = g => g.pic ? 'pic' : g.net ? 'net' : g.melt ? 'melt' : g.fade ? g.far ? 'farfade' : 'fade' : g.far ? 'far' : 'plain';
   const flatNow = window.FLAT !== 0 && flat_.ready() && me.d < .16, flats_ = g => flatNow && g.far && !g.net && !g.fade && g.m.cell && g.flat;
-  const drawSome = (o, kind, groups) => { const pr = { net: pNet, far: pFar, plain: pCoral, fade: pFade[0], farfade: pFade[1] }[kind], cast = o ? 1 : 0; if (!pr) return; const u = pr.u; let on = false;
+  const drawSome = (o, kind, groups) => { const pr = { net: pNet, far: pFar, plain: pCoral, fade: pFade[0], farfade: pFade[1], melt: pFade[1] }[kind], cast = o ? 1 : 0; if (!pr) return; const u = pr.u; let on = false;
     for (const g of groups) { if (kindOf(g) !== kind) continue; if (!o && me.d < .02 && flats_(g)) continue; if (!on) { on = true; gl.useProgram(pr.p); light(u); if (o) { gl.uniform2f(u.sview, ...o.sv); gl.uniform2f(u.scast, ...o.sc); } gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, cast ? 1 : view.c, cast ? 0 : view.s); gl.uniform1f(u.eye, eye()); gl.uniform1f(u.sunview, cast); gl.uniform1i(u.SKIN, 14); gl.uniform1i(u.BUMP, 15); gl.uniform3f(u.toSun, ...SUNDIR); gl.uniform2f(u.spot, me.x, me.y); }
       const few = cast || PHONE || g.lod.cell || !g.near_; gl.bindVertexArray(g.m.va); gl.bindBuffer(gl.ARRAY_BUFFER, cBuf[cast]); for (let i = 0; i < 7; i++) gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, 112, g.first * 112 + i * 16); gl.drawElementsInstanced(gl.TRIANGLES, few ? g.lod.n : g.m.n, gl.UNSIGNED_SHORT, few ? g.lod.first : g.m.first, g.n); } gl.bindVertexArray(null); };
   const drawPics = groups => { for (const pass of [0, 3, 1, 2]) { const type = [0, 1, 1, 2][pass], pr = [pics_.p, pics_.p25, pics_.pHigh, pics_.pPlant][pass], u = pr?.u; let on = false; for (const g of groups) { if (!g.pic || g.pic.type !== type) continue; if (!on) { on = true; if (pass === 2) { gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.colorMask(false, false, false, true); } gl.useProgram(pr.p); light(u); gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.eye, eye()); gl.uniform1i(u.SKIN, 14);  gl.uniform3f(u.toSun, ...SUNDIR); const bend_ = step(.0, .15, me.d); drawPics.flat = bend_ < .001; drawPics.bend = bend_; gl.bindVertexArray(pics_.va); gl.bindBuffer(gl.ARRAY_BUFFER, cBuf[0]); }
@@ -1237,7 +1258,7 @@ function render() {
   const drawFishes = sh => {
     const all = list => { for (const f of list.filter(f => see(f, f.L * .6 + 40) && surge(f, 10)).sort((a, b) => a.z - b.z)) if (!sh) drawFish(f, f.n, f.z, f.roll, f.bend, f.wave, f.flap); else if (!f.under || !rockAt(f.x, f.y)) drawFish(f, f.n, f.z, f.roll, f.bend, f.wave, f.flap, .36); };
     const barracuda = () => { if (!(see(cuda, 260) && surge(cuda, 6))) return; const z = Math.min(cuda.z, eye() * .5); drawFish(cuda, 'barracuda', z, cuda.roll, clamp(cuda.turn * .3, -.5, .5), cuda.wave, .2, sh ? .38 - .16 * step(60, 200, z) : 0); };
-    if (!sh) for (const f of fishes.lobs) if (see(f, f.L * 2)) { const k = lift(f.z), q = f.L * 1.25 * k, at = (.5 - f.in_) * f.L; tallness(0, f.z, 2); extra = f.fear; const c = Math.cos(f.a), s = Math.sin(f.a), x = f.sx + c * at, y = f.sy + s * at, e = 2.1 / eye(), vx = x * e, vy = y * e; quad(x * k, y * k, q, q, C.ray[0], 1 + clamp(vx * c + vy * s, -.95, .95), 0, 1 + clamp(vy * c - vx * s, -.95, .95), 1, f.a, 11, f.ph, f.look); extra = 0; }      // red and blue: from which side you see it, so its parts move against each other
+    if (!sh) for (const f of fishes.lobs) if (see(f, f.L * 2)) { const k = lift(f.z), q = f.L * 1.25 * k, at = (.5 - f.in_) * f.L; tallness(0, f.z, 2); extra = f.fear; const c = Math.cos(f.a), s = Math.sin(f.a), x = f.sx + c * at, y = f.sy + s * at, e = 2.1 / eye(), vx = x * e, vy = y * e; quad(x * k, y * k, q, q, C.ray[0], 1 + clamp(vx * c + vy * s, -.95, .95), 0, 1 + clamp(vy * c - vx * s, -.95, .95), f.left === undefined ? 1 : clamp(f.left / .4, 0, 1), f.a, 11, f.ph, f.look); extra = 0; }      // red and blue: from which side you see it, so its parts move against each other
     all(fishes.low);
     for (const s of swimmers) if (s.n === 'ray' && see(s, 140) && surge(s, 5)) { const r = s.r * 1.12; if (sh) { tallness(0, 1, 8); extra = Math.min(.20, s.z * .16 / s.r); shadow(s.sx, s.sy, r, r, C.ray[0], .5, s.a, 4, s.ph, 0, s.z * .8, 3); extra = 0; } else { tallness(0, s.z, 8); const k = lift(s.z); quad(s.sx * k, s.sy * k, r * k, r * k, C.ray[0], 1, 1, 1, 1, s.a, 4, s.ph, 0); } }
     all(fishes.high.filter(f => f.z < 84)); if (cuda.z < 84) barracuda();
@@ -1249,7 +1270,7 @@ function render() {
   frameNo++; rocks_ = 0;
   // 2. The complete bottom in one go: the solid corals and the rock, the sand only where nothing covers it, the small things on it, and last the nets. They have holes, and after them a phone cannot skip hidden pixels any more
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, msFbo); gl.viewport(0, 0, RW, RH); gl.clearColor(0, 0, 0, 0); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT); const seen = fill(0, shown.filter(inView), me, false);
-  drawSome(null, 'plain', seen); drawSome(null, 'far', seen); drawFlat(seen.filter(flats_)); rockIn = step(.18, .74, me.d); if (pRockFade && rockIn > 0 && rockIn < 1) { drawRock(null, rockIn); drawRock(null, 1 + rockIn); } else drawRock(null);
+  drawSome(null, 'plain', seen); drawSome(null, 'far', seen); drawFlat(seen.filter(flats_)); drawSome(null, 'melt', seen); rockIn = step(.18, .74, me.d); if (pRockFade && rockIn > 0 && rockIn < 1) { drawRock(null, rockIn); drawRock(null, 1 + rockIn); } else drawRock(null);
   drawSome(null, 'fade', seen); drawSome(null, 'farfade', seen);
   gl.depthMask(false); gl.bindVertexArray(empty); gl.useProgram(pFloor.p); u = pFloor.u; gl.uniform1i(u.GA, 25); gl.uniform1i(u.GB, 26); gl.uniform1i(u.READY, 7); gl.uniform2f(u.cam, me.x, me.y); gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, view.c, view.s); gl.uniform1f(u.W, W); gl.uniform1f(u.eye, eye()); gl.uniform1f(u.deep, step(.2, .85, me.d)); light(u); gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.colorMask(true, true, true, false);      // from here on the height of the bottom stays as it is
@@ -1262,7 +1283,7 @@ function render() {
     quad(f.sx, f.sy, s, s, f.cell, f.shell === 3 ? 2 : 1, THIN[f.kind] || 1, f.dust, 1, wig, 1, out, 1);
   } };
   drawFinds(false);
-  for (const p of flats) { if (!see(p, p.r + 60)) continue; const old = p.n === 'dead'; if (old && !p.held && !calm) { p.sx += Math.sin(time * .16 + p.ph) * 13; p.sy += Math.cos(time * .13 + p.ph * 2) * 13; } const kb = lift(p.b), sw = swellAt(p.x, p.y) * swayOf(p), rot = old && !p.held && !calm ? p.rot + Math.sin(time * .19 + p.ph * 3) * .5 : p.rot, bx = swell.x * sw, by = swell.y * sw, k = lift(p.b + p.h * 1.25), r = p.r * lerp(1, k, .5); tallness(p.b, p.b + p.h, 2);
+  for (const p of nearFlats(flats, Math.hypot(vw, vh) / 2)) { if (!see(p, p.r + 60)) continue; const old = p.n === 'dead'; if (old && !p.held && !calm) { p.sx += Math.sin(time * .16 + p.ph) * 13; p.sy += Math.cos(time * .13 + p.ph * 2) * 13; } const kb = lift(p.b), sw = swellAt(p.x, p.y) * swayOf(p), rot = old && !p.held && !calm ? p.rot + Math.sin(time * .19 + p.ph * 3) * .5 : p.rot, bx = swell.x * sw, by = swell.y * sw, k = lift(p.b + p.h * 1.25), r = p.r * lerp(1, k, .5); tallness(p.b, p.b + p.h, 2);
     shadow(p.sx * kb + bx * .7, p.sy * kb + by * .7, p.r, p.r * p.slim, p.cell, p.quiet ? .20 : p.slim < 1 ? .9 : .5, rot, p.k, p.ph, p.n === 'starfish' && p.sand ? p.w : 0, p.h * .8, 2.4); quad(p.sx * k + bx, p.sy * k + by, r, r * p.slim, p.cell, ...p.c, p.quiet || 1, rot, p.k, p.ph, p.n === 'starfish' && p.sand ? p.w : 0); }
   drawFinds(true);   // an uncovered find is above the seaweed
   low_ = 1; flush(); low_ = 0;   // things on the floor are always below the corals
@@ -1323,8 +1344,10 @@ function render() {
 }
 // The time between two frames, as the sea uses it. The clock of a phone is not even (16, 17, 17 ...), and it often says that a frame is late when the screen still shows it in time. If the sea then makes a double step, you see a stutter.
 // So the sea moves with the usual time of a frame (ms, the middle one of the last frames), and a difference (owe) is paid back softly in the next frames
+let lateBy = 0;      // how late this picture is (ms). The last movement of the finger can be that much older
 const beat = { ms: 16.7, owe: 0, last: [] };
 const pace = raw => {
+  lateBy = clamp(raw - beat.ms, 0, 250);
   if (raw > 120) { beat.owe = 0; return .05; }
   beat.last.push(raw); if (beat.last.length > 15) beat.last.shift(); const mid = [...beat.last].sort((a, b) => a - b)[beat.last.length >> 1]; beat.ms += (clamp(mid, 7, 50) - beat.ms) * .1;
   beat.owe += raw - beat.ms; const pay = clamp(beat.owe * .12, -beat.ms * .4, beat.ms * .5); beat.owe -= pay; return clamp((beat.ms + pay) / 1000, .001, .05);

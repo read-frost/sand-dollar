@@ -327,7 +327,7 @@ void fish(){
   float t=atan(y0,x0),ac=acos(kk),t1=t+ac,t2=t-ac,d1=(P.x+P.y*sin(t1))*C-P.z*cos(t1)*S,d2=(P.x+P.y*sin(t2))*C-P.z*cos(t2)*S,th=d1>d2?t1:t2;D=max(d1,d2);
   float sn=sin(th),cs=cos(th),sd=cs<0.?-1.:1.,al=(1.-smoothstep(1.-min(blur*2./R,.9),1.,abs(kk)))*(1.-smoothstep(Q.w-.05,Q.w+.02,u));
   if(dark)body=vec4(0,0,0,al);else{
-   vec2 uv=box.xy+half_*vec2(u,clamp(.5-asin(clamp(sn,-1.,1.))/PI,.01,.985)*.5);vec3 c=pow(textureLod(FC,uv,lod).rgb,vec3(.71))*1.0,b=textureLod(FN,uv,lod).rgb;vec2 bp=(b.xy-.5)*2.5;
+   vec2 uv=box.xy+half_*vec2(u,clamp(.5-asin(clamp(sn,-1.,1.))/PI,.01,.985)*.5);vec3 c=pow(textureLod(FC,uv,lod).rgb,vec3(.71))*1.0,b=textureLod(FN,uv,lod-1.).rgb;vec2 bp=(b.xy-.5)*2.5;
    vec2 n2=normalize(vec2(cs/P.z,sn/P.y)),up=normalize(vec2(-sd*abs(sn)*sign(sn)*P.z,abs(cs)*P.y));
    vec3 n=normalize(vec3(P.w*.8,n2.x*C+n2.y*S,n2.y*C-n2.x*S)),v=vec3(0,up.x*C+up.y*S,up.y*C-up.x*S);n=normalize(n+vec3(1,0,0)*bp.x*1.3+v*bp.y*1.3);
    float dull=step(4.,abs(col.r));c=mix(c,vec3(.99,1.,.985)*lum(c),dull*.72)*(1.+.75*dull);   // dull: plain silver, not many colours (barracuda)
@@ -345,14 +345,14 @@ void fish(){
   float dy=(s-side*A0.z*mix(.55,.86,smoothstep(.03,.35,m))*C-(A0.x-A0.y*.13)*S)*side,r=length(vec2(dx,dy))/Q.x;if(r>=1.||dy<-.03)continue;
   float an=-.06+1.11*m,wd=max(.15+.31*m,fw*4./(max(r,.1)*Q.x))+.03*m/(r+.12),g=(atan(dy,dx)-an)/wd+.5,ed=fw*1.3/(max(r,.1)*Q.x*wd);
   float in3=smoothstep(-ed,ed,g)*smoothstep(-ed,ed,1.-g);if(in3>.004){vec2 uv=box.xy+half_*vec2(mix(.880,.990,clamp(g,0.,1.)),r*.5);vec4 c=textureLod(FC,uv,min(lod,2.));float a=min(1.,c.a*2.6)*in3*smoothstep(.03,.16,m);if(dark){sum+=vec4(0,0,0,a*.55)*(1.-sum.a);continue;}if(a<.01)continue;
-   vec2 bp=(textureLod(FN,uv,lod).rg-.5)*2.5;float wpx=max(.0095,fw*1.3)/(max(r,.15)*Q.x*wd),rim=smoothstep(1.-wpx*1.5-ed*.5,1.-wpx*.7,g),line=max(1.-smoothstep(wpx*.35,wpx*.9,g),smoothstep(.90,.97,r)*(1.-rim)),ca=cos(an),sa=sin(an);vec3 ac_=vec3(sa,side*ca,0.),n=normalize(ac_*(.55+bp.x*1.8+rim*.5)+vec3(-ca,side*sa,0.)*bp.y+vec3(0,0,.85));   // the rays, and the thick front edge
+   vec2 bp=(textureLod(FN,uv,lod-1.).rg-.5)*2.5;float wpx=max(.0095,fw*1.3)/(max(r,.15)*Q.x*wd),rim=smoothstep(1.-wpx*1.5-ed*.5,1.-wpx*.7,g),line=max(1.-smoothstep(wpx*.35,wpx*.9,g),smoothstep(.90,.97,r)*(1.-rim)),ca=cos(an),sa=sin(an);vec3 ac_=vec3(sa,side*ca,0.),n=normalize(ac_*(.55+bp.x*1.8+rim*.5)+vec3(-ca,side*sa,0.)*bp.y+vec3(0,0,.85));   // the rays, and the thick front edge
    vec3 q=c.rgb/max(c.a,.02);q=mix(q*(1.-.6*max(0.,-bp.x)),q*1.30+vec3(.16),rim)*(1.-.58*line)*mix(.80,1.,max(rim,r*.8));sum=vec4(fishLight(q,n,.45).rgb*a,a)*(1.-sum.a)+sum;}}}
  sum=body+sum*(1.-body.a);
  // fins on the back, below, and the tail: one thin sheet in the middle of the fish
  {float h=s/fs;{float sg=fs<0.?-1.:1.,s_=s*sg,up_=s_-P.x*S*sg>0.?1.:-1.,hb=P.x+up_*P.y*.90,edge=P.x*S*sg+up_*R*.86,at=hb*abs(fs);if(at*up_>edge*up_&&edge*up_>.001){float h2=s_*up_<edge*up_?s_*hb/edge:hb+(s_-edge)/abs(fs);h=mix(h2,h,tail);}}   /* the fins start at the edge of the body, never outside it */
   bool back_=u<Q.w-.055;if(back_&&s*sign(fs)>P.x*S*sign(fs))h=9.;
   if(abs(h)<FR&&u>0.&&u<1.){float Df=h*C;{bool below=in_&&Df<=D-.004&&tail<=.6;vec2 uv=box.xy+half_*vec2(u,.75-h/FR*.25);uv.y=clamp(uv.y,box.y+half_.y*.52,box.w);vec4 c=textureLod(FC,uv,min(lod,2.5));if(h<0.&&in_&&tail<.6)c*=0.;if(!dark&&c.a>.01){float a=1.-pow(1.-min(c.a,1.),1.9);c*=a/c.a;}
-  if(dark)c=vec4(0,0,0,c.a*.7);else if(c.a>.01){vec3 b=textureLod(FN,uv,min(lod,2.5)).rgb;vec2 bp=(b.xy-.5)*2.5;bp*=2.2;vec3 n=normalize(vec3(bp.x,bp.y*sign(fs),1.));c.rgb=fishLight(c.rgb/c.a*(1.-.35*max(0.,-bp.x-bp.y)),n,.45).rgb*c.a;}
+  if(dark)c=vec4(0,0,0,c.a*.7);else if(c.a>.01){vec3 b=textureLod(FN,uv,min(lod,2.5)-1.).rgb;vec2 bp=(b.xy-.5)*2.5;bp*=2.2;vec3 n=normalize(vec3(bp.x,bp.y*sign(fs),1.));c.rgb=fishLight(c.rgb/c.a*(1.-.35*max(0.,-bp.x-bp.y)),n,.45).rgb*c.a;}
   sum=below?sum+c*(1.-sum.a):c+sum*(1.-c.a);}}
   if(back_&&u>.1){ // the fin on the back: it stands on the middle line, higher when the fish stops or turns
    float up2=1.2+.5*max(brk*.4,min(1.,abs(hi.z)*7.))+(dark?0.:.20*sin(k.y*.17+col.b*2.)),sl=abs(lie)*up2*(dark?1.:1.+.20*sin(k.y*.9-u*11.))+.02,base=P.x+P.y*.93,e=(s-base*S)*sign(lie)/sl,aa=fw*1.5,th_=max(.0075,fw*.9)/sl;   // th_: how thick the fin is
@@ -362,7 +362,7 @@ void fish(){
     vec4 c0=FINA(max(e,.004)),c1=FINA(max(e-th_,.004));float root=smoothstep(-aa/sl-.012/sl,-.004/sl,e),a0=min(1.,c0.a*1.8)*root,a1=min(1.,c1.a*1.8)*root,a=max(a0,a1),rim=clamp(a-min(1.,FINA(e+th_*.35).a*1.8),0.,1.);vec4 c=c0.a>c1.a?c0:c1;
     if(dark)sum=sum+vec4(0,0,0,a*.7)*(1.-sum.a);
     else{float sh_=min(1.,FINA(max(e-th_*2.6,.004)).a*1.8)*step(0.,e);sum.rgb*=1.-.42*sh_*(1.-a);   // its shadow on the back
-     if(a>.01){vec3 q=c.rgb/max(c.a,.02);float foot=1.-smoothstep(0.,.05,e);vec2 bp=(textureLod(FN,vec2(fx_,max(y0_,box.y+half_.y*(.75-(base+max(e,.004))/FR*.25))),lod).rg-.5)*2.5;vec3 n=normalize(vec3(bp.x*1.3,bp.y*.9*sign(lie)+.55*sign(lie)*(rim*1.2-.8),1.));q*=1.-.42*max(0.,-bp.x)*(1.-rim);q=mix(q*(1.-.30*foot),q*1.24+vec3(.13),rim);q=fishLight(q,n,.3+.3*rim).rgb;a*=mix(.88,1.,rim);sum=vec4(q*a,a)+sum*(1.-a);}}}}}
+     if(a>.01){vec3 q=c.rgb/max(c.a,.02);float foot=1.-smoothstep(0.,.05,e);vec2 bp=(textureLod(FN,vec2(fx_,max(y0_,box.y+half_.y*(.75-(base+max(e,.004))/FR*.25))),lod-1.).rg-.5)*2.5;vec3 n=normalize(vec3(bp.x*1.3,bp.y*.9*sign(lie)+.55*sign(lie)*(rim*1.2-.8),1.));q*=1.-.42*max(0.,-bp.x)*(1.-rim);q=mix(q*(1.-.30*foot),q*1.24+vec3(.13),rim);q=fishLight(q,n,.3+.3*rim).rgb;a*=mix(.88,1.,rim);sum=vec4(q*a,a)+sum*(1.-a);}}}}}
  if(dark)sum.a=mix(sum.a,soft_,smoothstep(.02,.09,w));if(sum.a<.004)discard;
  if(dark){o=vec4(vec3(.05,.085,.13)*sum.a*col.a,sum.a*col.a);return;}
  o=sum*col.a;tall=vec4((hi.y+H*hi.x)/110.,0,0,1)*o.a;}
@@ -564,7 +564,7 @@ void lobster(){if(col.r<0.)discard;vec2 p=q*1.25;p.x+=.50;float ph=k.y,own=fract
   // the two strong antennae: a long whip with small thorns, on an arm of three thick parts
   vec2 A=vec2(.555,.172),C=mix(vec2(1.42+.12*sin(ph*.37+sd*1.3),.60+.34*sin(ph*.29+sd*2.)),vec2(1.62,.24+.05*sin(ph*2.+sd)),fear),B=vec2(.84,.22+.10*sin(ph*.27+sd*.7)-.05*fear);A*=F;B*=F;C*=F;float hB=.33+.05*sin(ph*.21+sd),hC=.30+.12*sin(ph*.19+sd*2.);
   {vec2 g=(A+2.*B+C)*.25;float hg=(.17+2.*hB+hC)*.25;dark_(p,A,.17,g,hg,.018,.012);dark_(p,g,hg,C,hC,.012,.003);}
-  l=blade(p,up_(A,.17),up_(B,hB),up_(C,hC),.0215,.0135,.0016);float saw=1.-2.*abs(fract(l.y*44.)-.5),ring=smoothstep(.55,.95,sin(l.y*l.y*30.+l.y*9.+own*6.));l.x+=(saw-.4)*.0075*fine*(1.-l.y)*(1.-l.y*.5);c=mix(spot?vec3(.17,.20,.17):vec3(.24,.10,.13),spot?vec3(.52,.60,.50):vec3(.66,.42,.34),ring*.55+.25*(saw-.5)*fine);lay_(c*mix(1.0,1.75,smoothstep(.0,.6,l.y)),round_(l.z,mix(B-A,C-B,l.y))+vec2((saw-.5)*.5*fine,0),l.x,.2);
+  l=blade(p,up_(A,.17),up_(B,hB),up_(C,hC),max(.0215,min(lobS,.05)*.50),max(.0135,min(lobS,.05)*.42),max(.0016,min(lobS,.05)*.24));float saw=1.-2.*abs(fract(l.y*44.)-.5),ring=smoothstep(.55,.95,sin(l.y*l.y*30.+l.y*9.+own*6.));l.x+=(saw-.4)*.0075*fine*(1.-l.y)*(1.-l.y*.5);c=mix(spot?vec3(.17,.20,.17):vec3(.24,.10,.13),spot?vec3(.52,.60,.50):vec3(.66,.42,.34),ring*.55+.25*(saw-.5)*fine);c=mix(c,spot?vec3(.20,.22,.16):vec3(.36,.13,.10),.60*smoothstep(.010,.030,lobS));lay_(c*mix(.90,1.15,smoothstep(.0,.6,l.y)),round_(l.z,mix(B-A,C-B,l.y))+vec2((saw-.5)*.5*fine,0),l.x,.2);
   if(p.x<.85)for(int j=2;j>=0;j--){vec2 a=(j==0?vec2(.355,.050):j==1?vec2(.425,.098):vec2(.500,.140))*F,b=j==0?vec2(.425,.098)*F:j==1?vec2(.500,.140)*F:A;float ha=j==0?.095:j==1?.135:.165,hb=j==0?.135:j==1?.165:.17;dark_(p,a,ha,b,hb,.034,.030);l=j==0?limb(p,up_(a,ha),up_(b,hb),.0400,.0400):j==1?limb(p,up_(a,ha),up_(b,hb),.0370,.0345):limb(p,up_(a,ha),up_(b,hb),.0310,.0265);if(l.x<-.05)continue;
    float th=max(0.,1.-3.2*abs(fract(l.y*2.4+float(j)*.37)-.5));l.x+=th*.0125*smoothstep(.2,.9,abs(l.z));vec2 G=p+O;float d=dots(G*62.,.75,soft),lace=smoothstep(.16,.03,abs(rn(G*80.)-.5));
    c=spot?mix(red*1.2,pale,d*.95):mix(mix(plum*(.6+.8*n4),red*1.1,smoothstep(.45,.75,n3)),pale,lace*.45+.6*d*step(.5,n4));c=mix(c,orange*1.1,th*smoothstep(.35,.95,abs(l.z))*.9);c=mix(c,pale,smoothstep(.12,.0,l.y)*float(j>0)*.55);
