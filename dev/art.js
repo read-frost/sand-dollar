@@ -225,7 +225,7 @@ function drawDollar(f, K = 1) {
   return c;
 }
 
-// One find for the pile in the bag: [0] with light from above, then only what the sun adds (light and shade) from the right, left, below, above. Each picture: 160, with the find as 128 in the middle
+// One find for the pile in the bag: [0] its soft shadow, [1] with light from above, then only what the sun adds (light and shade) from the right, left, below, above. Each picture: 160, with the find as 128 in the middle
 function litFind(f) {
   const { S, H, C, gloss } = rawFind(f), dollar = !f.shell, c = mk(S), g = c.getContext('2d'), I = [0, 1, 2, 3, 4].map(() => g.createImageData(S, S)), D = I.map(i => i.data);
   for (let y = 2; y < S - 2; y++) for (let x = 2; x < S - 2; x++) { const i = y * S + x, j = i * 5, p = i * 4, al = C[j + 3], thin = Math.max(0, C[j + 4]); if (!al) continue; const cut = C[j + 4] < 0; let dx = 0, dy = 0;
@@ -234,7 +234,7 @@ function litFind(f) {
     [dx, -dx, dy, -dy].forEach((s, n) => { const e = s * m * (dollar ? .36 : .46 * (1 - thin * .5)), o = D[n + 1], h = Math.max(0, (s * .381 + .925) * m), h0 = m * .925, sp = Math.min(.55, Math.max(0, h ** 60 - h0 ** 60) * gloss * .5 + Math.max(0, h ** 12 - h0 ** 12) * gloss * .15);
       if (e > 0) { const w = 1 - Math.exp(-e / .20), t = w + sp * (1 - w), white = t ? sp * (1 - w) / t : 0; for (let q = 0; q < 3; q++) { const b = Math.min(255, C[j + q] * (k0 + .20)); o[p + q] = b + (255 - b) * white; } o[p + 3] = 255 * a * t; }
       else { o[p] = C[j] * .46; o[p + 1] = C[j + 1] * .43; o[p + 2] = C[j + 2] * .42; o[p + 3] = 255 * a * (1 - Math.exp(e / .42)) * .8; } }); }
-  return I.map(im => { g.putImageData(im, 0, 0); const o = mk(160), u = o.getContext('2d'); u.imageSmoothingQuality = 'high'; u.drawImage(c, 16, 16, 128, 128); return o; });
+  return I.map(im => { g.putImageData(im, 0, 0); const o = mk(160), u = o.getContext('2d'); u.imageSmoothingQuality = 'high'; u.drawImage(c, 16, 16, 128, 128); return o; }).flatMap((o, i) => { if (i) return [o]; const s = mk(160), u = s.getContext('2d'); u.shadowColor = 'rgba(5,60,78,.42)'; u.shadowBlur = 7; u.shadowOffsetX = 400; u.drawImage(o, -400, 0); return [s, o]; });
 }
 // ---------- pieces of coral ----------
 // Broken pieces that the sea made smooth. Common: branch (staghorn) and finger. Rare: brain, star, rose and a piece of a sea fan.
