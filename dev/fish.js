@@ -81,26 +81,29 @@ function* settle(q) { const T = q.tall, k = [0, .6, 1, 1.35][T], some_ = (a, b) 
   for (let k = 0, made = 0; k < 14 && made < (q.r > 200 ? 2 : 1); k++) { const [x, y] = onReef(q, .3, 1); if (rockAt(x, y) < 28) continue; made++; const g = add('swarm', many(any(['squirrel', 'frenchgrunt', 'bluehead2', 'bluegrunt']), int(4, 6)), x, y, { q, wide: 125, deep: [8, 12], speed: 34, shy: 36, below: 1 }); for (const f of g.fish) { f.own = rnd(5, 9); f.z = baseAt(x, y) + f.own; } yield; }
   yield* dens(q);
 }
-// Lobsters live in holes: below a ledge, with the head at the way out. (x, y): the edge of the ledge, a: the way out, L: length of the body, in_: which part of the body is at the edge (.48: only the antennae look out)
+// Lobsters live in holes: below a ledge, with the head at the way out. (x, y): the edge of the ledge, a: the way out, L: length of the body, in_: which part of the body is at the edge (.70: only the antennae look out)
 const lobs = [], covered = (x, y) => { const l = layAt(x, y); return Math.max(l[0], l[1]); };
+// how deep the hole goes in from its edge
+function inside(x, y, a, z) { const c = Math.cos(a), s = Math.sin(a); let d = 7; for (; d <= 91; d += 7) for (const w of d < 12 ? [0] : [-9, 0, 9]) { const u = x - c * d - s * w, v = y - s * d + c * w; if (covered(u, v) < .60 || rockAt(u, v) - z < 12) return d - 7; } return d - 7; }
 function hole(q) {
   for (let t = 0; t < 700; t++) {
     const [x, y] = onReef(q, .0, 1, 1.25); if (covered(x, y) < .62) continue; const z = baseAt(x, y); if (rockAt(x, y) - z < 13) continue;
     const a0 = R() * TAU; for (let k = 0; k < 8; k++) { const a = a0 + k * TAU / 8, c = Math.cos(a), s = Math.sin(a); let e = 0; for (let d = 4; d < 44; d += 4) if (covered(x + c * d, y + s * d) < .46) { e = d; break; }
       if (!e) continue; let ok = true, top = z; for (let d = 6; d <= 60 && ok; d += 6) { const u = x + c * (e + d), v = y + s * (e + d), b = baseAt(u, v); if (covered(u, v) > .34 || Math.abs(b - z) > 5 || d < 40 && over(u, v, 1) > b + 7) ok = false; top = Math.max(top, b); }
-      for (let d = 7; d <= 49 && ok; d += 7) for (const w of d < 12 ? [0] : [-9, 0, 9]) { const u = x + c * (e - d) - s * w, v = y + s * (e - d) + c * w; if (covered(u, v) < .60 || rockAt(u, v) - z < 12) ok = false; }      // deep enough for its body
+      if (ok && inside(x + c * e, y + s * e, a, z) < 42) ok = false;
       if (ok) return { x: wrap(x + c * e), y: wrap(y + s * e), a, z: top }; } }
   return null;
 }
 function* dens(q) {
   for (let n = [0, 1, int(3, 4), int(4, 6)][q.tall]; n-- > 0;) { const h = hole(q); yield; if (!h || lobs.some(o => Math.hypot(near(o.x, h.x), near(o.y, h.y)) < 70)) continue; const spotted = R() < .34;
     for (let k = !spotted && R() < .32 ? int(2, 3) : 1, i = 0; i < k; i++) { const side = i ? (i % 2 ? 1 : -1) * rnd(24, 34) : 0, x = h.x - Math.sin(h.a) * side, y = h.y + Math.cos(h.a) * side; if (i && (covered(x + Math.cos(h.a) * 12, y + Math.sin(h.a) * 12) > .46 || covered(x - Math.cos(h.a) * 14, y - Math.sin(h.a) * 14) < .5)) continue;
-      const cm = spotted ? rnd(15, 23) : 19 + 26 * R() ** 1.7, L = (cm < 24 ? 24 - (24 - cm) * .75 : cm) * CM; lobs.push({ n: spotted ? 'spottedlobster' : 'spinylobster', q, x: wrap(x), y: wrap(y), a0: h.a + rnd(-.3, .3), a: h.a, z: h.z + 6, L, look: (spotted ? 1 : 0) + rnd(.02, .98), ph: R() * 90, s: R() * 9, in_: .3, fear: 0, scared: 0, sx: 0, sy: 0 }); } }
+      const deep = inside(x, y, h.a, h.z - 6); if (deep < 42) continue; const cm = spotted ? rnd(15, 23) : 19 + 26 * R() ** 1.7, L = Math.min((cm < 24 ? 24 - (24 - cm) * .75 : cm) * CM, deep / 1.42);      // it must fit into the hole with all of its body
+      lobs.push({ n: spotted ? 'spottedlobster' : 'spinylobster', q, x: wrap(x), y: wrap(y), a0: h.a + rnd(-.3, .3), a: h.a, z: h.z + 6, L, look: (spotted ? 1 : 0) + rnd(.02, .98), ph: R() * 90, s: R() * 9, most: Math.min(.95, deep / L - .62), in_: .70, fear: 0, scared: 0, sx: 0, sy: 0 }); } }
 }
-// It sits still and only its antennae and feet move. From time to time it comes out a little more. When you dive near, it goes back into its hole at once, and comes out again after some seconds
+// It sits deep in its hole, and only its antennae show and feel around. When you dive near, it pulls them in at once, and they come out again after some seconds
 function lobsters(dt, time) {
   for (const f of lobs) { const d = Math.hypot(near(f.x, me.x), near(f.y, me.y)); if (d > 1500) continue; if (me.d > .45 && d < 95 + f.L) f.scared = 4 + f.s; f.scared = Math.max(0, f.scared - dt);
-    f.fear += ((f.scared > 0 ? 1 : 0) - f.fear) * ease(f.scared > 0 ? 7 : .5, dt); const calm_ = (f.look >= 1 ? .27 : .17) - .13 * Math.sin(time * .11 + f.s * 5) - .06 * Math.sin(time * .29 + f.s * 3), to = lerp(calm_, .50, f.fear); f.in_ += (to - f.in_) * ease(f.scared > 0 ? 6 : .7, dt); f.a = f.a0 + .10 * Math.sin(time * .17 + f.s * 2); f.ph += dt * (1 + f.fear * 2.5 + 2 * clamp(Math.abs(to - f.in_) * 6)); }
+    f.fear += ((f.scared > 0 ? 1 : 0) - f.fear) * ease(f.scared > 0 ? 7 : .5, dt); const calm_ = .70 - .035 * Math.sin(time * .11 + f.s * 5) - .02 * Math.sin(time * .29 + f.s * 3), to = lerp(calm_, Math.max(calm_, f.most), f.fear); f.in_ += (to - f.in_) * ease(f.scared > 0 ? 6 : .7, dt); f.a = f.a0 + .10 * Math.sin(time * .17 + f.s * 2); f.ph += dt * (1 + f.fear * 2.5 + 2 * clamp(Math.abs(to - f.in_) * 6)); }
 }
 // open water, away from the reefs: only jacks (and the barracuda)
 const open = () => { let x, y; for (let t = 0; t < 60; t++) { x = R() * W; y = R() * W; if (reefs.every(q => Math.hypot(near(x, q.x), near(y, q.y)) > q.r * 1.5 + 260)) break; } return [x, y]; };
