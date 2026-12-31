@@ -289,7 +289,7 @@ void main(){vec2 p=cam+uv*view;vec2 bent=p+(vec2(vt(p*.04+vec2(19,6)),vt(p*.04+v
  float shut=0.;for(int i=0;i<8;i++){float an=float(i)*.785+.3,r_=i%2==0?27.:13.;vec2 q=p+vec2(cos(an),sin(an))*r_;float k=smoothstep(.34,.56,textureLod(map,q/W,0.).b);if(k>0.)shut+=k*min(lv(q),1.5)*(i%2==0?.10:.15);}
  o2=vec4(smoothstep(.10,.98,shut),hill,cover,low_);}`;
 
-// Picture quads. kind: 0 plain, 1 buried find, 2 fish, 3 sways, 4 ray wings, 5 soft dot, 6 bubble, 9 fish as a 3D body
+// Picture quads. kind: 0 plain, 1 buried find, 2 fish, 3 sways, 4 ray wings, 5 soft dot, 6 bubble, 9 fish as a 3D body, 10 spotted eagle ray
 const VS_SPR = `#version 300 es
 layout(location=0)in vec4 a;layout(location=1)in vec4 b;layout(location=2)in vec4 c;layout(location=3)in vec4 d;layout(location=4)in vec4 e_;
 uniform vec2 view,rot;uniform float eye,below;out vec2 q,t;   /* below: 1 = these things lie on the sand, below all of the reef */
@@ -461,7 +461,45 @@ void seastar(){vec2 p=q*1.04;bool dark=col.r<0.;vec4 s=starAt(p);float px=fwidth
  vec3 c=skin*(.62+.5*f1+.25*f2);c=mix(c,skin*.62,(1.-s.z)*(1.-s.w)*.4);c=mix(c,mix(skin,pale,.55),s.z*.5);c=mix(c,pale,s.w*.8);c=mix(c,pale*.85,smoothstep(.05,.015,s.y)*.55);   // pale row of plates along the edge
  if(k.z>0.)c=mix(c,pale_sand(),smoothstep(.30,.75,rn(p*70.+3.)+.35*smoothstep(.25,.75,length(p))-.45*s.x*3.)*.55);   // a thin layer of grains
  vec3 l=fishLight(c,n,.06).rgb*mix(.62,1.,smoothstep(.0,.10,s.y));o=vec4(l*al,al)*col.a;tall=vec4(mix(hi.x,hi.y,min(s.x*3.4,1.))/110.,0,0,1)*o.a;}
+// Spotted eagle ray, seen from above. p.x points forward; the wings are 1 long on each side. Its head comes out in front of the wings, and its tail is a long, thin whip.
+vec2 eagleEdge(float a){float b=a*a;b*=b;return vec2(.34-.57*pow(a,1.45)-.09*b,-.45+.52*a-.40*a*a);}   // front and rear edge of the wing
+float eagleLift(float a,float ph){return sin(ph-a*1.35)*a*(.35+.65*a);}   // how high the wing is at the distance a: the tip follows later than the root
+float eagleHead(vec2 p){float t=clamp((p.x-.10)/.51,0.,1.);return p.x<.10?-1.:(.180-.058*t)*sqrt(max(1.-pow(t,3.0),0.))-abs(p.y)-max(0.,p.x-.605);}
+float eagleWing(vec2 p){float a=min(abs(p.y),1.);vec2 e=eagleEdge(a);return min(min(e.x-p.x,p.x-e.y)*.78,(1.-abs(p.y))*.9);}
+float eagleBody(float w,float h){return max(max(w,h),.5*(w+h+sqrt((w-h)*(w-h)+.0060))-.016);}   // wings and head as one soft form
+float eagleH(vec2 p,float ph){float a=min(abs(p.y),1.),k=eagleHead(p),b=eagleBody(eagleWing(p),k),h=.05*sqrt(clamp(b/.12,0.,1.))*(1.-.6*a);
+ h+=.150*exp(-p.y*p.y/.026)*smoothstep(-.50,-.02,p.x)*smoothstep(.58,.12,p.x);
+ h+=.060*smoothstep(-.02,.10,k)*smoothstep(.12,.36,p.x)*(1.-.4*smoothstep(.40,.61,p.x));
+ h+=.030*smoothstep(.060,.015,length(vec2(p.x-.385,(abs(p.y)-.130)*1.2)));
+ return h+.40*eagleLift(a,ph);}
+void eagleray(){bool dark=col.r<0.;vec2 p=q*1.75;p.x-=.75;float ph=k.y,a0=min(abs(p.y),1.1),li=eagleLift(a0,ph);
+ p.y*=1.+.20*a0*li*li+.04-.12*li;p.x+=.085*cos(ph-a0*1.35)*a0*a0;   // a wing that goes up or down looks shorter, and its tip swings forward and back
+ float px=fwidth(p.x)+fwidth(p.y),soft=dark?.04+hi.w:px*.9,wing=eagleWing(p),head=eagleHead(p),body=eagleBody(wing,head),disc=smoothstep(-soft*.6,soft*.6,body);
+ float back=clamp((-.38-p.x)/2.02,0.,1.),sway=(.10*sin(ph*.5-back*4.2)+.03*sin(ph-back*7.))*back,tw=mix(.021,.0045,sqrt(back)),ty=abs(p.y-sway),tail=smoothstep(tw+soft*.6,tw-soft*.6,ty)*step(p.x,-.37)*smoothstep(1.,.985,back)*min(1.,tw*2./px+.25);
+ vec2 pv=vec2(p.x+.475,abs(p.y)-.062);pv=vec2(pv.x*.93+pv.y*.37,pv.y*.93-pv.x*.37);float pel=smoothstep(1.+soft*9.,1.-soft*9.,length(pv/vec2(.095,.045)));
+ float al=max(max(disc,tail),pel);if(al<.004)discard;
+ if(dark){al*=.85;o=vec4(vec3(.05,.085,.13)*al*col.a,al*col.a);return;}
+ float d=max(px*.8,.006),h=eagleH(p,ph);vec2 g=vec2(eagleH(p+vec2(d,0),ph)-h,eagleH(p+vec2(0,d),ph)-h)/d;g=clamp(g,-1.2,1.2);
+ vec2 t2=p*46.;float f1=rn(t2+9.),f2=rn(t2*2.7+40.),f3=rn(t2*.22+77.),fine=clamp(.02/px,0.,1.);
+ g+=vec2(rn(t2+vec2(9.7,9.))-f1,rn(t2+vec2(9.,9.7))-f1)*.22*fine;
+ bool whip=disc<.5&&tail>=pel;if(disc<.5)g=whip?vec2(0,(p.y-sway)/tw*.9):pv*vec2(2.,6.)*sign(p.y);
+ vec3 n=normalize(vec3(-g*1.7,1.));
+ vec3 c=mix(vec3(.070,.100,.150),vec3(.150,.200,.270),clamp(f3*.8+f1*.3-.05,0.,1.))*(.88+.24*f2);
+ c=mix(c,vec3(.17,.20,.24),smoothstep(.40,.61,p.x)*.7);                       // the snout is paler
+ if(disc>.5){
+  // white spots: each has its own place, size and form. Small ones at the front and on the head, large ones and rings at the rear
+  vec2 w=vec2(p.x+.10*p.y*p.y,p.y)*mix(12.5,10.,smoothstep(.2,-.3,p.x)),i=floor(w);float m=0.;
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 c_=i+vec2(x,y),r=vec2(fract(sin(dot(c_,vec2(127.1,311.7)))*4375.85),fract(sin(dot(c_,vec2(269.5,183.3)))*4375.85));float z=fract(r.x*7.3+r.y*3.1);if(z<.10)continue;
+   vec2 v=w-c_-.5-(r-.5)*.56;v.x*=mix(.72,1.15,r.y);float big=mix(.13,.27,fract(z*5.7))*mix(.80,1.22,smoothstep(.15,-.25,p.x)),l=length(v)+(f1-.5)*.07,e=max(px*8.,.035),s=smoothstep(big+e,big-e,l);
+   if(z>.76&&p.x<.12)s*=1.-.80*smoothstep(big*.52+e,big*.52-e,l);m=max(m,s*mix(.74,1.,r.x));}
+  m*=smoothstep(.012,.045,body)*(1.-.75*smoothstep(.36,.54,p.x));c=mix(c,vec3(.80,.86,.86),m*.90);
+  c=mix(c,vec3(.36,.42,.47),smoothstep(.016,.0,body)*.40);     // a thin pale edge
+  float ay=abs(p.y);c*=mix(.25,1.,smoothstep(.012,.030,length(vec2(p.x-.315,(ay-.120)*1.4))));      // breathing holes
+  float ey=length(vec2(p.x-.400,(ay-.140)*1.4));c=mix(vec3(.34,.36,.36),c,smoothstep(.022,.028,ey));c=mix(vec3(.01),c,smoothstep(.013,.018,ey));}
+ else if(whip)c*=.75;
+ vec3 l=fishLight(c,n,.16).rgb;o=vec4(l*al,al)*col.a;tall=vec4(max(0.,hi.y+h*42.)/110.,0,0,1)*o.a;}
 void draw_(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
+ if(kind==10){eagleray();return;}
  if(kind==4){stingray();return;}
  if(kind==7){seastar();return;}
  if(kind==8){turtle();return;}
