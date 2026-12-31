@@ -220,7 +220,7 @@ function update(dt_, time) {
 const low = [], high = [], sort_ = () => { low.length = high.length = 0; for (const g of groups) for (const f of g.fish) (f.under = !!g.below, g.below || g.mode === 'rest' || g.mode === 'hide' ? low : high).push(f); high.sort((a, b) => a.own - b.own); };
 // Only the reefs near you have fish. The others get them when you come nearer, still far out of view.
 let work = null, dirty = true;
-function drop(q) { if (!q.fish) return; q.fish = q.den = false; for (let i = lobs.length; i--;) if (lobs[i].q === q) lobs.splice(i, 1); if (work && work.q === q) work = null; for (let i = groups.length; i--;) if (groups[i].q === q) groups.splice(i, 1); dirty = true; }
+function drop(q) { if (!q.fish) return; q.fish = q.den = q.told = false; for (let i = lobs.length; i--;) if (lobs[i].q === q) lobs.splice(i, 1); if (work && work.q === q) work = null; for (let i = groups.length; i--;) if (groups[i].q === q) groups.splice(i, 1); dirty = true; }
 function tend(all) {
   do {
     if (work) { if (work.g.next().done) { work = null; dirty = true; } }
