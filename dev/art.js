@@ -228,10 +228,12 @@ function drawDollar(f, K = 1) {
 // A picture file from its points (red, green, blue, cover), n x n, not packed
 function png(d, n) {
   const T = png.t ||= Uint32Array.from({ length: 256 }, (_, i) => { for (let k = 0; k < 8; k++) i = i & 1 ? 0xedb88320 ^ i >>> 1 : i >>> 1; return i; }), w = n * 4 + 1, raw = new Uint8Array(w * n); for (let y = 0; y < n; y++) raw.set(d.subarray(y * n * 4, (y + 1) * n * 4), y * w + 1);
-  const num = v => [v >>> 24, v >>> 16 & 255, v >>> 8 & 255, v & 255], z = [120, 1]; let a = 1, b = 0; for (const v of raw) { a = (a + v) % 65521; b = (b + a) % 65521; }
-  for (let i = 0; i < raw.length; i += 65535) { const l = Math.min(65535, raw.length - i); z.push(i + l >= raw.length ? 1 : 0, l & 255, l >> 8, ~l & 255, ~l >> 8 & 255); for (let k = 0; k < l; k++) z.push(raw[i + k]); } z.push(...num((b << 16 | a) >>> 0));
-  const out = [137, 80, 78, 71, 13, 10, 26, 10], part = (name, v) => { const q = [...name].map(c => c.charCodeAt(0)); for (const x of v) q.push(x); let c = -1; for (const x of q) c = T[(c ^ x) & 255] ^ c >>> 8; for (const x of num(v.length)) out.push(x); for (const x of q) out.push(x); for (const x of num(~c >>> 0)) out.push(x); };
-  part('IHDR', [...num(n), ...num(n), 8, 6, 0, 0, 0]); part('IDAT', z); part('IEND', []); return new Uint8Array(out);
+  let a = 1, b = 0; for (let i = 0; i < raw.length;) { for (const e = Math.min(raw.length, i + 3000); i < e; i++) { a += raw[i]; b += a; } a %= 65521; b %= 65521; }
+  const blocks = Math.ceil(raw.length / 65535), size = 6 + blocks * 5 + raw.length, out = new Uint8Array(57 + size), V = new DataView(out.buffer); let at = 8;
+  const part = (name, len, put) => { V.setUint32(at, len); for (let k = 0; k < 4; k++) out[at + 4 + k] = name.charCodeAt(k); put(at + 8); let c = -1; for (let k = at + 4; k < at + 8 + len; k++) c = T[(c ^ out[k]) & 255] ^ c >>> 8; V.setUint32(at + 8 + len, ~c >>> 0); at += 12 + len; };
+  out.set([137, 80, 78, 71, 13, 10, 26, 10]); part('IHDR', 13, p => { V.setUint32(p, n); V.setUint32(p + 4, n); out[p + 8] = 8; out[p + 9] = 6; });
+  part('IDAT', size, p => { out[p++] = 120; out[p++] = 1; for (let i = 0; i < raw.length; i += 65535) { const l = Math.min(65535, raw.length - i); out[p] = i + l >= raw.length ? 1 : 0; V.setUint16(p + 1, l, true); V.setUint16(p + 3, ~l & 65535, true); out.set(raw.subarray(i, i + l), p + 5); p += 5 + l; } V.setUint32(p, (b << 16 | a) >>> 0); });
+  part('IEND', 0, () => {}); return out;
 }
 // One find for the pile in the bag: [0] its soft shadow, [1] with light from above, then only what the sun adds (light and shade) from the right, left, below, above. Each picture: 160, with the find as 128 in the middle
 function litFind(f) {

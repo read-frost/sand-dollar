@@ -84,7 +84,7 @@ function* settle(q) { const T = q.tall, k = [0, .6, 1, 1.35][T], some_ = (a, b) 
 // How deep the open space below the rock goes in from its edge. It needs a floor without steps and a low ceiling, as wide as the lobster
 const lobs = []; function inside(x, y, a, z) { const c = Math.cos(a), s = Math.sin(a); let d = 4; for (; d < 100; d += 4) for (const w of d < 9 ? [0] : [-8, 0, 8]) { const r = cave(x - c * d - s * w, y - s * d + c * w); if (!r || !r[1] || r[1] - r[0] < 5 || r[1] - r[0] > 44 || Math.abs(r[0] - z) > 8) return d - 4; } return 96; }
 function* hole(q) {
-  for (let t = 0; t < 9000; t++) { if (t % 500 === 499) yield;
+  for (let t = 0; t < 6000; t++) { if (t % 60 === 59) yield;
     const [x, y] = onReef(q, .0, 1, 1.25), r = cave(x, y); if (!r || !r[1] || r[1] - r[0] < 5 || r[1] - r[0] > 40) continue; const z = r[0];
     const a0 = R() * TAU; for (let k = 0; k < 8; k++) { const a = a0 + k * TAU / 8, c = Math.cos(a), s = Math.sin(a); let e = 0; for (let d = 3; d < 45; d += 3) { const o = cave(x + c * d, y + s * d); if (!o) break; if (!o[1]) { e = d; break; } }
       if (!e) continue; let ok = true, top = Math.max(z, baseAt(x, y)); for (let d = 6; d <= 36 && ok; d += 6) { const u = x + c * (e + d), v = y + s * (e + d), o = cave(u, v); if (!o || o[1] || Math.abs(o[0] - z) > 8 || d < 30 && over(u, v, 1) > o[0] + 7) ok = false; else top = Math.max(top, o[0], baseAt(u, v)); }
@@ -224,7 +224,7 @@ function drop(q) { if (!q.fish) return; q.fish = q.den = false; for (let i = lob
 function tend(all) {
   do {
     if (work) { if (work.g.next().done) { work = null; dirty = true; } }
-    else { let best = null, bd = 2300; for (const q of reefs) { const d = Math.hypot(near(q.x, me.x), near(q.y, me.y)) - q.r; if (q.fish) { if (d > 2700 && !groups.some(g => g.q === q && close(g, 1000))) drop(q); } else if (d < bd) { bd = d; best = q; } } let hid = null, hd = 1300; for (const q of reefs) if (q.fish && !q.den) { const d = Math.hypot(near(q.x, me.x), near(q.y, me.y)) - q.r; if (d < hd && [[-.7, -.7], [.7, -.7], [-.7, .7], [.7, .7], [0, 0]].every(([a, b]) => cave(q.x + a * q.r, q.y + b * q.r))) { hd = d; hid = q; } }      // the reefs near you get their lobsters before a far reef gets its fish
+    else { let best = null, bd = 2300; for (const q of reefs) { const d = Math.hypot(near(q.x, me.x), near(q.y, me.y)) - q.r; if (q.fish) { if (d > 2700 && !groups.some(g => g.q === q && close(g, 1000))) drop(q); } else if (d < bd) { bd = d; best = q; } } let hid = null, hd = 1300; if (++turn_ % 8 === 0) for (const q of reefs) if (q.fish && !q.den) { const d = Math.hypot(near(q.x, me.x), near(q.y, me.y)) - q.r; if (d < hd && [[-.7, -.7], [.7, -.7], [-.7, .7], [.7, .7], [0, 0]].every(([a, b]) => cave(q.x + a * q.r, q.y + b * q.r))) { hd = d; hid = q; } }      // the reefs near you get their lobsters before a far reef gets its fish
       if (best && !(hid && bd > 500)) { best.fish = true; work = { q: best, g: settle(best) }; }
       else { const q = hid; if (q) { q.den = true; work = { q, g: dens(q) }; } } }      // lobsters come when all of the rock is there
   } while (all && work);
