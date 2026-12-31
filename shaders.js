@@ -99,8 +99,8 @@ vec4 bitsAt(vec2 at,vec2 go,float n,float much,float off,float s_,int kind){vec2
 uniform sampler2D RUBB;
 const float NETS=.695;   // how rare the net is: only where a wide noise is higher than this. It is never near a reef
 // The confused sand where the long waves end: a net of thin, low, round ridges that never stops. Each dip is a random point, and a ridge lies on the line between the two nearest points, so it has the same height all along. The net has no direction, and it repeats with the sea. Height, 0 to 1
-float net_(vec2 p){vec2 q=p*182./W+(vec2(vt(p/25.+vec2(7,31)),vt(p/25.+vec2(83,59)))-.5)*1.3+(vec2(vt(p/12.5+vec2(21,5)),vt(p/12.5+vec2(9,90)))-.5)*.5,i=floor(q),f=q-i,r1=vec2(9),r2=vec2(9);float a=99.,b=99.;
- for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),d=g+.5+(cell(mod(i+g,182.)+31.).xy-.5)*.84-f;float l=dot(d,d);if(l<a){b=a;r2=r1;a=l;r1=d;}else if(l<b){b=l;r2=d;}}
+float net_(vec2 p){vec2 q=p*218./W+(vec2(vt(p/25.+vec2(7,31)),vt(p/25.+vec2(83,59)))-.5)*1.3+(vec2(vt(p/12.5+vec2(21,5)),vt(p/12.5+vec2(9,90)))-.5)*.5,i=floor(q),f=q-i,r1=vec2(9),r2=vec2(9);float a=99.,b=99.;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),d=g+.5+(cell(mod(i+g,218.)+31.).xy-.5)*.84-f;float l=dot(d,d);if(l<a){b=a;r2=r1;a=l;r1=d;}else if(l<b){b=l;r2=d;}}
  float e=dot(r1+r2,normalize(r2-r1))*.5;return exp(-e*e/.022);}
 float rubH(vec2 p,bool two,float l){return textureLod(RUBB,two?vec2(p.x+p.y,p.x-p.y)*9./W+.37:p*12./W,l).a;}
 uniform highp sampler2DArray CC,CH;ivec3 half_(){ivec2 p=ivec2(gl_FragCoord.xy);int h=textureSize(CH,0).y;return ivec3(p.x,p.y%h,p.y/h);}   // the finished picture of the corals and the rock, in two halves: CC its colour, CH.r its height, CH.g how much of this point it covers
@@ -159,7 +159,7 @@ void main(){ivec3 here_=half_();vec4 reef_=texelFetch(CH,here_,0);if(reef_.g>.99
   c*=mix(vec3(1),vec3(.84,.90,.95),clamp(-hh*3.3,0.,1.)*hard*.75);   // a little deeper in front of the bar
   tall.r=max(0.,tall.r+hard*hh*HIGH/110.);}
  // small ripples and soft lumps on the smooth sand
- float sm=rock>.5?0.:1.-rip; float fp=T*dot(vec2(55,169),p)/W+m.g*2.5+sl1.b*2.5+n1*2.;   // they run as the large waves do, turned only a little
+ float sm=rock>.5?0.:1.-rip; float fp=T*dot(vec2(66,203),p)/W+m.g*2.5+sl1.b*2.5+n1*2.;   // they run as the large waves do, turned only a little
  if(sm>.01&&reef<.99)c*=1.+sm*(1.-reef)*(.035*sin(fp)*0.+.09*(sl1.a*2.-1.)*2.);
  {float a_=sm*(1.-reef)*(1.-calm)*mix(.45,1.,smoothstep(.2,.75,n1))*look.y,lit_=-sin(fp+.5*sin(fp))*clamp(dot(K,sunv)/length(K)*1.25,-1.,1.);if(a_>.003){c*=1.+max(lit_,0.)*a_*.30;c*=mix(vec3(1),vec3(.72,.77,.82),max(-lit_,0.)*a_*2.2);}}   // the small ripples have a bright and a shaded side, as the large waves do
  if(sq>.01){vec2 o1=sunv*2.4,o2=vec2(-sunv.y,sunv.x)*2.2;float h0=net_(p+o1+o2)+net_(p+o1-o2),h1=net_(p-o1+o2)+net_(p-o1-o2),d=(h0-h1)*.6,hm=(h0+h1)*.25-.22,k=sq*(1.-smoothstep(.02,.3,reef))*mix(.8,1.,n1)*look.y;   // four points: this makes the ridges soft. hm: ridges are lighter and dips darker on all sides, so the sun gives the net no direction
@@ -289,7 +289,7 @@ void main(){vec2 p=cam+uv*view;vec2 bent=p+(vec2(vt(p*.04+vec2(19,6)),vt(p*.04+v
  float shut=0.;for(int i=0;i<8;i++){float an=float(i)*.785+.3,r_=i%2==0?27.:13.;vec2 q=p+vec2(cos(an),sin(an))*r_;float k=smoothstep(.34,.56,textureLod(map,q/W,0.).b);if(k>0.)shut+=k*min(lv(q),1.5)*(i%2==0?.10:.15);}
  o2=vec4(smoothstep(.10,.98,shut),hill,cover,low_);}`;
 
-// Picture quads. kind: 0 plain, 1 buried find, 2 fish, 3 sways, 4 ray wings, 5 soft dot, 6 bubble, 9 fish as a 3D body
+// Picture quads. kind: 0 plain, 1 buried find, 2 fish, 3 sways, 4 ray wings, 5 soft dot, 6 bubble, 9 fish as a 3D body, 10 spotted eagle ray, 11 lobsters
 const VS_SPR = `#version 300 es
 layout(location=0)in vec4 a;layout(location=1)in vec4 b;layout(location=2)in vec4 c;layout(location=3)in vec4 d;layout(location=4)in vec4 e_;
 uniform vec2 view,rot;uniform float eye,below;out vec2 q,t;   /* below: 1 = these things lie on the sand, below all of the reef */
@@ -461,7 +461,122 @@ void seastar(){vec2 p=q*1.04;bool dark=col.r<0.;vec4 s=starAt(p);float px=fwidth
  vec3 c=skin*(.62+.5*f1+.25*f2);c=mix(c,skin*.62,(1.-s.z)*(1.-s.w)*.4);c=mix(c,mix(skin,pale,.55),s.z*.5);c=mix(c,pale,s.w*.8);c=mix(c,pale*.85,smoothstep(.05,.015,s.y)*.55);   // pale row of plates along the edge
  if(k.z>0.)c=mix(c,pale_sand(),smoothstep(.30,.75,rn(p*70.+3.)+.35*smoothstep(.25,.75,length(p))-.45*s.x*3.)*.55);   // a thin layer of grains
  vec3 l=fishLight(c,n,.06).rgb*mix(.62,1.,smoothstep(.0,.10,s.y));o=vec4(l*al,al)*col.a;tall=vec4(mix(hi.x,hi.y,min(s.x*3.4,1.))/110.,0,0,1)*o.a;}
+// Spotted eagle ray, seen from above, made after photos of wild animals. p.x points forward; each wing is 1 long. The body is a diamond with its tips near the front; the head is short and wide with a small pale snout.
+const float WHIP=2.80;   // length of the tail
+float smax_(float a,float b,float k){return .5*(a+b+sqrt((a-b)*(a-b)+k));}
+vec2 eagleEdge(float a){float b=a*a;return vec2(.36-.31*b-.06*b*b*b,-.53+.515*smoothstep(.08,1.,a));}   // front and rear edge of the wing
+float eagleLift(float a,float ph){return sin(ph-a*1.35)*a*(.35+.65*a);}   // how high the wing is at the distance a: the tip follows later than the root
+float eagleHead(vec2 p){float t=clamp((p.x-.38)/.150,0.,1.);return smax_(.150-length((p-vec2(.375,0.))*vec2(1.10,1.)),.074-.016*t-length(vec2(p.x-.38-t*.150,p.y*(1.-.12*t))),.0006)-.004;}
+float eagleWing(vec2 p){float a=min(abs(p.y),1.);vec2 e=eagleEdge(a);return min(min((e.x-p.x)*.85,(p.x-e.y)*.72),(1.-abs(p.y))*.9);}
+float eagleBody(float w,float h){return smax_(w,h,.0030)-.012;}   // wings and head as one soft form
+float eagleH(vec2 p,float ph){float a=min(abs(p.y),1.),k=eagleHead(p),b=eagleBody(eagleWing(p),k),h=.05*sqrt(clamp(b/.12,0.,1.))*(1.-.6*a);
+ h+=.135*exp(-p.y*p.y/.030)*smoothstep(-.62,-.05,p.x)*smoothstep(.56,.16,p.x)+.012*exp(-p.y*p.y/.0012)*smoothstep(-.55,-.3,p.x)*smoothstep(.30,.1,p.x);
+ h+=.055*smoothstep(-.03,.10,k)*smoothstep(.16,.34,p.x);
+ h+=.030*smoothstep(.055,.015,length(vec2(p.x-.430,(abs(p.y)-.120)*1.2)));
+ return h+.40*eagleLift(a,ph);}
+void eagleray(){bool dark=col.r<0.;vec2 p=q*2.;p.x-=1.35;float ph=k.y,a0=min(abs(p.y),1.1),li=eagleLift(a0,ph);
+ p.y*=1.+.14*a0*li*li-.08-.11*li;p.x+=(.05+.085*cos(ph-a0*1.35))*a0*a0;   // a wing that goes up or down looks shorter, and its tip swings forward and back
+ float px=fwidth(p.x)+fwidth(p.y),soft=dark?.04+hi.w:px*.9,wing=eagleWing(p),head=eagleHead(p),body=eagleBody(wing,head),disc=smoothstep(-soft*.6,soft*.6,body);
+ float back=clamp((-.55-p.x)/WHIP,0.,1.),sway=(.13*sin(ph*.5-back*4.2)+.03*sin(ph-back*7.))*back,tw=mix(.019,.0045,sqrt(back))+.010*smoothstep(.05,.0,abs(p.x+.66)),ty=abs(p.y-sway),tail=smoothstep(tw+soft*.6,tw-soft*.6,ty)*step(p.x,-.50)*smoothstep(1.,.985,back)*min(1.,tw*2./px+.25);
+ vec2 pv=vec2(p.x+.565,abs(p.y)-.088);pv=vec2(pv.x*.97+pv.y*.24,pv.y*.97-pv.x*.24)/vec2(.120,.072);vec2 p4=pv*pv;float pl=sqrt(sqrt(dot(p4,p4))),pel=smoothstep(1.+soft*8.,1.-soft*8.,pl);   // rear fins: blunt
+ float al=max(max(disc,tail),pel);if(al<.004)discard;
+ if(dark){al*=.85;o=vec4(vec3(.05,.085,.13)*al*col.a,al*col.a);return;}
+ float d=max(px*.8,.006),h=eagleH(p,ph);vec2 g=vec2(eagleH(p+vec2(d,0),ph)-h,eagleH(p+vec2(0,d),ph)-h)/d;g=clamp(g,-1.2,1.2);
+ vec2 t2=p*46.;float f1=rn(t2+9.),f2=rn(t2*2.7+40.),f3=rn(t2*.22+77.),fine=clamp(.02/px,0.,1.);
+ g+=vec2(rn(t2+vec2(9.7,9.))-f1,rn(t2+vec2(9.,9.7))-f1)*.22*fine;
+ bool whip=disc<.5&&tail>=pel,fin=disc<.5&&!whip;if(whip)g=vec2(0,(p.y-sway)/tw*.9);if(fin)g=vec2(.10,pv.y*.35*sign(p.y));
+ vec3 n=normalize(vec3(-g*1.7,1.));
+ vec3 c=mix(vec3(.056,.070,.098),vec3(.125,.150,.192),clamp(f3*.8+f1*.3-.05,0.,1.))*(.88+.24*f2);
+ float snout=smoothstep(.47,.54,p.x);c=mix(c,vec3(.33,.36,.39),snout*.80);
+ if(!whip){
+  // white spots in rows that are not exact: small at the front, larger at the rear and on the rear fins. The largest are rings
+  float rear=smoothstep(.25,-.45,p.x);vec2 w=mat2(.883,.469,-.469,.883)*p*17.;w.x+=.5*mod(floor(w.y),2.);w+=(vec2(rn(p*9.+3.),rn(p*9.+51.))-.5)*.40;vec2 i=floor(w);float m=0.,e=max(px*11.,.05);
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 c_=i+vec2(x,y);float odd=.5*(mod(c_.y,2.)-mod(i.y,2.));vec2 r=vec2(fract(sin(dot(c_,vec2(127.1,311.7)))*4375.85),fract(sin(dot(c_,vec2(269.5,183.3)))*4375.85));float z=fract(r.x*7.3+r.y*3.1);if(z<.05)continue;
+   vec2 v=w-c_-.5-(r-.5)*.40;v.x-=odd;v.x*=mix(.80,1.10,r.y);float big=mix(.150,.225,fract(z*5.7))*mix(.85,1.30,rear),l=length(v)+(f1-.5)*.05,s=smoothstep(big+e,big-e,l);
+   if(z>.62)s*=1.-.65*rear*smoothstep(big*.50+e,big*.50-e,l);m=max(m,s*mix(.78,1.,r.x));}
+  m*=(fin?smoothstep(1.,.86,pl):smoothstep(.006,.028,body))*(1.-snout);c=mix(c,vec3(.82,.86,.85),m*.90);
+  if(!fin){c=mix(c,vec3(.40,.44,.47),smoothstep(.012,.0,body)*.40);     // a thin pale edge
+   float ay=abs(p.y);c*=mix(.25,1.,smoothstep(.010,.026,length(vec2(p.x-.345,(ay-.122)*1.4))));      // breathing holes
+   float ey=length(vec2(p.x-.435,(ay-.126)*1.4));c=mix(vec3(.34,.36,.36),c,smoothstep(.019,.025,ey));c=mix(vec3(.01),c,smoothstep(.011,.016,ey));}
+  else c*=.80+.20*disc;}
+ else c*=.75;
+ vec3 l=fishLight(c,n,.16).rgb;o=vec4(l*al,al)*col.a;tall=vec4(max(0.,hi.y+h*42.)/110.,0,0,1)*o.a;}
+// Spiny lobsters, seen from above, made after photos of wild animals. p.x points forward, the body is 1 long (tail fan -.6, head .4), the antennae reach far in front.
+// k.y: time of its movements, k.z: below 1 the Caribbean spiny lobster, from 1 the spotted one (the rest is its own colour), hi.w: how much it is afraid (the antennae lie together), col.g: 0 in a hole, 1 in full light
+// Each joint has a height above the sand. lobV: how far a point moves on the screen for its height (you look at it from the side; col.r and col.b, 1: from straight above), lobU: how far its shadow falls
+vec3 limb(vec2 p,vec2 a,vec2 b,float ra,float rb){vec2 d=b-a;float t=clamp(dot(p-a,d)/dot(d,d),0.,1.);vec2 r=p-a-d*t;float w=mix(ra,rb,t);return vec3(w-length(r),t,(r.x*d.y-r.y*d.x)/(length(d)*w));}
+vec2 rnd2(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);}
+// Round dots with their own place and size, never in rows. many: how many of the places have one
+float dots(vec2 p,float many,float soft){p+=.55*vec2(rn(p*.9+3.)-.5,rn(p*.9+31.)-.5);vec2 i=floor(p),f=p-i;float o=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),h=rnd2(i+g),e=rnd2(i+g+77.);float r=mix(.17,.40,e.x)*step(e.y,many);vec2 d=f-g-h;d.x*=.88+.24*h.y;o=max(o,smoothstep(r+soft,r-soft,length(d))*step(.01,r));}return o;}
+vec2 lobV,lobU;vec3 lobC,lobN;float lobA,lobH,lobS,lobG;   // the picture so far: colour, slope, how much, height, the nearest edge, width of one pixel, shadow on the sand
+vec2 up_(vec2 a,float h){return a+lobV*h;}
+void dark_(vec2 p,vec2 a,float ha,vec2 b,float hb,float ra,float rb){vec3 l=limb(p,a+lobU*ha,b+lobU*hb,ra,rb);float s=.006+.16*mix(ha,hb,l.y);lobG=max(lobG,smoothstep(-s,s,l.x)*(1.-1.1*mix(ha,hb,l.y)));}
+float wide_(float x){float t=clamp((x+.01)/.42,0.,1.);return x<0.?.109+.112*x:.104+.030*sin(3.14159*min(1.,t*1.12+.06))-.052*t*t*t-.012*t;}
+float back_(vec2 p){float z=clamp(abs(p.y)/wide_(p.x),0.,1.);return mix(.018,.060,smoothstep(-.42,-.10,p.x))+(p.x<0.?.075:.105)*sqrt(1.-z*z);}      // height of its back
+// One more part on top. It is dark at its own edge, and it throws a soft shadow on what is below it
+void lay_(vec3 c,vec2 g,float in_,float h){float a=smoothstep(-lobS*.5,lobS*.5,in_);lobC*=1.-.62*smoothstep(-.030,.002,in_)*(1.-a);lobC=mix(lobC,c*mix(.55,1.,smoothstep(0.,.010+lobS,in_)),a);lobN=mix(lobN,normalize(vec3(-g,1.)),a);lobH=mix(lobH,h,a);lobA=max(lobA,a);}
+// a round limb: the slope over its width
+vec2 round_(float z,vec2 d){z=clamp(z,-.96,.96);return vec2(d.y,-d.x)/length(d)*z/sqrt(1.-z*z)*.95;}
+vec2 mir(vec2 g,float s){return vec2(g.x,g.y*s);}
+void lobster(){if(col.r<0.)discard;vec2 p=q*1.25;p.x+=.50;float ph=k.y,own=fract(k.z),px=fwidth(p.x)+fwidth(p.y);bool spot=k.z>=1.;vec2 P=p+own*vec2(37.,91.),O=own*vec2(53.,17.);
+ lobV=clamp(col.rb-1.,-.95,.95);lobU=-sunIn.xy/max(sunIn.z,.45);lobG=0.;
+ lobC=vec3(0);lobN=vec3(0,0,1);lobA=0.;lobH=0.;lobS=px*.9;float fine=clamp(.012/px,0.,1.),soft=.07+px*14.,n1=rn(P*70.),n2=rn(P*170.),n3=rn(P*13.),n4=rn(P*32.),fear=hi.w,mott=n3*.5+n4*.3+n1*.2;
+ vec3 dark=spot?vec3(.095,.058,.050):mix(vec3(.210,.062,.050),vec3(.200,.110,.050),own),red=spot?mix(dark,vec3(.290,.155,.090),mott):mix(dark,mix(vec3(.620,.215,.105),vec3(.500,.300,.130),own),smoothstep(.18,.80,mott)),pale=spot?vec3(.92,.91,.84):vec3(.88,.70,.46),orange=vec3(.86,.43,.12),plum=vec3(.27,.17,.40);
+ // the legs: five on each side. A strong part goes up to the knee, a thin part goes down, and a dark foot stands on the sand. Now and then one foot goes up and down again
+ if(p.x>-.55&&p.x<1.&&abs(p.y)<.66)for(int n=0;n<10;n++){float sd=n<5?-1.:1.,f=float(n<5?n:n-5);if(sd*p.y<-.16)continue;float step_=max(0.,sin(ph*.62+f*2.3+sd*1.3)-.72)*(.40+fear),w=mix(1.02,-.86,f/4.)+.07*sin(ph*.55+f*2.1+sd*1.7)*(1.-.5*fear)+.05*sin(f*5.+sd*2.+own*20.)+step_*.8,s=1.02-.055*f+.05*sin(f*3.7+sd+own*9.),w2=w+.34*(w>0.?1.:-.8)+.10*sin(ph*.4+f*1.3+sd),w3=w2+(w>0.?.42:-.36);
+  vec2 a=vec2(.300-.060*f,.065),b=a+vec2(sin(w),cos(w))*.165*s,c1=b+vec2(sin(w2),cos(w2))*.150*s,e=c1+vec2(sin(w3),cos(w3))*.070*s;a.y*=sd;b.y*=sd;c1.y*=sd;e.y*=sd;float hb=.185-.012*f,hc=.055+step_*.5,he=step_*.45;
+  dark_(p,a,.05,b,hb,.017,.011);dark_(p,b,hb,c1,hc,.011,.006);dark_(p,c1,hc,e,he,.006,.002);
+  for(int j=2;j>=0;j--){float hA=j==0?.055:j==1?hb:hc,hB=j==0?hb:j==1?hc:he;vec2 A=up_(j==0?a:j==1?b:c1,hA),B=up_(j==0?b:j==1?c1:e,hB);vec3 l=j==0?limb(p,A,B,.0215,.0150):j==1?limb(p,A,B,.0155,.0078):limb(p,A,B,.0085,.0020);if(l.x<-.05)continue;l.x+=j==0?.0035*smoothstep(.80,1.,l.y):0.;float u=float(j)+l.y,h=mix(hA,hB,l.y);vec3 c;
+   if(spot){float d=dots(vec2(u*4.6+f*7.3,l.z*.75+sd*5.+f*3.),.92,soft*1.6);c=mix(vec3(.10,.06,.05),pale,d);c=mix(c,orange*(.8+.3*n1),smoothstep(1.45,2.05,u));}
+   else{float str=smoothstep(.30,.55,abs(l.z+.12+.12*sin(u*3.)));c=mix(mix(plum,vec3(.36,.20,.24),own)*(.75+.5*n1),mix(orange,vec3(.84,.60,.26),n4),str);c=mix(c,vec3(.92,.70,.38),smoothstep(.13,.02,abs(u-1.))*.8+smoothstep(.10,.02,abs(u-2.))*.5);c=mix(c,vec3(.30,.13,.06),smoothstep(2.1,2.7,u)*.85);}
+   lay_(c*(.62+2.9*h),round_(l.z,B-A)+(vec2(n1,n2)-.5)*.25*fine,l.x,h);}}
+ // the shadow of the body, and where the eye meets its round back
+ dark_(p,vec2(-.40,0),.04,vec2(.02,0),.09,.075,.105);dark_(p,vec2(.02,0),.09,vec2(.36,0),.11,.112,.066);dark_(p,vec2(-.40,0),.01,vec2(-.50,0),.01,.09,.125);
+ vec2 p0=p;p-=lobV*.10;for(int i=0;i<4;i++)p=p0-lobV*back_(p);float sd=p.y<0.?-1.:1.,ay=abs(p.y);vec2 m=vec2(p.x,ay),M=m+O;P=p+own*vec2(37.,91.);n1=rn(P*70.);n2=rn(P*170.);n3=rn(P*13.);n4=rn(P*32.);mott=n3*.5+n4*.3+n1*.2;red=spot?mix(dark,vec3(.290,.155,.090),mott):mix(dark,mix(vec3(.620,.215,.105),vec3(.500,.300,.130),own),smoothstep(.18,.80,mott));
+ // the fan at the end of the tail: hard at its root, then thin and soft with ribs, a dark band and a pale rim
+ if(p.x<-.33)for(int j=0;j<3;j++){vec2 a=j==0?vec2(-.385,.050):j==1?vec2(-.385,.026):vec2(-.38,0.),b=j==0?vec2(-.490,.128):j==1?vec2(-.535,.066):vec2(-.560,0.);vec3 l=j==0?limb(m,a,b,.026,.050):j==1?limb(m,a,b,.022,.047):limb(m,a,b,.036,.040);vec2 r=m-a;float along=dot(r,normalize(b-a))/length(b-a),ray=.5+.5*sin(atan(r.y*(b.x-a.x)-r.x*(b.y-a.y),dot(r,b-a))*58.),end_=smoothstep(.75,1.05,along);
+   vec3 c=mix(red*1.15,mix(orange,vec3(.62,.24,.09),n3)*(.72+.38*ray),smoothstep(.34,.52,along+.08*(n4-.5)));float band=smoothstep(.030,.022,l.x)*end_;c=mix(c,vec3(.045,.035,.050),band*(spot?.75:.95));c=mix(c,spot?vec3(.80,.62,.40):vec3(.95,.76,.32),smoothstep(.0095,.0065,l.x)*end_);c=mix(c,pale,dots(M*58.,.5,soft)*smoothstep(.45,.30,along)*(spot?1.:.6));
+   lay_(c,mir(round_(l.z*.55,b-a),sd)+vec2(.25,0)*step(.36,along)*smoothstep(.55,.36,along)+mir(vec2(-r.y,r.x)/(length(r)+.01)*(ray-.5)*.55*fine*smoothstep(.36,.5,along),sd),l.x,.028+.004*float(j));}
+ // the points at the sides of the tail, one for each ring
+ if(p.x<.02&&p.x>-.44&&ay>.05)for(int i=5;i>=0;i--){float f=float(i),x=-.010-.064*f,w=.106-.0070*f;vec3 l=limb(m,vec2(x-.004,w-.012),vec2(x-.043,w+.014),.024,.0030);if(l.x<-.04)continue;vec3 c=spot?mix(red,pale,dots(M*56.,.7,soft)):mix(orange,vec3(.95,.76,.34),smoothstep(.2,.8,l.y));c=mix(c,vec3(.07,.045,.045),smoothstep(.25,.0,l.y)*(spot?.3:.7));lay_(c,vec2(-.2,.5*sd),l.x,.040);}
+ // the tail: six round rings, each one goes below the ring in front of it
+ for(int i=5;i>=0;i--){float s=float(i),x0=.012-.064*s,w=.109-.0072*s;if(p.x>x0+.03||p.x<x0-.11)continue;float curve=.030*ay*ay/(w*w),u=(x0-p.x-curve)/.070,z=clamp(ay/w,0.,.985),in_=min(w-ay,min((1.06-u)*.070,x0+.02-p.x));
+  vec3 c=red*mix(.55,1.15,smoothstep(-.05,.45,u));float groove=smoothstep(.07,.0,abs(u-.40-.05*(n4-.5)));vec2 g=vec2(-.75*smoothstep(.62,1.04,u)+.9*groove*sign(u-.40)*.6,z/sqrt(1.-z*z)*.72*sd);
+  if(spot){c=mix(c,pale,max(dots((P+s*3.1)*42.,.78,soft),dots((P+s*1.7)*84.+9.,.35,soft)*.8)*smoothstep(1.02,.94,u));}
+  else{c*=1.-.45*groove;c=mix(c,pale,smoothstep(.10,.04,abs(u-.90+.04*(n4-.5)))*(.45+.5*n1)*.85);c=mix(c,orange*(.7+.5*n1),smoothstep(.55,1.,z)*.55);c=mix(c,pale,dots((P+s*2.3)*76.,.30,soft)*.6);
+   float r=length(vec2((u-.60)*.070,ay-(i==1?.060:.064-.004*s))),big=i==1?.0150:i==5?.0100:.0048;c=mix(c,vec3(.07,.03,.035),smoothstep(big+.0065,big+.002,r)*.85);c=mix(c,vec3(.98,.92,.74),smoothstep(big+.0012,big-.0012-px*.3,r));}
+  lay_(c,g+(vec2(n2,n1)-.5)*.45*fine,in_,back_(p));}
+ // the shell of the back: wide in the middle, narrow at the head, with a deep groove across it, a net of pale lines that is the same on both sides, and rows of thorns that point forward
+ if(p.x>-.05&&p.x<.46){float t=clamp((p.x+.01)/.42,0.,1.),w=.104+.030*sin(3.14159*min(1.,t*1.12+.06))-.052*t*t*t-.012*t,z=clamp(ay/w,0.,.985),front=.412-.30*max(0.,ay-.030),in_=min(w-ay,min(p.x+.018-.35*ay*ay,front-p.x)),gro=p.x-.205+1.5*ay*ay-.010*smoothstep(.03,.0,ay);vec2 W=M+.030*vec2(rn(M*17.)-.5,rn(M*17.+40.)-.5);
+  vec3 v=plates(W*vec2(14.,17.)),c=red*mix(1.12,.80,smoothstep(.05,.0,ay));vec2 g=vec2(-.45*smoothstep(.80,1.,t),z/sqrt(1.-z*z)*.78*sd);float peb=dots(P*92.,.55,soft),gv=smoothstep(.020,.0,abs(gro)),mid=smoothstep(.95,.45,z);
+  if(spot){float worm=smoothstep(.085,.03,abs(rn(W*44.)-.5))*smoothstep(.25,.6,n3+.25*mid);c=mix(c,vec3(.80,.78,.70),worm*.70*mid);c=mix(c,pale,max(dots(P*46.,.85,soft)*(1.-.45*mid),peb*.45));c=mix(c,orange*.8,smoothstep(.25,.36,p.x)*.35);}
+  else{float web=smoothstep(.115,.03,v.x+.05*(n1-.5))*smoothstep(.25,.55,n4*.6+n3*.5);c=mix(c,vec3(.10,.035,.035),smoothstep(.45,.15,v.z)*.40*mid);c=mix(c,pale,web*mid*.85);c=mix(c,vec3(.74,.36,.16),(1.-mid)*.35);c=mix(c,pale,peb*(.30+.35*(1.-mid)));c=mix(c,pale,smoothstep(.030,.012,abs(gro+.022))*smoothstep(.35,.65,n4)*.6);}
+  g+=vec2(rn(P*48.)-rn(P*48.+vec2(.6,0)),rn(P*48.)-rn(P*48.+vec2(0,.6)))*2.2*fine;c*=1.-.60*gv;g.x+=gv*1.3*sign(gro);c=mix(c,pale*.8,smoothstep(.016,.008,in_)*step(p.x,.06)*.45);
+  lay_(c,g+(vec2(n2,n1)-.5)*.5*fine,in_,back_(p));}
+ p=p0;
+ if(p.x>-.10&&p.x<1.9)for(int n=0;n<2;n++){float sd=n==0?-1.:1.;vec2 F=vec2(1.,sd);vec3 l;vec3 c;
+  // rows of thorns on its back, they point forward and up
+  if(p.x<.60&&abs(p.y)<.30)for(int i=0;i<9;i++){float f=float(i);vec2 a=(i<5?vec2(.318-.062*f-.012*step(1.5,f),.036+.006*sin(f*2.+1.)):vec2(.300-.055*(f-5.),.074+.012*sin(f*1.7)))*F;float h=back_(a);l=limb(p,up_(a,h-.004),up_(a+vec2(.026,-.002*sd)*(1.-.05*f),h+.028),.0085-.0004*f,.0008);if(l.x>-.02)lay_(mix(spot?vec3(.30,.16,.08):red*1.1,spot?pale:vec3(.98,.78,.48),smoothstep(.15,.7,l.y)),round_(l.z,vec2(1,0)),l.x,h+.02);}
+  // the two thin pairs in the middle: they go up and feel the water
+  float w1=.03*sin(ph*.9+sd),w2=.03*sin(ph*1.3+sd*2.);vec2 e=vec2(.615,.046+w1*.5)*F,x0=vec2(.38,.016)*F,a=vec2(.76,.035+w1)*F,b=vec2(.93,.050+w1*2.)*F;
+  dark_(p,x0,.12,e,.20,.007,.005);dark_(p,e,.20,b,.29,.004,.002);
+  if(abs(p.y)<.55){l=limb(p,up_(x0,.12),up_(e,.20),.0095,.0055);lay_(mix(red*1.4,pale,smoothstep(.10,.03,abs(l.y-.5))*.6),round_(l.z,e-x0),l.x,.16);l=blade(p,up_(e,.20),up_(a,.26),up_(b,.29),.0042,.0030,.0010);lay_(mix(red*1.3,pale,step(.55,fract(l.y*11.))*.7),vec2(0),l.x,.2);l=blade(p,up_(e,.20),up_(vec2(.74,.090+w2)*F,.24),up_(vec2(.86,.165+w2*2.)*F,.25),.0042,.0030,.0010);lay_(mix(red*1.3,pale,step(.55,fract(l.y*11.))*.7),vec2(0),l.x,.2);}
+  // the two strong antennae: a long whip with small thorns, on an arm of three thick parts
+  vec2 A=vec2(.555,.172),C=mix(vec2(1.42+.12*sin(ph*.37+sd*1.3),.60+.34*sin(ph*.29+sd*2.)),vec2(1.62,.24+.05*sin(ph*2.+sd)),fear),B=vec2(.84,.22+.10*sin(ph*.27+sd*.7)-.05*fear);A*=F;B*=F;C*=F;float hB=.33+.05*sin(ph*.21+sd),hC=.30+.12*sin(ph*.19+sd*2.);
+  {vec2 g=(A+2.*B+C)*.25;float hg=(.17+2.*hB+hC)*.25;dark_(p,A,.17,g,hg,.018,.012);dark_(p,g,hg,C,hC,.012,.003);}
+  l=blade(p,up_(A,.17),up_(B,hB),up_(C,hC),.0215,.0135,.0016);float saw=1.-2.*abs(fract(l.y*44.)-.5),ring=smoothstep(.55,.95,sin(l.y*l.y*30.+l.y*9.+own*6.));l.x+=(saw-.4)*.0075*fine*(1.-l.y)*(1.-l.y*.5);c=mix(spot?vec3(.17,.20,.17):vec3(.24,.10,.13),spot?vec3(.52,.60,.50):vec3(.66,.42,.34),ring*.55+.25*(saw-.5)*fine);lay_(c*mix(1.0,1.75,smoothstep(.0,.6,l.y)),round_(l.z,mix(B-A,C-B,l.y))+vec2((saw-.5)*.5*fine,0),l.x,.2);
+  if(p.x<.85)for(int j=2;j>=0;j--){vec2 a=(j==0?vec2(.355,.050):j==1?vec2(.425,.098):vec2(.500,.140))*F,b=j==0?vec2(.425,.098)*F:j==1?vec2(.500,.140)*F:A;float ha=j==0?.095:j==1?.135:.165,hb=j==0?.135:j==1?.165:.17;dark_(p,a,ha,b,hb,.034,.030);l=j==0?limb(p,up_(a,ha),up_(b,hb),.0400,.0400):j==1?limb(p,up_(a,ha),up_(b,hb),.0370,.0345):limb(p,up_(a,ha),up_(b,hb),.0310,.0265);if(l.x<-.05)continue;
+   float th=max(0.,1.-3.2*abs(fract(l.y*2.4+float(j)*.37)-.5));l.x+=th*.0125*smoothstep(.2,.9,abs(l.z));vec2 G=p+O;float d=dots(G*62.,.75,soft),lace=smoothstep(.16,.03,abs(rn(G*80.)-.5));
+   c=spot?mix(red*1.2,pale,d*.95):mix(mix(plum*(.6+.8*n4),red*1.1,smoothstep(.45,.75,n3)),pale,lace*.45+.6*d*step(.5,n4));c=mix(c,orange*1.1,th*smoothstep(.35,.95,abs(l.z))*.9);c=mix(c,pale,smoothstep(.12,.0,l.y)*float(j>0)*.55);
+   lay_(c,round_(l.z*.93,b-a)+(vec2(n1,n2)-.5)*.8*fine,l.x,mix(ha,hb,l.y));}
+  // the eyes on their stalks, and the two horns that curve up and forward over them
+  if(p.x>.18&&p.x<.75){vec2 a=vec2(.392,.066)*F,s0=vec2(.368,.050)*F,E=up_(a,.165),b=p-E;l=limb(p,up_(s0,.12),E,.0150,.0150);lay_(mix(orange,pale,.4),round_(l.z,a-s0),l.x,.15);float r=length(b)/.0215,z=min(r,.97);lay_(mix(vec3(.020,.016,.022),vec3(.34,.22,.13),smoothstep(.55,.95,r)*.5)+vec3(.95)*smoothstep(.22,.08,length(b/.0215-sunIn.xy*.5)),b/.0215/sqrt(1.-z*z)*.8,(1.-r)*.0215,.17);
+   l=blade(p,up_(vec2(.345,.036)*F,.13),up_(vec2(.415,.024)*F,.18),up_(vec2(.478,.052)*F,.235),.0175,.0125,.0010);c=mix(red*1.2,vec3(.98,.84,.60),smoothstep(.40,.52,l.y));c=mix(c,dark,smoothstep(.09,.04,abs(l.y-.36))*.8+smoothstep(.07,.03,abs(l.y-.72))*.75);lay_(c,round_(l.z,vec2(1,.12*sd)),l.x,.2);}}
+ float shade_=.74*lobG*(1.-lobA)*smoothstep(1.,.9,max(abs(q.x),abs(q.y)));if(lobA+shade_<.004)discard;
+ vec3 l=fishLight(lobC,lobN,.10).rgb*mix(mix(.50,1.85,smoothstep(-.05,.36,p.x)),1.,col.g);o=vec4(l*lobA+vec3(.02,.05,.08)*shade_,lobA+shade_)*col.a;tall=vec4((hi.y+lobH*30.)/110.,0,0,1)*o.a;}
 void draw_(){int kind=int(k.x+.5);float r=length(q);tall=vec4(0);
+ if(kind==11){lobster();return;}
+ if(kind==10){eagleray();return;}
  if(kind==4){stingray();return;}
  if(kind==7){seastar();return;}
  if(kind==8){turtle();return;}
@@ -951,6 +1066,7 @@ face=(dust-side.g)*.55+(top-side.r/max(side.g,.16))*1.0*smoothstep(.05,.3,min(du
  c=mix(c,vec3(dot(c,vec3(.3,.59,.11))),low*.38);c*=1.-min(low*1.15,1.)*.92*smoothstep(mix(.40,.16,low),mix(.92,.68,low),length(e));   // little air left: colours get weaker, and black closes in softly from the edges
  float top=mix(.72,.80,d);vec3 hi=max(c-top,0.);c=min(c,top)+(.98-top)*(1.-exp(-hi/(.98-top))); // soft highlights
  if(hdr>.5){float y=dot(c,vec3(.3,.59,.11));c+=c*(glow_(c,d)+.30*clamp(lit,0.,1.)*smoothstep(.12,.45,y)+.50*min(shaft,1.)*smoothstep(.45,.8,y)*(1.-.75*d))*(1.-low);c=max(c+hi*.7*(1.-low),0.);}   // HDR: all that is bright gets real light, more than the white of a page: sand, corals and fish in the sun, light lines, sun rays. Shadows and dark colours stay as they are
+ {vec3 g_=fract(vec3(gl_FragCoord.xyx+floor(fract(time*.5)*30.)*vec3(17.,31.,17.))*.1031);g_+=dot(g_,g_.yzx+33.33);float y_=dot(c,vec3(.3,.59,.11));c+=(fract((g_.x+g_.y)*g_.z)-.5)*mix(.040,.020,d)*(1.-low)*smoothstep(.02,.35,y_)*smoothstep(1.02,.70,y_);}   // a very fine grain, as in a photo
  o=vec4(c,1);}`;
 // The cheaper water in two steps. FS_WET, half as wide and high: all that is soft (light on the bottom, shadows, rays, clouds of sand). o: light, cloud shadow, rays, how much the shadows leave. o1: the sand in the water
 const FS_WET = `#version 300 es
@@ -1049,6 +1165,7 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
  c=mix(c,vec3(dot(c,vec3(.3,.59,.11))),low*.38);c*=1.-min(low*1.15,1.)*.92*smoothstep(mix(.40,.16,low),mix(.92,.68,low),length(e));   // little air left: colours get weaker, and black closes in softly from the edges
  float top=mix(.72,.80,d);vec3 hi=max(c-top,0.);c=min(c,top)+(.98-top)*(1.-exp(-hi/(.98-top))); // soft highlights
  if(hdr>.5){float y=dot(c,vec3(.3,.59,.11));c+=c*(glow_(c,d)+.30*clamp(lit,0.,1.)*smoothstep(.12,.45,y)+.50*min(shaft,1.)*smoothstep(.45,.8,y)*(1.-.75*d))*(1.-low);c=max(c+hi*.7*(1.-low),0.);}   // HDR: all that is bright gets real light, more than the white of a page: sand, corals and fish in the sun, light lines, sun rays. Shadows and dark colours stay as they are
+ {vec3 g_=fract(vec3(gl_FragCoord.xyx+floor(fract(time*.5)*30.)*vec3(17.,31.,17.))*.1031);g_+=dot(g_,g_.yzx+33.33);float y_=dot(c,vec3(.3,.59,.11));c+=(fract((g_.x+g_.y)*g_.z)-.5)*mix(.040,.020,d)*(1.-low)*smoothstep(.02,.35,y_)*smoothstep(1.02,.70,y_);}   // a very fine grain, as in a photo
  c*=mix(vec3(1.),vec3(.93,.97,.985),rim*rim);   // its own edge is a little darker, as with a real bubble. There is no shadow behind it
  if(air_&&far<2.){vec3 w=mix(vec3(1.),vec3(1.,.94,.70),pane.w*old)*(hdr>.5?1.5:1.);float s=lens.w/10.,in2=smoothstep(point_*.7,-point_*.7,far)*pane.z,t=clamp(1.+far/big,0.,1.),hot=0.;vec2 Lt=glint/max(length(glint),.2);
   // A real bubble has no drawn edge. Its rim is a mirror: near the edge it shows the bright surface on the side of the light, the dark water on the other sides, and a soft bright arc where the light comes out again

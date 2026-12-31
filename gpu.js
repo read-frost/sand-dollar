@@ -29,12 +29,14 @@ let GPU = (() => {
 
   // The chip is gone. Some browsers do not say it (dev.lost), but nothing works any more: finish() throws, and new memory has no bytes
   G.gone = why => { if (lost) return; lost = true; why = String(why?.message || why); fail(why); try { localStorage['sand-dollar-why'] = why; } catch (_) { } G.onlost?.(); };
+  G.alive = () => q.onSubmittedWorkDone();      // the chip did all its work
+  G.dead = () => lost;
   G.end = () => { if (!lost && dev) { lost = G.ended = true; dev.destroy(); } };      // the page goes away: its memory must be free at once, not some time later
   const mapped = (b, n) => { const m = b.getMappedRange(); if (m.byteLength >= n) return m; G.gone('no memory from the chip'); return new ArrayBuffer(n); };
   G.open = async () => {
     if (!navigator.gpu) return false; const a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); if (!a) return false;
     dev = await a.requestDevice(); q = dev.queue; fast16 = globalThis.Float16Array || null; G.dev = dev; G.info = [a.info?.vendor, a.info?.architecture].filter(Boolean).join(' ');
-    dev.lost.then(i => { if (i.reason !== 'destroyed') G.gone('lost ' + i.message); lost = true; }); dev.addEventListener('uncapturederror', e => fail(e.error.message));
+    dev.lost.then(i => { G.gone('lost ' + i.message); }); dev.addEventListener('uncapturederror', e => fail(e.error.message));
     // one line in the shaders tells the browser not to be strict about a rule. If a browser does not know the line, it goes away
     try { dev.pushErrorScope('validation'); dev.createShaderModule({ code: RULE + '@fragment fn f()->@location(0) vec4f{return vec4f(1.);}' }); if (await dev.popErrorScope()) rule_ = false; } catch (_) { rule_ = false; }
     // textures that stand in where the game has none

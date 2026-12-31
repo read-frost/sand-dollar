@@ -3,7 +3,7 @@
 // pair: they visit one coral after the other. rest: it sits near the bottom. hide: below a coral. hover: it hangs in one place. roam: alone along the edge of the reef. cruise: open water, away from the reefs.
 // shy: how near you can come. paddle: fish that swim with their side fins. deep: height above the ground.
 function makeFish(sea) {
-const { baseAt, R, W, wrap, near, over, clamp, lerp, ease, step, floorAt, rockAt, reefs, me, bits, ROCK, bitten, cloud } = sea, CM = 1.27;      // CM: length of one centimetre in the sea. It is the same for all fish, and it agrees with the size of the corals.
+const { baseAt, R, W, wrap, near, over, clamp, lerp, ease, step, floorAt, rockAt, cave, reefs, me, bits, ROCK, bitten, cloud } = sea, CM = 1.27;      // CM: length of one centimetre in the sea. It is the same for all fish, and it agrees with the size of the corals.
 const PARROT = /parrot|stoplight|princess|redband|midnight/;      // you can hear these eat
 const PADDLE = new Set('stoplight stoplight2 queenparrot princess princess2 redband rainbowparrot blueparrot midnight bluehead bluehead2 hogfish spanishhog queenangel frenchangel grayangel rockbeauty foureye banded tang tang2 surgeon trigger sergeant'.split(' '));
 const groups = [], rnd = (a, b) => a + R() * (b - a), int = (a, b) => Math.floor(rnd(a, b + 1)), any = a => a[Math.floor(R() * a.length)], turn = d => Math.atan2(Math.sin(d), Math.cos(d));
@@ -80,6 +80,30 @@ function* settle(q) { const T = q.tall, k = [0, .6, 1, 1.35][T], some_ = (a, b) 
   // below the overhangs of a tall reef: you see them through the holes, and they come out at the edge
   for (let k = 0, made = 0; k < 14 && made < (q.r > 200 ? 2 : 1); k++) { const [x, y] = onReef(q, .3, 1); if (rockAt(x, y) < 28) continue; made++; const g = add('swarm', many(any(['squirrel', 'frenchgrunt', 'bluehead2', 'bluegrunt']), int(4, 6)), x, y, { q, wide: 125, deep: [8, 12], speed: 34, shy: 36, below: 1 }); for (const f of g.fish) { f.own = rnd(5, 9); f.z = baseAt(x, y) + f.own; } yield; }
 }
+// Lobsters live in holes: below real rock, with the head at the way out. (x, y): the edge of the rock, a: the way out, L: length of the body, in_: which part of the body is at the edge (.70: only the antennae look out)
+// How deep the open space below the rock goes in from its edge. It needs a floor without steps and a low ceiling, as wide as the lobster
+const lobs = []; function inside(x, y, a, z) { const c = Math.cos(a), s = Math.sin(a); let d = 4; for (; d < 100; d += 4) for (const w of d < 9 ? [0] : [-8, 0, 8]) { const r = cave(x - c * d - s * w, y - s * d + c * w); if (!r || !r[1] || r[1] - r[0] < 5 || r[1] - r[0] > 44 || Math.abs(r[0] - z) > 8) return d - 4; } return 96; }
+function hole(q) {
+  for (let t = 0; t < 3000; t++) {
+    const [x, y] = onReef(q, .0, 1, 1.25), r = cave(x, y); if (!r || !r[1] || r[1] - r[0] < 5 || r[1] - r[0] > 40) continue; const z = r[0];
+    const a0 = R() * TAU; for (let k = 0; k < 8; k++) { const a = a0 + k * TAU / 8, c = Math.cos(a), s = Math.sin(a); let e = 0; for (let d = 3; d < 45; d += 3) { const o = cave(x + c * d, y + s * d); if (!o) break; if (!o[1]) { e = d; break; } }
+      if (!e) continue; let ok = true, top = Math.max(z, baseAt(x, y)); for (let d = 6; d <= 36 && ok; d += 6) { const u = x + c * (e + d), v = y + s * (e + d), o = cave(u, v); if (!o || o[1] || Math.abs(o[0] - z) > 8 || d < 30 && over(u, v, 1) > o[0] + 7) ok = false; else top = Math.max(top, o[0], baseAt(u, v)); }
+      const deep = ok ? inside(x + c * e, y + s * e, a, z) : 0; if (deep >= 46) return { x: wrap(x + c * e), y: wrap(y + s * e), a, z: top, low: z }; } }
+  return null;
+}
+// Rare: most reefs have none
+function* dens(q) {
+  if (R() > [0, 0, .35, .6][q.tall]) return; const h = hole(q); yield; if (!h) return; const spotted = R() < .34;
+  for (let k = !spotted && R() < .2 ? 2 : 1, i = 0; i < k; i++) { const side = i * (R() < .5 ? -1 : 1) * rnd(24, 34), x = h.x - Math.sin(h.a) * side, y = h.y + Math.cos(h.a) * side, o = cave(x + Math.cos(h.a) * 12, y + Math.sin(h.a) * 12); if (i && (!o || o[1])) continue;
+    const deep = inside(x, y, h.a, h.low) - 10; if (deep < 36) continue; const cm = spotted ? rnd(15, 23) : 19 + 26 * R() ** 1.7, L = Math.min((cm < 24 ? 24 - (24 - cm) * .75 : cm) * CM, deep / 1.40);      // it must fit into the hole with all of its body, and some space behind it
+    let shut = true; for (let d = 9; d < L * 1.36 && shut; d += 3) for (const w of [-.12, 0, .12]) { const v = cave(x - Math.cos(h.a) * d - Math.sin(h.a) * w * L, y - Math.sin(h.a) * d + Math.cos(h.a) * w * L); if (!v || !v[1]) shut = false; } if (!shut) continue;      // rock above every part of it
+    lobs.push({ n: spotted ? 'spottedlobster' : 'spinylobster', q, x: wrap(x), y: wrap(y), a0: h.a + rnd(-.03, .03), a: h.a, z: h.z + 5, L, look: (spotted ? 1 : 0) + rnd(.02, .98), ph: R() * 90, s: R() * 9, most: Math.min(.95, deep / L - .62), in_: .70, fear: 0, scared: 0, sx: 0, sy: 0 }); }
+}
+// It sits deep in its hole, and only its antennae show and feel around. When you dive near, it pulls them in at once, and they come out again after some seconds
+function lobsters(dt, time) {
+  for (const f of lobs) { const d = Math.hypot(near(f.x, me.x), near(f.y, me.y)); if (d > 1500) continue; if (me.d > .45 && d < 95 + f.L) f.scared = 4 + f.s; f.scared = Math.max(0, f.scared - dt);
+    f.fear += ((f.scared > 0 ? 1 : 0) - f.fear) * ease(f.scared > 0 ? 7 : .5, dt); const calm_ = .70 - .035 * Math.sin(time * .11 + f.s * 5) - .02 * Math.sin(time * .29 + f.s * 3), to = lerp(calm_, Math.max(calm_, f.most), f.fear); f.in_ += (to - f.in_) * ease(f.scared > 0 ? 6 : .7, dt); f.a = f.a0 + 0.03 * Math.sin(time * .17 + f.s * 2); f.ph += dt * (1 + f.fear * 2.5 + 2 * clamp(Math.abs(to - f.in_) * 6)); }
+}
 // open water, away from the reefs: only jacks (and the barracuda)
 const open = () => { let x, y; for (let t = 0; t < 60; t++) { x = R() * W; y = R() * W; if (reefs.every(q => Math.hypot(near(x, q.x), near(y, q.y)) > q.r * 1.5 + 260)) break; } return [x, y]; };
 for (const [n, c, wide, speed, times, deep] of [['horseeye', 9, 190, 82, 1, [70, 118]], ['bluerunner', 11, 130, 112, 1, [66, 104]], ['barjack', 5, 80, 104, 2, [54, 90]], ['yellowjack', 3, 90, 88, 1, [56, 84]]])
@@ -118,6 +142,7 @@ function curious(f, g, i, time, md, dt) {      // it comes, looks at you for som
 }
 const close = (g, d) => g.fish.some(f => Math.hypot(near(f.x, me.x), near(f.y, me.y)) < d);
 function update(dt, time) {
+  lobsters(dt, time);
   const danger = me.d > .45 ? step(.45, .9, me.d) : 0, dived = danger > 0 && !was; was = danger; if (me.d < .3) { for (const g of groups) for (const f of g.fish) if (f.look) { f.look = 0; f.next = time + 5; } } looks = 0; for (const g of groups) for (const f of g.fish) if (f.look) looks++;
   const calm_ = lerp(.38, 1, step(50, 130, Math.hypot(me.vx, me.vy)));      // when you are still, they come much nearer before they are afraid
   if (dived) for (const g of groups) if (g.mode !== 'cruise' && g.mode !== 'hide' && !g.below) for (const f of g.fish) { const d = Math.hypot(near(f.x, me.x), near(f.y, me.y)); if (d < 230) alarm(f, g, time, d); }
@@ -191,13 +216,14 @@ function update(dt, time) {
 const low = [], high = [], sort_ = () => { low.length = high.length = 0; for (const g of groups) for (const f of g.fish) (f.under = !!g.below, g.below || g.mode === 'rest' || g.mode === 'hide' ? low : high).push(f); high.sort((a, b) => a.own - b.own); };
 // Only the reefs near you have fish. The others get them when you come nearer, still far out of view.
 let work = null, dirty = true;
-function drop(q) { if (!q.fish) return; q.fish = false; if (work && work.q === q) work = null; for (let i = groups.length; i--;) if (groups[i].q === q) groups.splice(i, 1); dirty = true; }
+function drop(q) { if (!q.fish) return; q.fish = q.den = false; for (let i = lobs.length; i--;) if (lobs[i].q === q) lobs.splice(i, 1); if (work && work.q === q) work = null; for (let i = groups.length; i--;) if (groups[i].q === q) groups.splice(i, 1); dirty = true; }
 function tend(all) {
   do {
     if (work) { if (work.g.next().done) { work = null; dirty = true; } }
-    else { let best = null, bd = 2300; for (const q of reefs) { const d = Math.hypot(near(q.x, me.x), near(q.y, me.y)) - q.r; if (q.fish) { if (d > 2700 && !groups.some(g => g.q === q && close(g, 1000))) drop(q); } else if (d < bd) { bd = d; best = q; } } if (best) { best.fish = true; work = { q: best, g: settle(best) }; } }
+    else { let best = null, bd = 2300; for (const q of reefs) { const d = Math.hypot(near(q.x, me.x), near(q.y, me.y)) - q.r; if (q.fish) { if (d > 2700 && !groups.some(g => g.q === q && close(g, 1000))) drop(q); } else if (d < bd) { bd = d; best = q; } } if (best) { best.fish = true; work = { q: best, g: settle(best) }; }
+      else { const q = reefs.find(q => q.fish && !q.den && [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].every(([a, b]) => cave(q.x + a * q.r, q.y + b * q.r))); if (q) { q.den = true; work = { q, g: dens(q) }; } } }      // lobsters come when all of the rock is there
   } while (all && work);
   if (dirty && !work) { dirty = false; sort_(); }
 }
-return { groups, update, low, high, CM, tend, drop };
+return { groups, lobs, update, low, high, CM, tend, drop };
 }

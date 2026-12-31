@@ -225,6 +225,17 @@ function drawDollar(f, K = 1) {
   return c;
 }
 
+// One find with the sun from n sides, for the pile in the bag. The same light as in the other pictures, but its side changes; a soft shadow falls away from it. Each picture: 160, with the find as 128 in the middle
+function litFind(f, n) {
+  const { S, H, C, gloss } = rawFind(f), soft_ = !f.shell, c = mk(S), g = c.getContext('2d'), out = [];
+  for (let t = 0; t < n; t++) { const a = t / n * TAU, X = Math.cos(a), Y = Math.sin(a), im = g.createImageData(S, S), d = im.data;
+    for (let y = 2; y < S - 2; y++) for (let x = 2; x < S - 2; x++) { const i = y * S + x, j = i * 5, p = i * 4, al = C[j + 3]; if (!al) continue;
+      if (soft_) { d[p + 3] = 255 * al; if (C[j + 4] < 0) { d[p] = C[j]; d[p + 1] = C[j + 1]; d[p + 2] = C[j + 2]; continue; } const z = H[i], v = e => C[e * 5 + 4] < 0 ? z - .7 : C[e * 5 + 3] ? H[e] : z, nx = (v(i + 1) - v(i - 1)) * .40 + (v(i + 2) - v(i - 2)) * .06, ny = (v(i + S) - v(i - S)) * .40 + (v(i + 2 * S) - v(i - 2 * S)) * .06, m = 1 / Math.sqrt(1 + nx * nx + ny * ny), lit = Math.max(0, (.65 - (nx * X + ny * Y) * .758) * m) / .65, k = lit < 1 ? .66 + .32 * lit : .98 + (lit - 1) * .20; d[p] = C[j] * k; d[p + 1] = C[j + 1] * k; d[p + 2] = C[j + 2] * k; continue; }
+      const dx = (H[i - 1] - H[i + 1]) * .5, dy = (H[i - S] - H[i + S]) * .5, m = 1 / Math.sqrt(1 + dx * dx + dy * dy), thin = C[j + 4], lit = Math.max(0, ((X * dx + Y * dy) * .704 + .71) * m) / .71, h = Math.max(0, ((X * dx + Y * dy) * .381 + .925) * m), s0 = h ** 120 * gloss * .95 + h ** 16 * gloss * .20, sp = gloss > 1.5 ? .34 * (1 - Math.exp(-(s0 - h ** 16 * gloss * .12) / .34)) : s0;
+      const k = (lit < 1 ? .50 + .44 * lit : .94 + .22 * Math.min(.35, lit - 1)) * (1 - thin * .30) + thin * .32, glow = thin * Math.max(0, 1 - lit) * .30; for (let q = 0; q < 3; q++) { const v = C[j + q] / 255; d[p + q] = 255 * Math.min(1, v * k + v * v * glow + sp * .8); } d[p + 3] = 255 * al * (1 - thin * .44 * (1 - Math.min(1, sp))); }
+    g.clearRect(0, 0, S, S); g.putImageData(im, 0, 0); const o = mk(160), u = o.getContext('2d'); u.imageSmoothingQuality = 'high'; u.shadowColor = 'rgba(5,60,78,.38)'; u.shadowBlur = 7; u.shadowOffsetX = -X * 5; u.shadowOffsetY = -Y * 5; u.drawImage(c, 16, 16, 128, 128); out.push(o); }
+  return out;
+}
 // ---------- pieces of coral ----------
 // Broken pieces that the sea made smooth. Common: branch (staghorn) and finger. Rare: brain, star, rose and a piece of a sea fan.
 const CORAL_COLOURS = {      // [light parts, low parts, how often]. All are bleached by the sun: almost white, some with a last faint trace of colour

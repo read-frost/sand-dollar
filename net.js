@@ -94,8 +94,13 @@ void main(){vec2 p=vec2(gl_FragCoord.x,size.y*dpr-gl_FragCoord.y)/dpr-at;float a
   float hem=min(abs(q.y-top-5.),abs(bot-5.-q.y)),run=q.x+dx*3.;b*=1.-.55*exp(-hem*hem/2.6);float st=smoothstep(.75,.35,hem)*smoothstep(.28,.40,abs(fract(run/4.6)-.5));b=mix(b,vec3(.17,.20,.24)*(.4+1.1*dif),st);   // two seams: the thread pulls the cloth in
   b*=.84+.32*h1(floor(p*dpr*.7)+500.);b+=vec3(.026,.030,.034)*smoothstep(.45,.85,vn(p/vec2(38.,9.)+140.))*wn;b*=1.-.5*smoothstep(3.,0.,bot-q.y);b+=vec3(.09,.11,.14)*smoothstep(2.2,.4,q.y-top)*(.4+gath);if(back>.5)b*=.42;c=mix(c,vec4(b,1.),ib);}
  vec3 rgb=c.a>0.?c.rgb/c.a:vec3(0);rgb=pow(max(rgb,0.),vec3(.80))*1.04;o=vec4(rgb*c.a,c.a);}`;
-  const saved = {}; function paint() {
-    const key = `${w} ${h} ${dpr} ${inset}`; if (saved.key === key) return; const c = mk((w + M * 2) * dpr | 0, h * dpr | 0), G2 = GPU.on(c, { alpha: true }), p = G2.program('#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0,1);}', CLOTH);
+  // Without a drawing surface from the phone: a simple blue cloth with its black band. After 20 seconds the game tries again
+  const saved = {}; function plain(key, W, H) {
+    const cloth = band => { const k = mk(W, H), q = k.getContext('2d'); q.scale(dpr, dpr); if (!band) { q.fillStyle = '#1b3f78'; q.fillRect(0, B.y + 8, W, H); } q.fillStyle = '#0c1118'; q.fillRect(0, B.y, W, BAND); return k; };
+    if (saved.plain !== key) { saved.back = cloth(false); saved.front = strings(cloth(true)); if (!calm) weave(saved.back); } saved.plain = key; saved.next = performance.now() + 20000;
+  }
+  function paint() {
+    const key = `${w} ${h} ${dpr} ${inset}`; if (saved.key === key || saved.plain === key && performance.now() < saved.next) return; const c = mk((w + M * 2) * dpr | 0, h * dpr | 0), G2 = GPU.on(c, { alpha: true }); if (!G2) return plain(key, c.width, c.height); const p = G2.program('#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0,1);}', CLOTH);
     G2.useProgram(p); const f = (n, ...v) => G2['uniform' + v.length + 'f'](p.u[n], ...v); f('size', w + M * 2, c.height / dpr); f('at', B.x + M, B.y); f('dpr', dpr); f('H', B.H); f('R', B.R); f('t0', B.t0); f('cr', B.cr); f('band', BAND); G2.viewport(0, 0, c.width, c.height);
     const shot = i => { G2.uniform1i(p.u.part, i); G2.clearColor(0, 0, 0, 0); G2.clear(G2.COLOR_BUFFER_BIT); G2.drawArrays(G2.TRIANGLES, 0, 3); G2.flush(); const k = mk(c.width, c.height), q = k.getContext('2d'); q.drawImage(c, 0, 0); return k; };
     saved.back = shot(0); saved.front = strings(shot(1)); if (!calm) weave(saved.back); saved.key = key; G2.free();
