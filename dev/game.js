@@ -609,7 +609,11 @@ const pull = () => SWIPE * lerp(.91, DEEP, me.d), topSpeed = () => TOP * lerp(.8
 // Two fingers: when they move in opposite directions, you turn on the spot. The sea floor follows the fingers, a little later, and the turn fades softly after you let go.
 let lastDown = 0; addEventListener('pointerdown', () => lastDown = performance.now(), true);
 const fingers = new Map(), twist = { on: false, v: 0, left: 0, a: 0, two: null };
-const trail = (path, e) => { path.push([e.timeStamp, e.clientX, e.clientY]); while (path.length > 2 && e.timeStamp - path[0][0] > 90) path.shift(); };
+// When a picture is late, the browser tells several movements at once, or only the last one with a list of the others. parts: all of them, with their own times
+const parts = (path, e) => { const from = path.length ? path[path.length - 1][0] : -1, l = e.getCoalescedEvents ? e.getCoalescedEvents() : [], out = []; let t = from; for (const c of l) if (c.timeStamp > t && c.timeStamp < e.timeStamp) out.push([t = c.timeStamp, c.clientX, c.clientY]); out.push([e.timeStamp, e.clientX, e.clientY]); return out; };
+const trail = (path, e) => { path.push(...parts(path, e)); while (path.length > 2 && e.timeStamp - path[1][0] > 74) path.shift(); };      // the first point is always old enough, so a group of late points never looks like a very fast finger
+// Points that all came at the same moment after a late picture get their true distance in time back: a finger gives about one point in 16 ms
+const even = log => { const q = log.map(a => a.slice()); for (let i = 1; i < q.length; i++) { const first = log[i][0] - log[i - 1][0] < 4 ? i - 1 : i; let j = i; while (j + 1 < q.length && log[j + 1][0] - log[j][0] < 4) j++; const gap = first ? log[first][0] - log[first - 1][0] : 1e9, n = j - first + 1; if (n > 1 && gap > 28) { const d = Math.min(16, gap / n); for (let k = first; k <= j; k++) q[k][0] = log[j][0] - (j - k) * d; } i = j; } return q; };
 const went = path => { const a = path[0], b = path[path.length - 1]; return Math.hypot(b[1] - a[1], b[2] - a[2]); };
 // The finger that swims is the one that moves. So a hand that rests on the glass, or the last finger that did not lift yet, never blocks a swipe.
 const takeOver = e => {
@@ -646,7 +650,7 @@ const stroke = (v, x, y) => {
 // So this takes the average speed of the part where the finger really moved: slow parts before and after do not count. If the finger turned back, only the last way counts.
 // If it stopped before it left the glass, less and less stays. Gives: the speed of the finger in x and y.
 const readSwipe = (log, up) => {
-  const s = []; let a = log[0]; for (const b of log.slice(1)) if (b[0] - a[0] >= 12 || b === log.at(-1)) { s.push([Math.max(8, b[0] - a[0]), b[1] - a[1], b[2] - a[2], b[0]]); a = b; }
+  log = even(log); const s = []; let a = log[0]; for (const b of log.slice(1)) if (b[0] - a[0] >= 12 || !s.length && b === log.at(-1)) { s.push([Math.max(12, b[0] - a[0]), b[1] - a[1], b[2] - a[2], b[0]]); a = b; } if (a !== log.at(-1) && s.length) { const b = log.at(-1), q = s.at(-1); q[0] += b[0] - a[0]; q[1] += b[1] - a[1]; q[2] += b[2] - a[2]; q[3] = b[0]; }
   const fast = q => Math.hypot(q[1], q[2]) / q[0], most = Math.max(0, ...s.map(fast)) * .38; let t = 0, x = 0, y = 0, end = 0; if (!most) return [0, 0];
   for (let i = s.length; i--;) { const q = s[i]; if (fast(q) < most) continue; if (t && q[1] * x + q[2] * y < 0) break; t += q[0]; x += q[1]; y += q[2]; end ||= q[3]; }
   const k = 1000 / Math.max(16, t) * Math.exp(-Math.max(0, up - end - 90) / 80); return [x * k, y * k];
@@ -664,7 +668,7 @@ const follow = e => {
     const x = e.clientX - s.x0, y = e.clientY - s.y0, l = Math.hypot(x, y), min = e.pointerType === 'mouse' ? 4 : 7;
     if (l > min) { s.moved = true; s.dx = x * (1 - min / l) * pull() * SIDE; s.dy = y * (1 - min / l) * pull(); }
   }
-  s.x = e.clientX; s.y = e.clientY; s.log.push([e.timeStamp, s.x, s.y]); while (s.log.length > 2 && e.timeStamp - s.log[0][0] > 330) s.log.shift(); s.path.push([e.timeStamp, s.x, s.y]); while (s.path.length > 2 && e.timeStamp - s.path[0][0] > 90) s.path.shift();
+  s.x = e.clientX; s.y = e.clientY; s.log.push(...parts(s.log, e)); while (s.log.length > 2 && e.timeStamp - s.log[0][0] > 330) s.log.shift(); trail(s.path, e);
 };
 canvas.addEventListener('pointerdown', e => {
   start();
@@ -791,11 +795,11 @@ try {
   if (typeof OffscreenCanvas !== 'undefined' && location.protocol !== 'file:') {
     helper = new Worker(URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(document.querySelector('script[src^="art.js"]').src)});const M=(${DECK.maker})(mk);
 onmessage=({data:q})=>{if(q.bh){const s=M.saw(q.bh);let o;do o=s.next();while(!o.done);const{bh,pics,sand}=o.value,bits=[...pics,sand,...[0,1,2,3,4].map(M.puddle)].map(c=>c.transferToImageBitmap());postMessage({bh,bits},bits);return}
-if(q.pile){Promise.all(litFind(describeFind(q.s,q.h,q.m,q.b)).map(c=>c.convertToBlob())).then(p=>postMessage({pile:q.pile,p}),()=>{});return}
+if(q.pile){postMessage({pile:q.pile,p:litFind(describeFind(q.s,q.h,q.m,q.b))});return}
 if(q.big){const p=drawFind(describeFind(q.s,q.h,q.m,q.b),2).transferToImageBitmap();postMessage({big:q.big,p},[p]);return}
 const c=mk(128),g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(drawFind(describeFind(q.s,q.h,q.m,q.b)),0,0,128,128);const p=c.transferToImageBitmap();postMessage({key:q.key,p},[p])}`], { type: 'text/javascript' })));
     helper.onerror = helper.onmessageerror = () => { helper?.terminate(); helper = null; waits.clear(); };      // then the game does the work itself, in small parts
-    helper.onmessage = ({ data: o }) => { if (o.pile) { const f = pile.all.find(f => f.key === o.pile); if (f) pile.dress(f, o.p); } else if (o.big) { bigs.get(o.big)?.(o.p); bigs.delete(o.big); } else if (o.bits) { if (DECK.wants(document.body.clientHeight) === o.bh) DECK.take({ bh: o.bh, pics: o.bits.slice(0, 4), sand: o.bits[4], wet: o.bits.slice(5) }); asked = 0; } else { waits.delete(o.key); if (!thumbs.has(o.key)) { thumbs.set(o.key, o.p); if (thumbs.size > 600) thumbs.delete(thumbs.keys().next().value); } } };
+    helper.onmessage = ({ data: o }) => { if (o.pile) { const f = pile.all.find(f => f.key === o.pile); if (f) pile.dress(f, o.p.map(b => new Blob([b], { type: 'image/png' }))); } else if (o.big) { bigs.get(o.big)?.(o.p); bigs.delete(o.big); } else if (o.bits) { if (DECK.wants(document.body.clientHeight) === o.bh) DECK.take({ bh: o.bh, pics: o.bits.slice(0, 4), sand: o.bits[4], wet: o.bits.slice(5) }); asked = 0; } else { waits.delete(o.key); if (!thumbs.has(o.key)) { thumbs.set(o.key, o.p); if (thumbs.size > 600) thumbs.delete(thumbs.keys().next().value); } } };
   }
 } catch (_) { helper = null; }
 (function warm() {
@@ -874,8 +878,9 @@ const BAG = '<svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="2"
 // Each layer is a plain image, not a canvas: the browser shows it at all times and never loses it
 const pile = { all: [], ran: false, show(o, blobs) {
   const pics = blobs.map(b => { const i = new Image(); i.alt = ''; i.draggable = false; i.src = URL.createObjectURL(b); return i; });
-  return Promise.all(pics.map(i => i.decode())).then(() => { if (o.gone || o.pics.length > pics.length) { this.free(pics); return null; } const was = o.pics; o.pics = pics; o.box.replaceChildren(...pics); this.free(was); return pics; }, () => { this.free(pics); return null; });
-}, free(pics) { for (const i of pics) URL.revokeObjectURL(i.src); }, dress(o, blobs) { this.show(o, blobs).then(ok => { if (ok) o.lit = true; }); }, set(few) {
+  return Promise.all(pics.map(i => i.decode())).then(() => { if (o.gone || o.pics.length > pics.length || pics[1] && this.empty(pics[1])) { this.free(pics); return null; } const was = o.pics; o.pics = pics; o.box.replaceChildren(...pics); this.free(was); return pics; }, () => { this.free(pics); return null; });
+}, empty(i) { const c = mk(16), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0, 16, 16); let n = 0; g.getImageData(0, 0, 16, 16).data.forEach((v, k) => { if (k % 4 === 3) n += v; }); return n < 900; },      // without a good base picture the simple picture stays
+free(pics) { for (const i of pics) URL.revokeObjectURL(i.src); }, dress(o, blobs) { this.show(o, blobs).then(ok => { if (ok) o.lit = true; }); }, set(few) {
   const old = this.all; this.all = few.map((r, i) => { const key = thumbKey(r), [x, y, turn] = PILE[few.length - 1 - i]; let o = old.find(o => o.key === key);
     if (!o) { o = { key, x: 0, y: 0, a: 0, vx: 0, vy: 0, va: 0, s: Math.random(), k: -1, img: thumb(r), box: document.createElement('i'), pics: [] }; const c = mk(160), g = c.getContext('2d'); g.shadowColor = '#053c4e60'; g.shadowBlur = 7; g.shadowOffsetY = 4; g.drawImage(o.img, 16, 16); c.toBlob(b => { if (b && !o.lit && !o.gone) this.show(o, [b]); }); helper?.postMessage({ pile: key, s: r.s, h: r.h, m: r.m, b: r.b }); }
     o.at = [x + 20, y + 20, turn * Math.PI / 180]; o.pop = 0; this.put(o); return o; });
@@ -1071,7 +1076,7 @@ function update(dt) {
   // One continuous flow: the speed never jumps. It is worked out in small steps, so it is the same at each frame rate.
   const z = zoom(), sp = lerp(295, 175, me.d) / Math.sqrt(unit) * z, steps = Math.ceil(dt / .006), h = dt / steps; let gx = 0, gy = 0; const SX = SOFT * HEAVY;
   let fx = 0, fy = 0; const held = swim && swim.moved;
-  if (held) { const a = swim.path[0], b = swim.path[swim.path.length - 1], n = Math.max(16, b[0] - a[0]) / 1000; if (performance.now() - b[0] < 60) { fx = (a[1] - b[1]) / n * pull() * .6 * SIDE; fy = (a[2] - b[2]) / n * pull() * .6; } }   // speed of the finger
+  if (held) { const a = swim.path[0], b = swim.path[swim.path.length - 1], n = Math.max(16, b[0] - a[0]) / 1000; if (performance.now() - b[0] < 60 + lateBy) { fx = (a[1] - b[1]) / n * pull() * .6 * SIDE; fy = (a[2] - b[2]) / n * pull() * .6; } }   // speed of the finger
   // While you swipe, swim.v is the glide that you already have. It fades slowly, also when you swipe to the side. Only the part that goes against the finger fades quickly.
   const ff = Math.hypot(fx, fy), rest = swim && performance.now() - swim.t > 260; if (held) swim.still = ff < 12 ? (swim.still || 0) + dt : 0;
   for (let i = 0; i < steps; i++) {
@@ -1190,6 +1195,8 @@ function render() {
   // Corals of the same model are drawn together. fill: writes the numbers of all of them in a buffer, in buffer 'from', and gives the groups. o: the place that they are seen from
   // LEAF: how many leaves of a light model are drawn: the same number at each depth, so a bed never gets thin or full while you dive
   const LEAF = m => m.each === 15 ? Math.round(m.n / 15 * .55) * 15 : m.n;
+  // While the flat pictures fade in, the full models fade out on the other pixels (melt). Before, they stayed until the end and then went away at once
+  const goneNow = window.FLAT !== 0 && flat_.ready() ? step(.02, .14, me.d) : 1, flatOf = g => LAYER[g[0].n] !== 11 && !g.some(p => p.stand);
   const fill = (from, list, o, cast) => {
     const groups = new Map(), goal = me.d > .015 ? Math.min(1, Math.pow(2.35, me.d - 1)) : 1, dot = cast ? 3.6 * st : (PHONE ? 4.8 : 2.5) * vw * goal / RW, big = RW / vw / goal; let left = me.d > .015 ? 40 : 14;      // goal: in a dive each coral gets the model for the bottom at once, while it still looks small. left: how many may change in one picture
     if (!cast && me.d > .015 && me.d < .9) list = list.slice().sort((a, b) => Math.hypot(a.sx, a.sy) - Math.hypot(b.sx, b.sy));
@@ -1203,12 +1210,12 @@ function render() {
       if (inDive) { const plain = LAYER[p.n] !== 12 && LAYER[p.n] !== 13; if (p.dive !== dive_.no) { const seen_ = p.shown_ > frameNo - 4 && p.lod !== undefined; p.dive = dive_.no; p.wait = Math.abs(p.x * 12.9898 + p.y * 78.233) % 1 * .62 + .08; p.ends = bigs.map((b, i) => seen_ && (i === 0) === dive_.top ? [Math.min(p.lod, l.length - 1), p.far] : [pick(p, (PHONE ? 4.8 : 2.5) / b), plain && p.r * b < (i ? 29 : 43)]); p.from = null; }
         const w = step(p.wait, p.wait + .18, me.d), [A, B] = p.ends; [p.lod, p.far] = w < .5 ? A : B; p.shown_ = frameNo; if (w <= .002 || A[0] === B[0] && A[1] === B[1] && !A[1]) put(...A, 0, bigs[0]); else if (w >= .998) put(...B, 0, bigs[1]); else if (!(pFade[0] && pFade[1])) put(...(w < .5 ? A : B), 0, bigs[w < .5 ? 0 : 1]); else { put(...A, 1 + w, bigs[0]); put(...B, w, bigs[1]); } continue; }
       const f = cast || p.from == null ? 1 : fadeNow - p.since; if (f >= 1) { if (!cast) p.from = null; put(k, p.far, 0); } else { put(p.from, p.fromFar, 1.001 + f); if (f > 0) put(k, p.far, Math.max(.001, f)); } }   // under: corals below an overhang need a test for each pixel, as the nets do
-    let n = 0; const out = []; for (const [lod, g] of groups) { const m = g.leaf || (g.pic ? { ...g.pic.m, h: g.pic.hs } : g[0].m), L = LAYER[g[0].n + (g.leaf ? '_' : '')] ?? LAYER[g[0].n], net = L === 12 || L === 13; if (n + g.length > ROWN) break; out.push({ m, flat: LAYER[g[0].n] !== 11 && !g.some(p => p.stand), lod: g.leaf ? { first: m.first, n: LEAF(m) } : lod, pic: g.pic, fade: g.fade, far: !cast && g.far, near_: !g.leaf && (net || g.some(p => p.r * RW / vw > 46)), net, first: n, n: g.length });
+    let n = 0; const out = []; for (const [lod, g] of groups) { const m = g.leaf || (g.pic ? { ...g.pic.m, h: g.pic.hs } : g[0].m), L = LAYER[g[0].n + (g.leaf ? '_' : '')] ?? LAYER[g[0].n], net = L === 12 || L === 13; if (n + g.length > ROWN) break; out.push({ m, flat: flatOf(g), lod: g.leaf ? { first: m.first, n: LEAF(m) } : lod, pic: g.pic, fade: g.fade, far: !cast && g.far, melt: !cast && goneNow < 1 && pFade[1] && !!g.far && !net && !g.fade && !!m.cell && flatOf(g), near_: !g.leaf && (net || g.some(p => p.r * RW / vw > 46)), net, first: n, n: g.length });
       for (const [j_, p] of g.entries()) { const age = g.ages[j_], k = n++ * 28, sw = p.bend ? swellAt(p.x, p.y) * p.bend : 0, d = rows; d[k] = cast ? near(p.x, o.x) : p.sx; d[k + 1] = cast ? near(p.y, o.y) : p.sy; d[k + 2] = p.b; d[k + 3] = p.s; d[k + 4] = swell.x * sw; d[k + 5] = swell.y * sw; d[k + 6] = calm ? p.ph : (time * .8 + p.ph) % (TAU * 100); d[k + 7] = p.bend * .16; if (g.leaf) { const f = (m.h / p.m.h) ** 2; d[k + 4] *= f; d[k + 5] *= f; d[k + 7] *= f; }
         d[k + 8] = Math.cos(p.rot); d[k + 9] = Math.sin(p.rot); d[k + 10] = p.flip; d[k + 11] = p.s / CMS * 1.2; d[k + 12] = m.m; d[k + 13] = m.h; d[k + 14] = p.tall; d[k + 15] = p.old; d[k + 16] = Math.sin(p.stand); d[k + 17] = Math.cos(p.stand); d[k + 18] = p.stand ? -.42 * m.r : 0; d[k + 19] = L;
-        d[k + 20] = p.tint[0]; d[k + 21] = p.tint[1]; d[k + 22] = p.tint[2]; d[k + 23] = TILE_CM[L]; d[k + 24] = p.tip[0]; d[k + 25] = p.tip[1]; d[k + 26] = p.tip[2]; d[k + 27] = age ? (net ? 10 : 20) + age : net ? 1 : 0; } }
+        d[k + 20] = p.tint[0]; d[k + 21] = p.tint[1]; d[k + 22] = p.tint[2]; d[k + 23] = TILE_CM[L]; d[k + 24] = p.tip[0]; d[k + 25] = p.tip[1]; d[k + 26] = p.tip[2]; d[k + 27] = age ? (net ? 10 : 20) + age : out[out.length - 1].melt ? 20 + Math.max(.001, goneNow) : net ? 1 : 0; } }
     if (n) { gl.bindBuffer(gl.ARRAY_BUFFER, cBuf[from]); gl.bufferData(gl.ARRAY_BUFFER, rows, gl.DYNAMIC_DRAW, 0, n * 28); } return out; };
-  const kindOf = g => g.pic ? 'pic' : g.net ? 'net' : g.fade ? g.far ? 'farfade' : 'fade' : g.far ? 'far' : 'plain';
+  const kindOf = g => g.pic ? 'pic' : g.net ? 'net' : g.melt ? 'farfade' : g.fade ? g.far ? 'farfade' : 'fade' : g.far ? 'far' : 'plain';
   const flatNow = window.FLAT !== 0 && flat_.ready() && me.d < .16, flats_ = g => flatNow && g.far && !g.net && !g.fade && g.m.cell && g.flat;
   const drawSome = (o, kind, groups) => { const pr = { net: pNet, far: pFar, plain: pCoral, fade: pFade[0], farfade: pFade[1] }[kind], cast = o ? 1 : 0; if (!pr) return; const u = pr.u; let on = false;
     for (const g of groups) { if (kindOf(g) !== kind) continue; if (!o && me.d < .02 && flats_(g)) continue; if (!on) { on = true; gl.useProgram(pr.p); light(u); if (o) { gl.uniform2f(u.sview, ...o.sv); gl.uniform2f(u.scast, ...o.sc); } gl.uniform2f(u.view, vw, vh); gl.uniform2f(u.rot, cast ? 1 : view.c, cast ? 0 : view.s); gl.uniform1f(u.eye, eye()); gl.uniform1f(u.sunview, cast); gl.uniform1i(u.SKIN, 14); gl.uniform1i(u.BUMP, 15); gl.uniform3f(u.toSun, ...SUNDIR); gl.uniform2f(u.spot, me.x, me.y); }
@@ -1329,8 +1336,10 @@ function render() {
 }
 // The time between two frames, as the sea uses it. The clock of a phone is not even (16, 17, 17 ...), and it often says that a frame is late when the screen still shows it in time. If the sea then makes a double step, you see a stutter.
 // So the sea moves with the usual time of a frame (ms, the middle one of the last frames), and a difference (owe) is paid back softly in the next frames
+let lateBy = 0;      // how late this picture is (ms). The last movement of the finger can be that much older
 const beat = { ms: 16.7, owe: 0, last: [] };
 const pace = raw => {
+  lateBy = clamp(raw - beat.ms, 0, 250);
   if (raw > 120) { beat.owe = 0; return .05; }
   beat.last.push(raw); if (beat.last.length > 15) beat.last.shift(); const mid = [...beat.last].sort((a, b) => a - b)[beat.last.length >> 1]; beat.ms += (clamp(mid, 7, 50) - beat.ms) * .1;
   beat.owe += raw - beat.ms; const pay = clamp(beat.owe * .12, -beat.ms * .4, beat.ms * .5); beat.owe -= pay; return clamp((beat.ms + pay) / 1000, .001, .05);
@@ -1403,14 +1412,14 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.cla
   for (const k of ['drawElements', 'drawArrays', 'drawArraysInstanced', 'drawElementsInstanced']) { const f = gl[k].bind(gl); gl[k] = (...a) => { if (cast ? off.has('shadows') : off.has(cur)) return; calls++; tris += (k === 'drawArrays' || k === 'drawArraysInstanced' ? a[2] : a[1]) / 3 * (k === 'drawArraysInstanced' ? a[3] : k === 'drawElementsInstanced' ? a[4] : 1); f(...a); }; }
   const real = render; render = () => {
     if (auto) { me.px = me.py = 0; me.d = auto.d; touched = performance.now(); wish = 0; }
-    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); clock.t0 = clock.t; } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); const st = (clock.steps ||= {})[0] ||= [0, 0]; st[0] += performance.now() - clock.t0; st[1]++; if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v101 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(12)}${v.toFixed(1)}`).join('\n') + `\n  sum+waits   ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}\nonly to compare the parts:\nreal time is "frame" above\neach step (with waiting)\n  ${Object.entries(o.steps).sort().map(([, v]) => (v[0] / v[1]).toFixed(0)).join(' ')}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
+    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); clock.t0 = clock.t; } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); const st = (clock.steps ||= {})[0] ||= [0, 0]; st[0] += performance.now() - clock.t0; st[1]++; if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v102 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(12)}${v.toFixed(1)}`).join('\n') + `\n  sum+waits   ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}\nonly to compare the parts:\nreal time is "frame" above\neach step (with waiting)\n  ${Object.entries(o.steps).sort().map(([, v]) => (v[0] / v[1]).toFixed(0)).join(' ')}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
     const gap = t - lastT; lastT = t; if (auto) return auto.beat(gap); if (gap < 400 && !resting) { gaps.push(gap); if (gaps.length > 240) gaps.shift(); }
   };
   canvas.addEventListener('webglcontextlost', () => { lost++; show(); }); const tell = (m, at, e) => { err = (String(m) + '\n' + at + '\n' + String(e?.stack || '').split('\n').slice(0, 4).join('\n')).replace(/https?:\/\/[^\s]*\//g, '').slice(0, 420); show(); };
   addEventListener('error', e => tell(e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error)); addEventListener('unhandledrejection', e => tell('promise: ' + (e.reason?.message || e.reason), '', e.reason));
   for (const [n, w] of [['sea maker', maker], ['find maker', helper]]) w?.addEventListener('error', e => tell(n + ': ' + e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error));
   // AUTO, the gentle one: exactly the work of normal play, one picture in each frame, never a new size. It leaves out one part at a time, rests between the steps, and stops by itself when a picture is very late
-  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v101  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
+  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v102  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
     const end = why => { auto = null; off.clear(); keep.off.forEach(n => off.add(n)); me.d = keep.d; report = out.join('\n') + '\n' + why; gaps = []; show(); };
     const note = s => { try { localStorage.setItem(KEY_, JSON.stringify({ auto: out.concat('> ' + s) })); } catch (_) { } report = out.concat('> ' + s).join('\n'); show(); };
     const step = () => { i++; sum = []; skip = window.FEW ? 5 : 20; off.clear(); if (i >= steps.length) { if (auto.d) return end('done'); auto.d = .7; i = 0; skip = window.FEW ? 8 : 60; } if (PARTS.some(p => p[1] === steps[i]) || steps[i] === 'shadows') off.add(steps[i]); note((auto.d ? 'dive ' : 'top ') + steps[i]); };
@@ -1435,7 +1444,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.cla
   for (const n of ['shadows', ...PARTS.map(p => p[1])]) key(n, () => !off.has(n), () => { off.has(n) ? off.delete(n) : off.add(n); gaps = []; });
   function show() { b.style.background = open_ ? '#1d7f97' : '#04212b88'; box.style.display = open_ ? 'block' : 'none'; if (!open_) return; keys.style.display = auto ? 'none' : 'flex'; for (const [k, on] of all) k.style.background = on() ? '#1d7f97' : '#0000';
     const g = gaps.slice().sort((a, c) => a - c), at = q => g.length ? g[Math.min(g.length - 1, g.length * q | 0)].toFixed(0) : '-', avg = g.length ? g.reduce((a, c) => a + c, 0) / g.length : 0;
-    text.textContent = `VERSION 101\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\n${resting ? 'rest, ' : ''}sharpen ${window.CRISP ?? .4}\nlate ${gaps.length ? Math.round(gaps.filter(g => g > 21).length / gaps.length * 100) : 0}%\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${START.info.bad.length ? '\nstopped before in: ' + START.info.bad.join(', ') : ''}${err ? '\n' + err : ''}\n${GPU.gl ? 'WebGL 2' : 'WebGPU ' + GPU.info}  HDR ${gl.look.hdr ? 'on' : 'off'} (screen ${HDR_.matches ? 'can' : 'can not'}, starter ${wake.note}${wake.v ? ' ' + wake.v.currentTime.toFixed(1) : ''})${GPU.errors.length ? '\nGPU: ' + GPU.errors.slice(-2).join('\n').slice(0, 400) : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
+    text.textContent = `VERSION 102\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\n${resting ? 'rest, ' : ''}sharpen ${window.CRISP ?? .4}\nlate ${gaps.length ? Math.round(gaps.filter(g => g > 21).length / gaps.length * 100) : 0}%\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${START.info.bad.length ? '\nstopped before in: ' + START.info.bad.join(', ') : ''}${err ? '\n' + err : ''}\n${GPU.gl ? 'WebGL 2' : 'WebGPU ' + GPU.info}  HDR ${gl.look.hdr ? 'on' : 'off'} (screen ${HDR_.matches ? 'can' : 'can not'}, starter ${wake.note}${wake.v ? ' ' + wake.v.currentTime.toFixed(1) : ''})${GPU.errors.length ? '\nGPU: ' + GPU.errors.slice(-2).join('\n').slice(0, 400) : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
   list.onclick = () => { { report = ''; show(); } };
   b.onclick = () => { open_ = !open_; show(); }; for (const e of ['pointerdown', 'touchstart', 'wheel']) for (const x of [b, box]) x.addEventListener(e, v => v.stopPropagation(), { passive: true });
   document.body.append(b, box);
@@ -1446,7 +1455,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.cla
   const bye = () => { try { localStorage.removeItem(KEY_); } catch (_) { } }; addEventListener('pagehide', bye); document.addEventListener('visibilitychange', () => document.hidden && bye());
   show();
   // The phone can keep an old page for some minutes. So ask for the newest one, past its memory, and change to it
-  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '101' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
+  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '102' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
 }
 
 window.sea = { pile, cave, eagle, MAPS, lungs, wake, UI, layAt, corals_: () => corals3, draw_: () => render(), shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
