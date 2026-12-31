@@ -786,7 +786,7 @@ const c=mk(128),g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(
     if (loading) ; else if (first.length || !DECK.wants(high)) for (const r of (first.length ? first : need).slice(0, 12 - waits.size)) { const key = thumbKey(r); if (waits.has(key)) continue; waits.add(key); helper.postMessage({ key, s: r.s, h: r.h, m: r.m, b: r.b }); }
     else if (!asked && !waits.size) helper.postMessage({ bh: asked = DECK.wants(high) });
   } else if (still) { const r = missing()[0]; if (r) thumb(r); else DECK.warm(5, document.body.clientHeight); }
-  if (still && later.bag) NET.warm($('net'));      // it does nothing when the net is ready
+  if (still && later.bag) try { NET.warm($('net')); } catch (e) { console.error(e); later.bag = false; }      // it does nothing when the net is ready
   setTimeout(warm, helper ? 120 : playing ? 300 : 90);
 })();
 // The button shows a small loose pile of the last finds, the newest on top.
@@ -1305,10 +1305,17 @@ async function later() {
   await part('cards', async () => { await Promise.race([GUIDE.load(), new Promise(ok => setTimeout(ok, 4000))]); GUIDE.warm(save.fish || []); });
   ready_ = 2;
 }
-let begun = false; const begin = async () => { const b = $('go'); if (b.disabled || !b.classList.contains('on')) return; b.disabled = true; b.classList.add('hit'); wake.go(); audio(); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await TILT.ask(); b.classList.remove('on'); begun = true; setTimeout(() => b.remove(), 700); };
+let begun = false; const begin = async () => { const b = $('go'); if (b.disabled || !b.classList.contains('on')) return; b.disabled = true; b.classList.add('hit'); wake.go(); audio(); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await Promise.race([TILT.ask(), new Promise(ok => setTimeout(ok, 2500))]); b.classList.remove('on'); begun = true;      // the phone does not always answer: the game starts then too
+  setTimeout(() => b.remove(), 700); };
 for (const n of ['go', 'load']) $(n).addEventListener('click', begin);      // a tap at any place on the loading screen starts the game
  addEventListener('keydown', e => { if (!begun && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) begin(); } }, true);
+// A guard after the start: when no picture comes for 10 seconds, or the graphics chip does not end its work in 20 seconds, the game starts again. While the game loads, a slow chip can need long, so its work is not timed then. Only seconds in which the page is open and runs are counted
+let drawn = 0, bad_ = 0; const guard = () => { let was = -1, still = 0, busy = 0, dead = 0, asked = false; const again = why => { clearInterval(id); if (!GPU.gl && GPU.gone) { setTimeout(() => location.reload(), 4000); return GPU.gone(why); } try { localStorage['sand-dollar-why'] = why; if (Date.now() - (+sessionStorage.again_ || 0) < 60000) return; sessionStorage.again_ = Date.now(); store(); } catch (_) { } location.reload(); };
+  const id = setInterval(() => { if (document.hidden) { still = busy = 0; return; } still = drawn === was ? still + 1 : 0; was = drawn; if (still >= 10) return again('no new picture for 10 seconds, ' + (loading ? 'loading ' + loading : 'open'));
+    if (GPU.dead?.() && ++dead >= 4) { clearInterval(id); return location.reload(); }      // the chip is gone, and the new start did not come
+    if (!GPU.alive || GPU.gl || loading) return; if (asked) { if (++busy >= 20) again('the chip did not answer for 20 seconds'); return; } asked = true; busy = 0; GPU.alive().then(() => { asked = false; }, () => { asked = false; }); }, 1000); };
 function frame(now) {
+  drawn++;
   const rest_ = PHONE && !loading && now - touched > 25000 && Math.hypot(me.px, me.py) < 14 && Math.abs(me.d - (frame.d || 0)) < .002;
   resting = rest_; if (now - last < (rest_ ? 30 : 14.5) && !loading) return requestAnimationFrame(frame);
   if (loading && (loading < 6 || begun)) START.at('picture ' + loading);
@@ -1317,7 +1324,8 @@ function frame(now) {
   if (loading === 6 && !begun && !GPU.gl && GPU.errors.length) return useOld();      // WebGPU has errors here
   if (loading === 6 && !begun) { if (!$('go').classList.contains('on')) { START.rest?.(); $('go').hidden = false; $('go').offsetWidth; $('go').classList.add('on'); if (window.GO_NOW) begin(); } last = now; return requestAnimationFrame(frame); }
   if (loading && ++loading > 6) { loading = 0; START.at('open'); setTimeout(() => { START.at('end'); START.done(); }, 5000); const l = $('load'); if (l) l.classList.add('off'); setTimeout(() => l && l.remove(), 1300); }   // the sea is ready: the loading screen fades out
-  const raw = now - last; last = now; const dt = pace(raw);  if (stale) { stale = false; resize(); } if (!dialogOpen() && performance.now() >= seaFrom) try { update(dt); render(); } catch (e) { if (GPU.gl) throw e; console.error(e); return GPU.gone(e); }
+  const raw = now - last; last = now; const dt = pace(raw);  if (stale) { stale = false; resize(); } if (!dialogOpen() && performance.now() >= seaFrom) try { update(dt); render(); } catch (e) { if (!GPU.gl) { console.error(e); return GPU.gone(e); } if (bad_++ < 3) setTimeout(() => { throw e; }); if (bad_ > 120) return; }      // WebGL 2: one bad picture does not stop the sea; after many the guard starts again
+ 
   // Slow device: draw a smaller picture. The time is measured above a reef, where the work is hardest. The size changes only when no reef is on the screen,
   // in the middle of a dive, or when your finds cover it, because you would see the fine texture of the rock jump. The size is kept for the next time.
   const wide = Math.hypot(cw, ch) / zoom() / 2, reefNear = reefs.some(q => Math.hypot(near(q.x, me.x), near(q.y, me.y)) < q.r * 1.7 + wide);
@@ -1329,7 +1337,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 START.at('plants'); await pics_.make(); flat_.ready();
-const put = s => { if (s && s.on) start(); requestAnimationFrame(t => { last = t; frame(t); }); };
+const put = s => { guard(); if (s && s.on) start(); requestAnimationFrame(t => { last = t; frame(t); }); };
 window.claude?.hot?.snapshot(() => playing ? { on: 1 } : {});
 if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.claude?.hot?.data);
 // The debug screen of the dev page. Only the dev page loads this file; the game does not know it.
@@ -1349,14 +1357,14 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.cla
   for (const k of ['drawElements', 'drawArrays', 'drawArraysInstanced', 'drawElementsInstanced']) { const f = gl[k].bind(gl); gl[k] = (...a) => { if (cast ? off.has('shadows') : off.has(cur)) return; calls++; tris += (k === 'drawArrays' || k === 'drawArraysInstanced' ? a[2] : a[1]) / 3 * (k === 'drawArraysInstanced' ? a[3] : k === 'drawElementsInstanced' ? a[4] : 1); f(...a); }; }
   const real = render; render = () => {
     if (auto) { me.px = me.py = 0; me.d = auto.d; touched = performance.now(); wish = 0; }
-    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); clock.t0 = clock.t; } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); const st = (clock.steps ||= {})[0] ||= [0, 0]; st[0] += performance.now() - clock.t0; st[1]++; if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v90 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(12)}${v.toFixed(1)}`).join('\n') + `\n  sum+waits   ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}\nonly to compare the parts:\nreal time is "frame" above\neach step (with waiting)\n  ${Object.entries(o.steps).sort().map(([, v]) => (v[0] / v[1]).toFixed(0)).join(' ')}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
+    tris = calls = 0; if (clock) { touched = performance.now(); clock.now = 'start'; clock.t = waitFor(); clock.t0 = clock.t; } const t = performance.now(); real(); if (clock) { mark('end'); mark('empty'); const st = (clock.steps ||= {})[0] ||= [0, 0]; st[0] += performance.now() - clock.t0; st[1]++; if (++clock.n >= (window.FEW || 80)) { const o = clock, cost = o.sum.end / o.hits.end; clock = null; const L = Object.entries(o.sum).filter(([k]) => k !== 'end' && k !== 'empty').map(([k, v]) => [k, Math.max(0, v - o.hits[k] * cost) / o.n]).sort((a, b) => b[1] - a[1]); report = `v91 TIME, ms in each picture\nat ${me.x | 0} ${me.y | 0} d ${me.d.toFixed(1)}  ${RW}x${RH}\n` + L.map(([k, v]) => `  ${k.padEnd(12)}${v.toFixed(1)}`).join('\n') + `\n  sum+waits   ${L.reduce((a, q) => a + q[1], 0).toFixed(1)}\nonly to compare the parts:\nreal time is "frame" above\neach step (with waiting)\n  ${Object.entries(o.steps).sort().map(([, v]) => (v[0] / v[1]).toFixed(0)).join(' ')}`; open_ = true; gaps = []; show(); } return; } const ms = performance.now() - t; js += (ms - js) * .05; seen = [calls, tris];
     const gap = t - lastT; lastT = t; if (auto) return auto.beat(gap); if (gap < 400 && !resting) { gaps.push(gap); if (gaps.length > 240) gaps.shift(); }
   };
   canvas.addEventListener('webglcontextlost', () => { lost++; show(); }); const tell = (m, at, e) => { err = (String(m) + '\n' + at + '\n' + String(e?.stack || '').split('\n').slice(0, 4).join('\n')).replace(/https?:\/\/[^\s]*\//g, '').slice(0, 420); show(); };
   addEventListener('error', e => tell(e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error)); addEventListener('unhandledrejection', e => tell('promise: ' + (e.reason?.message || e.reason), '', e.reason));
   for (const [n, w] of [['sea maker', maker], ['find maker', helper]]) w?.addEventListener('error', e => tell(n + ': ' + e.message, `${e.filename || ''}:${e.lineno}:${e.colno}`, e.error));
   // AUTO, the gentle one: exactly the work of normal play, one picture in each frame, never a new size. It leaves out one part at a time, rests between the steps, and stops by itself when a picture is very late
-  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v90  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
+  const runAuto = () => { if (auto || dialogOpen()) return; const keep = { d: me.d, off: [...off] }, out = [`v91  ${RW}x${RH} scale ${resScale.toFixed(2)}`], steps = ['base', 'shadows', ...PARTS.map(p => p[1]), 'base again']; let i = -1, sum = [], skip = 0, base = 0, late = 0; off.clear();
     const end = why => { auto = null; off.clear(); keep.off.forEach(n => off.add(n)); me.d = keep.d; report = out.join('\n') + '\n' + why; gaps = []; show(); };
     const note = s => { try { localStorage.setItem(KEY_, JSON.stringify({ auto: out.concat('> ' + s) })); } catch (_) { } report = out.concat('> ' + s).join('\n'); show(); };
     const step = () => { i++; sum = []; skip = window.FEW ? 5 : 20; off.clear(); if (i >= steps.length) { if (auto.d) return end('done'); auto.d = .7; i = 0; skip = window.FEW ? 8 : 60; } if (PARTS.some(p => p[1] === steps[i]) || steps[i] === 'shadows') off.add(steps[i]); note((auto.d ? 'dive ' : 'top ') + steps[i]); };
@@ -1380,7 +1388,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.cla
   for (const n of ['shadows', ...PARTS.map(p => p[1])]) key(n, () => !off.has(n), () => { off.has(n) ? off.delete(n) : off.add(n); gaps = []; });
   function show() { b.style.background = open_ ? '#1d7f97' : '#04212b88'; box.style.display = open_ ? 'block' : 'none'; if (!open_) return; keys.style.display = auto ? 'none' : 'flex'; for (const [k, on] of all) k.style.background = on() ? '#1d7f97' : '#0000';
     const g = gaps.slice().sort((a, c) => a - c), at = q => g.length ? g[Math.min(g.length - 1, g.length * q | 0)].toFixed(0) : '-', avg = g.length ? g.reduce((a, c) => a + c, 0) / g.length : 0;
-    text.textContent = `VERSION 90\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\n${resting ? 'rest, ' : ''}sharpen ${window.CRISP ?? .4}\nlate ${gaps.length ? Math.round(gaps.filter(g => g > 21).length / gaps.length * 100) : 0}%\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${START.info.bad.length ? '\nstopped before in: ' + START.info.bad.join(', ') : ''}${err ? '\n' + err : ''}\n${GPU.gl ? 'WebGL 2' : 'WebGPU ' + GPU.info}  HDR ${gl.look.hdr ? 'on' : 'off'} (screen ${HDR_.matches ? 'can' : 'can not'}, starter ${wake.note}${wake.v ? ' ' + wake.v.currentTime.toFixed(1) : ''})${GPU.errors.length ? '\nGPU: ' + GPU.errors.slice(-2).join('\n').slice(0, 400) : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
+    text.textContent = `VERSION 91\n${avg ? (1000 / avg).toFixed(0) : '-'} fps   js ${js.toFixed(1)} ms\nframe ${avg.toFixed(1)}  90% ${at(.9)}  max ${at(1)}\n${seen[0]} draws  ${(seen[1] / 1000).toFixed(0)}k tris\n${RW}x${RH} scale ${resScale.toFixed(2)}\n${resting ? 'rest, ' : ''}sharpen ${window.CRISP ?? .4}\nlate ${gaps.length ? Math.round(gaps.filter(g => g > 21).length / gaps.length * 100) : 0}%\nat ${me.x | 0} ${me.y | 0}  d ${me.d.toFixed(1)}\nhelpers: sea ${maker ? 'ok' : 'OFF'}, finds ${helper ? 'ok' : 'OFF'}${lost ? '\nCONTEXT LOST ' + lost : ''}${START.info.bad.length ? '\nstopped before in: ' + START.info.bad.join(', ') : ''}${err ? '\n' + err : ''}\n${GPU.gl ? 'WebGL 2' : 'WebGPU ' + GPU.info}  HDR ${gl.look.hdr ? 'on' : 'off'} (screen ${HDR_.matches ? 'can' : 'can not'}, starter ${wake.note}${wake.v ? ' ' + wake.v.currentTime.toFixed(1) : ''})${GPU.errors.length ? '\nGPU: ' + GPU.errors.slice(-2).join('\n').slice(0, 400) : ''}`; list.textContent = report + (report ? '\n\nTAP HERE TO CLOSE THE LIST' : ''); }
   list.onclick = () => { { report = ''; show(); } };
   b.onclick = () => { open_ = !open_; show(); }; for (const e of ['pointerdown', 'touchstart', 'wheel']) for (const x of [b, box]) x.addEventListener(e, v => v.stopPropagation(), { passive: true });
   document.body.append(b, box);
@@ -1391,7 +1399,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(put); else put(window.cla
   const bye = () => { try { localStorage.removeItem(KEY_); } catch (_) { } }; addEventListener('pagehide', bye); document.addEventListener('visibilitychange', () => document.hidden && bye());
   show();
   // The phone can keep an old page for some minutes. So ask for the newest one, past its memory, and change to it
-  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '90' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
+  fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const v = t.trim(); if (/^\d+$/.test(v) && v !== '91' && !location.search.includes('v=' + v)) { bye(); location.replace(location.pathname + '?v=' + v); } }).catch(() => { });
 }
 
 window.sea = { MAPS, lungs, wake, UI, layAt, corals_: () => corals3, draw_: () => render(), shapes_: shapes, RWs: () => [RW, cw / zoom()], fishAt, meet, findAt, save_: () => save, shut, bag, keepFbo, kept, scroll_, toDeck, sunMoves, light_, bars, depthAt, bankAt, swell, swellAt, silt, air, toWorld, away, twist, bubbles, bubble, haul, dropHaul, view, cuda, get props() { return [...corals3, ...flats]; }, here, world, slots, get maker() { return maker; }, get come() { return come.length + sent.size; }, fishes, me, finds, reefs, near, zoom, swimmers, schools, save, floorAt, changeFloor };   // for tests and tuning in the console
