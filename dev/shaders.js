@@ -1193,3 +1193,14 @@ void main(){vec2 e=uv-.5;float r2=dot(e,e);
   c=mix(c,vec3(hdr>.5?1.5:1.),hot*in2);c+=(tint>0.?vec3(-.20,.10,-.10):vec3(.10,-.17,.09))*abs(tint)*hot*(1.-hot)*.65*in2;
   {float lr=clamp(in_n.x,-1.,1.);c+=(lr<0.?vec3(-.017,.019,-.007):vec3(.021,-.017,.018))*lr*lr*smoothstep(.55,.95,t)*in2*mix(4.2,1.,smoothstep(.45,.9,big/lens.w));}}   // each bubble has its own green left side and magenta right side; the small ones need more, because their edge is thin
  o=vec4(c,1);}`;
+// The program of the things can draw each kind of thing, so it is very large, and a phone needs much time for each small leaf. This makes a small program for one kind: only the functions that it uses.
+// kind: 0 = all flat things (plants, shells, weed and their shadows), else one animal, a shadow spot (5) or a bubble (6)
+const sprOnly = (kind, src = FS_SPR) => {
+  const s = src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ''), name = { 11: 'lobster', 10: 'eagleray', 4: 'stingray', 7: 'seastar', 8: 'turtle', 9: 'fish' }[kind], at = k => { const i = s.indexOf(k, from); if (i < 0) throw new Error('no ' + k); return i; };
+  let from = 0; from = at('void draw_()'); const a = at('if(kind==11)'), b = at('if(kind==5)'), c = at('if(kind==6)'), d = at('\n vec2 w=q;'), e = at('void main()'), head = s.slice(0, from), start = s.slice(from, a), end = s.slice(e);
+  const draw = name ? `void draw_(){tall=vec4(0);${name}();}\n` : kind === 5 ? start + s.slice(b, c) + '}\n' : kind === 6 ? start + s.slice(c, d) + '}\n' : start + s.slice(d, e);
+  // the functions at the top level, and which of them are in use
+  const list = [], text = head + draw + end; let depth = 0, old = 0; for (let i = 0; i < text.length; i++) { const q = text[i]; if (q === '{') depth++; else if (q === '}' && !--depth) { const piece = text.slice(old, i + 1), cut = Math.max(piece.slice(0, piece.indexOf('{')).lastIndexOf(';'), piece.slice(0, piece.indexOf('{')).lastIndexOf('\n')) + 1; list.push([null, piece.slice(0, cut)], [/(\w+)\s*\([^()]*\)\s*\{/.exec(piece.slice(cut))[1], piece.slice(cut)]); old = i + 1; } }
+  const used = new Set(['main']); for (let n = 0; n !== used.size;) { n = used.size; for (const [f, body] of list) if (f && used.has(f)) for (const m of body.matchAll(/(\w+)\s*\(/g)) used.add(m[1]); }
+  return list.filter(([f]) => !f || used.has(f)).map(q => q[1]).join('').replace(/\n\s*\n+/g, '\n');
+};
