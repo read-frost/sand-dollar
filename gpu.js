@@ -36,7 +36,7 @@ let GPU = (() => {
   G.open = async () => {
     if (!navigator.gpu) return false; const a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); if (!a) return false;
     dev = await a.requestDevice(); q = dev.queue; fast16 = globalThis.Float16Array || null; G.dev = dev; G.info = [a.info?.vendor, a.info?.architecture].filter(Boolean).join(' ');
-    dev.lost.then(i => { G.gone('lost ' + i.message); }); dev.addEventListener('uncapturederror', e => fail(e.error.message));
+    dev.lost.then(i => { G.gone(`lost (${i.reason || 'no reason'}) ${i.message || ''}`); }); dev.addEventListener('uncapturederror', e => fail(e.error.message));
     // one line in the shaders tells the browser not to be strict about a rule. If a browser does not know the line, it goes away
     try { dev.pushErrorScope('validation'); dev.createShaderModule({ code: RULE + '@fragment fn f()->@location(0) vec4f{return vec4f(1.);}' }); if (await dev.popErrorScope()) rule_ = false; } catch (_) { rule_ = false; }
     // textures that stand in where the game has none
@@ -65,6 +65,10 @@ let GPU = (() => {
   };
   // Makes the pipelines of a program in the background, in all the ways in which another program of the same kind is in use. So its first picture does not wait
   G.like = (p, other) => Promise.all([...other.b.descs].filter(([key]) => !p.b.pipes.has(key)).map(([key, d]) => { const mine = { ...d, layout: p.b.layout, vertex: { ...d.vertex, module: p.b.vm }, fragment: { ...d.fragment, module: p.b.fm } }; return dev.createRenderPipelineAsync(mine).then(pipe => { if (!p.b.pipes.has(key)) { p.b.pipes.set(key, pipe); p.b.descs.set(key, mine); G.count.pipes++; } }, () => { }); }));
+  // PIPES_ (pipes in wgsl.js): the ways in which the game uses each program, found in a long test swim. Makes those that are not there yet, a few at a time, in the background
+  G.forms = () => [...made.values()].map(b => [b.key, [...b.descs].map(([key, d]) => [key, { ...d, layout: 0, vertex: { buffers: d.vertex.buffers }, fragment: { targets: d.fragment.targets } }])]);
+  G.warm = async list => { const todo = []; for (const [h, forms] of list || []) { const b = made.get(h); if (b) for (const [key, d] of forms) if (!b.pipes.has(key)) todo.push([b, key, d]); }
+    await Promise.all([0, 1, 2, 3].map(async () => { while (todo.length && !lost) { const [b, key, d] = todo.shift(), mine = { ...d, layout: b.layout, vertex: { ...d.vertex, module: b.vm }, fragment: { ...d.fragment, module: b.fm } }; try { const pipe = await dev.createRenderPipelineAsync(mine); if (!b.pipes.has(key)) { b.pipes.set(key, pipe); b.descs.set(key, mine); G.count.pipes++; } } catch (_) { } } })); };
   G.program = program; G.has = (vs, fs) => !!find(hash(vs + '\0' + fs));
   const samplerOf = s => { const k = `${s.min} ${s.mag} ${s.u} ${s.v} ${s.cmp} ${s.any}`; let o = samplers.get(k); if (!o) { const w = v => v === C.REPEAT ? 'repeat' : 'clamp-to-edge', mip = s.min === C.LINEAR_MIPMAP_LINEAR; o = dev.createSampler({ minFilter: s.min === C.NEAREST ? 'nearest' : 'linear', magFilter: s.mag === C.NEAREST ? 'nearest' : 'linear', mipmapFilter: mip ? 'linear' : 'nearest', lodMaxClamp: mip ? 32 : 0, addressModeU: w(s.u), addressModeV: w(s.v), ...(s.cmp ? { compare: 'less-equal' } : {}), ...(s.any > 1 && mip ? { maxAnisotropy: s.any } : {}) }); o.id_ = ++ids; samplers.set(k, o); } return o; };
 
