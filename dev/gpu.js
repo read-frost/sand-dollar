@@ -36,7 +36,7 @@ let GPU = (() => {
   G.open = async () => {
     if (!navigator.gpu) return false; const a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); if (!a) return false;
     dev = await a.requestDevice(); q = dev.queue; fast16 = globalThis.Float16Array || null; G.dev = dev; G.info = [a.info?.vendor, a.info?.architecture].filter(Boolean).join(' ');
-    dev.lost.then(i => { G.gone('lost ' + i.message); }); dev.addEventListener('uncapturederror', e => fail(e.error.message));
+    dev.lost.then(i => { G.gone(`lost (${i.reason || 'no reason'}) ${i.message || ''}`); }); dev.addEventListener('uncapturederror', e => fail(e.error.message));
     // one line in the shaders tells the browser not to be strict about a rule. If a browser does not know the line, it goes away
     try { dev.pushErrorScope('validation'); dev.createShaderModule({ code: RULE + '@fragment fn f()->@location(0) vec4f{return vec4f(1.);}' }); if (await dev.popErrorScope()) rule_ = false; } catch (_) { rule_ = false; }
     // textures that stand in where the game has none
