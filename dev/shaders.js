@@ -1204,3 +1204,9 @@ const sprOnly = (kind, src = FS_SPR) => {
   const used = new Set(['main']); for (let n = 0; n !== used.size;) { n = used.size; for (const [f, body] of list) if (f && used.has(f)) for (const m of body.matchAll(/(\w+)\s*\(/g)) used.add(m[1]); }
   return list.filter(([f]) => !f || used.has(f)).map(q => q[1]).join('').replace(/\n\s*\n+/g, '\n');
 };
+// The glow of the dive button
+const VS_SHINE = `#version 300 es
+uniform vec4 box;uniform float half_;out vec2 p;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;p=q*half_;gl_Position=vec4(box.xy+q*box.zw*half_,0,1);}`;
+const FS_SHINE = `#version 300 es
+precision highp float;in vec2 p;out vec4 o;uniform sampler2D T;uniform vec3 k;   /* the glow of the dive button, and its soft shadow. k: strength and size of the light around it, strength of the lit button */
+void main(){float r=length(p)/(135.*k.y);vec2 q=vec2(p.x,-p.y)*2.;vec4 h=textureLod(T,vec2(clamp(r,0.,1.)*254.+1.,420.)/vec2(620,440),0.)*k.x*step(r,1.),l=vec4(0),s=l;if(max(abs(p.x),abs(p.y))<99.5)l=textureLod(T,(q+200.)/vec2(620,440),0.)*k.z;if(max(abs(p.x),abs(p.y))<53.5)s=textureLod(T,(q+vec2(510,110))/vec2(620,440),0.);o=s+h*(1.-s.a);o=l+o*(1.-l.a);}`;
